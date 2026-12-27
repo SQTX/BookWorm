@@ -71,6 +71,7 @@ qt_add_qml_module(BookWorm
         qml/logic/backupreminder.js
         qml/logic/statistics.js
         qml/logic/bookform.js
+        qml/logic/bookpage.js
         qml/components/BookCard.qml
         qml/components/BookContextMenu.qml
         qml/components/BackupReminder.qml
@@ -78,6 +79,12 @@ qt_add_qml_module(BookWorm
         qml/components/BookForm.qml
         qml/components/GenrePicker.qml
         qml/components/BookDetails.qml
+        qml/components/BookHero.qml
+        qml/components/FactsPanel.qml
+        qml/components/SessionBars.qml
+        qml/components/BookNotesPanel.qml
+        qml/components/AddNoteDialog.qml
+        qml/components/MarkAsReadDialog.qml
         qml/components/BookListView.qml
         qml/components/BookTableView.qml
         qml/components/StatisticsView.qml

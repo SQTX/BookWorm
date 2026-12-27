@@ -24,6 +24,12 @@ Kept from v1.5.0 onward; earlier releases are described in their
   label above it and the same border. Status, page, rating and dates sit together
   near the top, genres are separate tags to remove or add, and the page and year
   can be left empty. A new book starts in the language of the interface.
+- **The page of a book shows the book, not five empty boxes.** The top carries the
+  cover, progress or rating, and the next step: start, update the page, finish,
+  lend. Below it, side by side, are the facts about the book and its reading
+  history: dates, pace, expected finish and the last reading days as a chart.
+  Quotes, highlights, notes, summary and review share one panel with tabs, and
+  what you type there is saved when you leave it.
 - In Polish the library is now called "Biblioteczka".
 - **Statistics open with this year against the last one**, in books and pages. The
   monthly chart puts the two years side by side instead of drawing one as a line.

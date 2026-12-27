@@ -48,6 +48,8 @@ public:
     // reading sessions) from an in-memory snapshot. Returns false if nothing is held.
     Q_INVOKABLE bool undoDelete();
     Q_INVOKABLE QVariantMap getBookDetails(int id);
+    // Oldest first: { date (ISO), pageStart, pageEnd, source }.
+    Q_INVOKABLE QVariantList getSessionsForBook(int bookId);
     // Sets the current page to an absolute value; it does not add a delta.
     Q_INVOKABLE bool updateReadingProgress(int bookId, int newCurrentPage);
     Q_INVOKABLE bool markAsRead(int bookId, int rating, const QString &review);

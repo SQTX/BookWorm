@@ -195,6 +195,19 @@ QVariantMap BookController::getBookDetails(int id)
     return book->toVariantMap();
 }
 
+QVariantList BookController::getSessionsForBook(int bookId)
+{
+    QVariantList sessions = DatabaseManager::instance().fetchSessionsForBookRaw(bookId);
+    // As text: a QDate becomes a JavaScript Date at midnight UTC, which is the
+    // previous day west of Greenwich.
+    for (QVariant &entry : sessions) {
+        QVariantMap session = entry.toMap();
+        session["date"] = session["date"].toDate().toString(Qt::ISODate);
+        entry = session;
+    }
+    return sessions;
+}
+
 bool BookController::updateReadingProgress(int bookId, int newCurrentPage)
 {
     auto existing = DatabaseManager::instance().fetchBookById(bookId);
