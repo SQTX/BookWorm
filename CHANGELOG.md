@@ -9,6 +9,33 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ---
 
+## Unreleased
+
+### Changed
+
+- **The right-click menu says which book it is about.** It opens with the title
+  and, for a book being read, the page, the percentage and a progress bar. The
+  likely action comes first and stands out, every entry has an icon, and Delete
+  sits on its own at the bottom.
+- **"Add Pages" is now "Update page…"**, because it always asked for the page you
+  are on. The number is selected on opening, so typing it and pressing Enter is
+  enough; +10, +25 and +50 are there for the mouse. The dialog shows how many
+  pages that adds, calls a lower number a correction, and on the last page offers
+  to finish the book.
+
+### Fixed
+
+- Progress can be entered for a book with no page count; the field was capped at
+  zero.
+- The menu no longer offers to lend a book that was lent a moment earlier.
+
+### Added
+
+- The first desktop tests: `desktop/tests/run-qml-tests.sh`. They need neither
+  the application nor a database.
+
+---
+
 ## v1.7.0 — 2026-10-28
 
 Things to earn and books to get back — and the month in which the desktop
