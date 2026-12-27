@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(BookWorm VERSION 1.7.0 LANGUAGES CXX)
+project(BookWorm VERSION 1.8.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,6 +20,10 @@ find_package(Qt6 REQUIRED COMPONENTS
 )
 
 qt_standard_project_setup(REQUIRES 6.5)
+
+# Set by tools/package-app.sh. A packaged bundle carries its own Qt and must not
+# look for plugins outside itself; see BookWorm::Config::PACKAGED.
+option(BOOKWORM_PACKAGED "Build for a self-contained application bundle" OFF)
 
 # Theme singleton
 set_source_files_properties(qml/theme/Theme.qml
@@ -63,22 +67,58 @@ qt_add_qml_module(BookWorm
         qml/Main.qml
         qml/theme/Theme.qml
         qml/theme/translations.js
+        qml/logic/readingprogress.js
+        qml/logic/backupreminder.js
+        qml/logic/statistics.js
+        qml/logic/bookform.js
+        qml/logic/bookpage.js
+        qml/logic/challenges.js
+        qml/logic/series.js
+        qml/logic/achievements.js
         qml/components/BookCard.qml
+        qml/components/BookContextMenu.qml
+        qml/components/BackupReminder.qml
+        qml/components/UpdatePageDialog.qml
         qml/components/BookForm.qml
+        qml/components/GenrePicker.qml
         qml/components/BookDetails.qml
+        qml/components/BookHero.qml
+        qml/components/FactsPanel.qml
+        qml/components/SessionBars.qml
+        qml/components/BookNotesPanel.qml
+        qml/components/AddNoteDialog.qml
+        qml/components/MarkAsReadDialog.qml
         qml/components/BookListView.qml
         qml/components/BookTableView.qml
         qml/components/StatisticsView.qml
         qml/components/StatisticsOverview.qml
+        qml/components/YearSummary.qml
+        qml/components/LibraryShares.qml
+        qml/components/StatisticsSummary.qml
+        qml/components/StatisticsLists.qml
+        qml/components/RankedBars.qml
         qml/components/StatisticsSessions.qml
         qml/components/ChallengesView.qml
         qml/components/SeriesView.qml
+        qml/components/SeriesCard.qml
+        qml/components/SeriesDialog.qml
+        qml/components/ChallengeCard.qml
+        qml/components/ChallengeDialog.qml
+        qml/components/CoverTile.qml
         qml/components/SettingsDialog.qml
         qml/components/AchievementToast.qml
         qml/components/AchievementsView.qml
         qml/components/LoansView.qml
         qml/components/LoanDialog.qml
+        qml/components/LoanCard.qml
+        qml/components/AchievementCard.qml
+        qml/components/common/PageScrollBar.qml
         qml/components/common/Panel.qml
+        qml/components/common/FormField.qml
+        qml/components/common/FormInput.qml
+        qml/components/common/FormSelect.qml
+        qml/components/common/SuggestInput.qml
+        qml/components/common/WheelScroll.qml
         qml/components/common/SectionLabel.qml
         qml/components/common/AppButton.qml
         qml/components/common/Chip.qml
@@ -111,6 +151,8 @@ qt_add_qml_module(BookWorm
         src/img/icons/status-abondoned.svg
         src/img/icons/achievements.svg
         src/img/icons/lending.svg
+        src/img/icons/edit.svg
+        src/img/icons/delete.svg
         # Achievement artwork and its sound. A file sitting on disk but missing
         # from this list is not in the qrc, and fails silently at runtime — so
         # every new achievement icon has to be added here as well as dropped in
@@ -154,6 +196,10 @@ if(APPLE)
     # the user's Library.
     find_library(SECURITY_FRAMEWORK Security REQUIRED)
     find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
+endif()
+
+if(BOOKWORM_PACKAGED)
+    target_compile_definitions(BookWorm PRIVATE BOOKWORM_PACKAGED=1)
 endif()
 
 target_link_libraries(BookWorm PRIVATE

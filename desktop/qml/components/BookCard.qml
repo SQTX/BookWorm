@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Effects
 import QtQuick.Layouts
 import BookWorm
 
@@ -29,8 +30,12 @@ Rectangle {
      * which is the only thing that can alter the answer.
      */
     property string holder: ""
+    property bool lentOut: false
 
-    function refreshHolder() { card.holder = loans.holderOf(card.bookId); }
+    function refreshHolder() {
+        card.holder = loans.holderOf(card.bookId);
+        card.lentOut = loans.isLentOut(card.bookId);
+    }
     Component.onCompleted: card.refreshHolder()
 
     Connections {
@@ -81,7 +86,11 @@ Rectangle {
             }
 
             Row {
-                anchors.centerIn: parent
+                id: statusRow
+                objectName: "statusRow"
+                // Centred, until a name on the right needs the room.
+                x: card.holder === "" ? (parent.width - width) / 2 : 6
+                anchors.verticalCenter: parent.verticalCenter
                 spacing: 3
 
                 ToolButton {
@@ -114,6 +123,7 @@ Rectangle {
 
             // ── Feature icons (right side) ──
             Row {
+                objectName: "marksRow"
                 anchors.right: parent.right
                 anchors.rightMargin: 2
                 anchors.verticalCenter: parent.verticalCenter
@@ -135,6 +145,13 @@ Rectangle {
                     Text {
                         id: holderLabel
                         anchors.centerIn: parent
+                        // What the status and the icons leave, and the name gives way.
+                        readonly property real room: card.width - statusRow.width - 24
+                            - (readTally.visible ? readTally.width + 2 : 0)
+                            - (card.isNonFiction ? 20 : 0)
+                            - (audioMark.visible ? 20 : 0)
+                        width: Math.max(12, Math.min(implicitWidth, room, 60))
+                        elide: Text.ElideRight
                         text: card.holder
                         color: "#FFFFFF"
                         font.pixelSize: 9
@@ -145,6 +162,7 @@ Rectangle {
                 // Reread tally — shown only when finished more than once.
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
+                    id: readTally
                     visible: card.readCount > 1
                     text: "↻" + card.readCount
                     color: "#000000"
@@ -166,6 +184,7 @@ Rectangle {
 
                 ToolButton {
                     width: 18; height: 18
+                    id: audioMark
                     visible: card.audioMode === "audiobook" || card.audioMode === "audiobook_support"
                     focusPolicy: Qt.NoFocus
                     icon.source: card.audioMode === "audiobook"
@@ -198,8 +217,14 @@ Rectangle {
             clip: true
 
             Image {
+                objectName: "cover"
                 anchors.fill: parent
+                opacity: card.lentOut ? 0.45 : 1
+                // A layer per card is not free, so only the few that are out get one.
+                layer.enabled: card.lentOut
+                layer.effect: MultiEffect { saturation: -1 }
                 source: card.coverImagePath ? "file://" + card.coverImagePath : ""
+                asynchronous: true
                 fillMode: Image.PreserveAspectCrop
                 visible: status === Image.Ready
             }
@@ -211,6 +236,26 @@ Rectangle {
                 visible: !card.coverImagePath || card.coverImagePath === ""
                 opacity: 0.3
             }
+
+            // Not on the shelf. A borrowed book gets no ribbon: it is here.
+            Rectangle {
+                objectName: "loanRibbon"
+                visible: card.lentOut
+                anchors.centerIn: parent
+                width: parent.width + parent.height
+                height: 26
+                rotation: -30
+                color: Theme.primary
+
+                Text {
+                    objectName: "ribbonLabel"
+                    anchors.centerIn: parent
+                    text: Theme.tr("On loan")
+                    color: Theme.textOnPrimary
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+            }
         }
 
         // ── Info area ──
@@ -221,6 +266,7 @@ Rectangle {
             topPadding: 6
             bottomPadding: 6
             spacing: 3
+            opacity: card.lentOut ? 0.6 : 1
 
             // Title
             Text {

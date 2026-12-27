@@ -109,13 +109,25 @@ void installTerminationHandler(QCoreApplication *app)
 
 int main(int argc, char *argv[])
 {
+    // A profile is for trying things away from the real library, and on its own it
+    // would not: the database is chosen separately and defaults to the live one,
+    // where a fresh profile would also repeat the one-off sync clock repair.
+    if (!qEnvironmentVariableIsEmpty("BOOKWORM_PROFILE")
+        && qEnvironmentVariableIsEmpty("BOOKWORM_DB_NAME")) {
+        qCritical("BOOKWORM_PROFILE needs BOOKWORM_DB_NAME: name the database this run may use.");
+        return 2;
+    }
+
     // Ensure Homebrew Qt plugins and QML modules are found.
     // Resolved at runtime so a Homebrew Qt upgrade does not break plugin discovery.
-    QCoreApplication::addLibraryPath(QLibraryInfo::path(QLibraryInfo::PluginsPath));
-    QCoreApplication::addLibraryPath(QStringLiteral("/opt/homebrew/share/qt/plugins"));
+    // A packaged bundle finds its own through Contents/Resources/qt.conf.
+    if constexpr (!BookWorm::Config::PACKAGED) {
+        QCoreApplication::addLibraryPath(QLibraryInfo::path(QLibraryInfo::PluginsPath));
+        QCoreApplication::addLibraryPath(QStringLiteral("/opt/homebrew/share/qt/plugins"));
+    }
 
     QApplication app(argc, argv);
-    app.setApplicationName(BookWorm::Config::APP_NAME);
+    app.setApplicationName(BookWorm::Config::appName());
     app.setApplicationVersion(BookWorm::Config::APP_VERSION);
     app.setOrganizationName(BookWorm::Config::APP_ORG);
 
@@ -123,11 +135,17 @@ int main(int argc, char *argv[])
     // inside Qt's own plugin tree it dies with every `brew upgrade`, because the Cellar
     // directory it lives in is deleted — three launches failed that way in one month. So
     // the app also looks in its own data directory, which nothing but the app manages.
-    // Populated by desktop/tools/build-qpsql-driver.sh. Added after the names are set,
-    // because AppDataLocation is derived from them.
-    QCoreApplication::addLibraryPath(
-        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
-        + QStringLiteral("/plugins"));
+    // Populated by desktop/tools/build-qpsql-driver.sh. Spelled out rather than taken
+    // from AppDataLocation, which moves with BOOKWORM_PROFILE while the driver does not.
+    //
+    // Not in a packaged bundle, which carries the driver: this one links to
+    // Homebrew's Qt.
+    if constexpr (!BookWorm::Config::PACKAGED) {
+        QCoreApplication::addLibraryPath(
+            QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+            + QStringLiteral("/%1/%2/plugins").arg(QLatin1String(BookWorm::Config::APP_ORG),
+                                                   QLatin1String(BookWorm::Config::APP_NAME)));
+    }
     app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/BookWorm/src/img/png/main_icon_radius.png")));
 
     QQuickStyle::setStyle("Material");
@@ -141,6 +159,12 @@ int main(int argc, char *argv[])
     if (!QSqlDatabase::isDriverAvailable(QStringLiteral("QPSQL"))) {
         const QString drivers = QSqlDatabase::drivers().join(QStringLiteral(", "));
         qCritical() << "QPSQL driver not available; drivers:" << drivers;
+        if constexpr (BookWorm::Config::PACKAGED) {
+            QMessageBox::critical(nullptr, BookWorm::Config::APP_NAME, polish
+                ? QStringLiteral("Brak sterownika PostgreSQL w aplikacji. Zainstaluj BookWorm ponownie.")
+                : QStringLiteral("The PostgreSQL driver is missing from the application. Reinstall BookWorm."));
+            return 1;
+        }
         QMessageBox::critical(nullptr, BookWorm::Config::APP_NAME, polish
             ? QStringLiteral("Brak sterownika PostgreSQL (QPSQL). Qt widzi tylko: %1.\n\n"
                              "Najczęstsza przyczyna: Homebrew zaktualizował Qt i usunął katalog, "
@@ -225,7 +249,8 @@ int main(int argc, char *argv[])
 
     // QML engine
     QQmlApplicationEngine engine;
-    engine.addImportPath(QStringLiteral("/opt/homebrew/share/qt/qml"));
+    if constexpr (!BookWorm::Config::PACKAGED)
+        engine.addImportPath(QStringLiteral("/opt/homebrew/share/qt/qml"));
 
     engine.rootContext()->setContextProperty("bookController", &bookController);
     engine.rootContext()->setContextProperty("statsProvider", &statsProvider);

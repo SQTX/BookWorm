@@ -741,6 +741,32 @@ bool DatabaseManager::removeHighlight(int highlightId)
 
 // ─── Challenges ─────────────────────────────────────────────
 
+bool DatabaseManager::setSeriesBooks(const QString &oldName, const QString &name, const QList<int> &bookIds)
+{
+    QStringList ids;
+    for (int id : bookIds)
+        ids.append(QString::number(id));
+
+    // One statement, so a series is never left half changed. Only rows that
+    // really change are stamped; the stamp is what sync sends.
+    QSqlQuery q(m_db);
+    q.prepare("UPDATE books SET "
+              "  series = CASE WHEN id = ANY(CAST(:ids AS int[])) THEN CAST(:name AS text) END, "
+              "  updated_at = NOW(), client_updated_at = NOW() "
+              "WHERE (id = ANY(CAST(:ids AS int[])) AND series IS DISTINCT FROM CAST(:name AS text)) "
+              "   OR (TRIM(series) = CAST(:old AS text) AND TRIM(series) <> '' "
+              "       AND NOT id = ANY(CAST(:ids AS int[])))");
+    q.bindValue(":ids", QStringLiteral("{%1}").arg(ids.join(QLatin1Char(','))));
+    q.bindValue(":name", name);
+    q.bindValue(":old", oldName);
+
+    if (!q.exec()) {
+        qWarning() << "setSeriesBooks error:" << q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
 QVariantList DatabaseManager::fetchAllChallenges()
 {
     QVariantList result;
@@ -841,6 +867,36 @@ int DatabaseManager::insertChallenge(const QString &name, const QString &metric,
     return q.value(0).toInt();
 }
 
+bool DatabaseManager::updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
+                                      const QDate &start, const QDate &deadline)
+{
+    QSqlQuery q(m_db);
+    // The day a challenge starts is the day in created_at. Moving either end makes
+    // it an explicit range, no longer the period it was set up as.
+    // client_updated_at is what makes sync pick the change up.
+    q.prepare("UPDATE challenges SET name = :name, metric = :metric, "
+              "  target_books = :target, target_value = :target, "
+              "  period_unit = CASE WHEN deadline = :deadline AND created_at::date = :start "
+              "                THEN period_unit ELSE 'custom' END, "
+              "  period_count = CASE WHEN deadline = :deadline AND created_at::date = :start "
+              "                 THEN period_count ELSE 0 END, "
+              "  created_at = CASE WHEN created_at::date = :start THEN created_at ELSE CAST(:start AS date) END, "
+              "  deadline = :deadline, client_updated_at = NOW() "
+              "WHERE id = :id");
+    q.bindValue(":name", name);
+    q.bindValue(":metric", metric);
+    q.bindValue(":target", targetValue);
+    q.bindValue(":start", start);
+    q.bindValue(":deadline", deadline);
+    q.bindValue(":id", id);
+
+    if (!q.exec()) {
+        qWarning() << "updateChallenge error:" << q.lastError().text();
+        return false;
+    }
+    return q.numRowsAffected() == 1;
+}
+
 bool DatabaseManager::deleteChallenge(int id)
 {
     QSqlQuery q(m_db);
@@ -871,7 +927,7 @@ QVariantList DatabaseManager::fetchBooksForChallenge(int challengeId)
 
     QSqlQuery booksQ(m_db);
     booksQ.prepare(
-        "SELECT id, title, author, end_date FROM books "
+        "SELECT id, title, author, end_date, cover_image_path FROM books "
         "WHERE status = 'read' AND end_date IS NOT NULL "
         "AND end_date >= :start AND end_date <= :deadline "
         "ORDER BY end_date"
@@ -886,6 +942,7 @@ QVariantList DatabaseManager::fetchBooksForChallenge(int challengeId)
             entry["title"]   = booksQ.value("title").toString();
             entry["author"]  = booksQ.value("author").toString();
             entry["endDate"] = booksQ.value("end_date").toDate().toString(Qt::ISODate);
+            entry["coverImagePath"] = booksQ.value("cover_image_path").toString();
             result.append(entry);
         }
     }
@@ -1417,27 +1474,65 @@ double DatabaseManager::averagePagesPerBook(int year)
     return 0.0;
 }
 
-double DatabaseManager::averageCompletionPercent(int year)
+// Authors of at least two finished books: one book is not a preference.
+QVariantList DatabaseManager::topAuthors(int year)
 {
+    QVariantList result;
     QSqlQuery q(m_db);
-    QString sql =
-        "SELECT COALESCE(AVG("
-        "  CASE "
-        "    WHEN status = 'read' THEN 100.0 "
-        "    WHEN status = 'reading' AND page_count > 0 THEN (current_page::FLOAT / page_count) * 100.0 "
-        "    ELSE NULL "
-        "  END"
-        "), 0) FROM books WHERE status IN ('read', 'reading')";
-    if (year > 0) {
-        sql += " AND EXTRACT(YEAR FROM COALESCE(end_date, start_date)) = :year";
-        q.prepare(sql);
-        q.bindValue(":year", year);
-    } else {
-        q.prepare(sql);
+    q.prepare(
+        "SELECT author, COUNT(*) AS count, COALESCE(AVG(NULLIF(rating, 0)), 0) AS avg_rating "
+        "FROM books "
+        "WHERE status = 'read' AND author <> '' "
+        "  AND (:allYears OR EXTRACT(YEAR FROM end_date) = :year) "
+        "GROUP BY author HAVING COUNT(*) >= 2 "
+        "ORDER BY count DESC, avg_rating DESC, author LIMIT 6"
+    );
+    q.bindValue(":allYears", year <= 0);
+    q.bindValue(":year", year);
+
+    if (!q.exec()) {
+        qWarning() << "topAuthors error:" << q.lastError().text();
+        return result;
     }
-    if (q.exec() && q.next())
-        return q.value(0).toDouble();
-    return 0.0;
+    while (q.next()) {
+        QVariantMap entry;
+        entry["author"]    = q.value("author").toString();
+        entry["count"]     = q.value("count").toInt();
+        entry["avgRating"] = q.value("avg_rating").toDouble();
+        result.append(entry);
+    }
+    return result;
+}
+
+// Every rating from 6 down to 1, including those never given; empty when nothing
+// has been rated.
+QVariantList DatabaseManager::ratingDistribution(int year)
+{
+    QVariantList result;
+    QSqlQuery q(m_db);
+    q.prepare(
+        "SELECT r.rating, COUNT(b.id) AS count "
+        "FROM generate_series(1, 6) AS r(rating) "
+        "LEFT JOIN books b ON b.rating = r.rating AND b.status = 'read' "
+        "  AND (:allYears OR EXTRACT(YEAR FROM b.end_date) = :year) "
+        "GROUP BY r.rating ORDER BY r.rating DESC"
+    );
+    q.bindValue(":allYears", year <= 0);
+    q.bindValue(":year", year);
+
+    if (!q.exec()) {
+        qWarning() << "ratingDistribution error:" << q.lastError().text();
+        return result;
+    }
+    int rated = 0;
+    while (q.next()) {
+        QVariantMap entry;
+        entry["rating"] = q.value("rating").toInt();
+        entry["count"]  = q.value("count").toInt();
+        rated += entry["count"].toInt();
+        result.append(entry);
+    }
+    return rated > 0 ? result : QVariantList();
 }
 
 QVariantList DatabaseManager::booksPerYear()

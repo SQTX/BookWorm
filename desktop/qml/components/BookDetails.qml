@@ -5,6 +5,8 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import QtCore
 import BookWorm
+import "../logic/bookform.js" as Form
+import "../logic/bookpage.js" as BookPage
 
 Item {
     id: detailsPage
@@ -13,33 +15,116 @@ Item {
     property var bookData: ({})
     property var quotes: []
     property var highlights: []
+    property var sessions: []
+    property var loanHistory: []
+    property var openLoan: ({})
+
+    readonly property var stats: BookPage.reading(
+        sessions,
+        bookData.status === "reading" ? (bookData.pageCount || 0) - (bookData.currentPage || 0) : 0,
+        Qt.formatDate(new Date(), "yyyy-MM-dd"))
+
+    readonly property var aboutRows: {
+        var forms = { audiobook: "Audiobook", audiobook_support: "Audiobook Support" };
+        return known([
+            { label: Theme.tr("Type"), value: Theme.typeLabel(bookData.itemType || "book")
+                                              + (bookData.isNonFiction ? ", " + Theme.tr("Technical").toLowerCase() : "") },
+            { label: Theme.tr("Format"), value: Theme.tr(forms[bookData.audioMode] || "") },
+            { label: Theme.tr("Pages"), value: bookData.pageCount },
+            { label: Theme.tr("Series name"), value: bookData.series },
+            { label: Theme.tr("Language"), value: Theme.tr(bookData.language || "") },
+            { label: Theme.tr("Publisher"), value: bookData.publisher },
+            { label: Theme.tr("Published Year"), value: bookData.publicationYear },
+            { label: Theme.tr("ISBN"), value: bookData.isbn }
+        ]);
+    }
+
+    readonly property var readingRows: {
+        var span = BookPage.daysBetween(bookData.startDate, bookData.endDate);
+        return known([
+            { label: Theme.tr("Started"), value: Form.toDisplay(bookData.startDate) },
+            { label: Theme.tr("Finished"), value: Form.toDisplay(bookData.endDate) },
+            { label: Theme.tr("Reading time"), value: span > 0 ? Theme.days(span) : "" },
+            { label: Theme.tr("Days with reading"), value: stats.days },
+            { label: Theme.tr("Pages per day"), value: stats.pace > 0 ? Math.round(stats.pace) : "" },
+            { label: Theme.tr("Finish at this pace"), value: Form.toDisplay(stats.finish) },
+            { label: Theme.tr("Times read"), value: bookData.readCount ? bookData.readCount + "\u00D7" : "" }
+        ]);
+    }
+
+    readonly property var loanRows: loanHistory.map(l => ({
+        label: (l.direction === "lent" ? Theme.tr("With") : Theme.tr("Borrowed from")) + " " + l.counterparty,
+        value: Form.toDisplay(l.loanedOn)
+               + (l.returnedOn ? " \u2192 " + Form.toDisplay(l.returnedOn) : "")
+               + "  \u00B7  " + Theme.days(l.days)
+               + (l.note ? "  \u00B7  " + l.note : "")
+    }))
 
     signal back()
     signal bookDeleted()
 
-    Component.onCompleted: loadData()
+    // Rows with something to say; an unknown year is 0.
+    function known(rows) {
+        return rows.filter(row => row.value).map(row => ({ label: row.label, value: String(row.value) }));
+    }
 
-    property var loanHistory: []
-    property var openLoan: ({})
+    Component.onCompleted: loadData()
+    // Leaving through the sidebar must not lose what was being typed either.
+    Component.onDestruction: notesPanel.commit()
 
     function loadData() {
-        bookData = bookController.getBookDetails(bookId);
+        var book = bookController.getBookDetails(bookId);
+        // Already deleted; the page is on its way out.
+        if (book.id === undefined)
+            return;
+        bookData = book;
         quotes = bookController.getQuotesForBook(bookId);
         highlights = bookController.getHighlightsForBook(bookId);
+        sessions = bookController.getSessionsForBook(bookId);
         loadLoans();
     }
 
     function loadLoans() {
-        detailsPage.loanHistory = loans.forBook(bookId);
-        detailsPage.openLoan = loans.openLoanFor(bookId);
+        loanHistory = loans.forBook(bookId);
+        openLoan = loans.openLoanFor(bookId);
+    }
+
+    function startReading() {
+        var data = bookController.getBookDetails(bookId);
+        data.status = "reading";
+        if (!data.startDate)
+            data.startDate = Qt.formatDate(new Date(), "yyyy-MM-dd");
+        bookController.updateBook(data);
+        loadData();
     }
 
     Connections {
         target: loans
         function onChanged() { detailsPage.loadLoans(); }
     }
+    Connections {
+        target: bookController
+        function onBooksChanged() { detailsPage.loadData(); }
+    }
 
     LoanDialog { id: loanDialog }
+
+    UpdatePageDialog {
+        id: updatePageDialog
+        onPageSaved: (page) => {
+            bookController.updateReadingProgress(detailsPage.bookId, page);
+            detailsPage.loadData();
+        }
+        onFinishRequested: markAsReadDialog.open()
+    }
+
+    MarkAsReadDialog {
+        id: markAsReadDialog
+        onAccepted: {
+            bookController.markAsRead(detailsPage.bookId, rating, review);
+            detailsPage.loadData();
+        }
+    }
 
     // Per-book Markdown export (quotes, highlights, summary, review, notes).
     FileDialog {
@@ -59,795 +144,133 @@ Item {
     }
 
     Flickable {
+        id: scroller
         anchors.fill: parent
         contentWidth: width
-        contentHeight: mainColumn.implicitHeight + Theme.spacingXL
+        contentHeight: mainColumn.implicitHeight + 2 * Theme.pageMargin
         clip: true
         flickableDirection: Flickable.VerticalFlick
         boundsBehavior: Flickable.StopAtBounds
 
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: PageScrollBar { flickable: scroller }
+        WheelScroll {}
 
         ColumnLayout {
             id: mainColumn
-            width: Math.min(parent.width, Theme.contentMaxWidth)
+            width: Math.min(parent.width, Theme.contentMaxWidth) - 2 * Theme.pageMargin
             x: (parent.width - width) / 2
-            spacing: 0
+            y: Theme.pageMargin
+            spacing: Theme.spacingLarge
 
-            // ═══════════════════════════════════
-            // Top bar
-            // ═══════════════════════════════════
             RowLayout {
                 Layout.fillWidth: true
-                Layout.margins: Theme.pageMargin
                 spacing: Theme.spacingMedium
 
-                Button {
-                    text: "\u2190 " + Theme.tr("Back")
-                    flat: true
-                    Material.foreground: Theme.primary
-                    onClicked: detailsPage.back()
-                }
-
-                Item { Layout.fillWidth: true }
-
-                Button {
-                    text: Theme.tr("Export MD")
-                    flat: true
-                    Material.foreground: Theme.primary
-                    onClicked: exportNoteDialog.open()
-                }
-
-                Button {
-                    text: Theme.tr("Edit")
-                    flat: true
-                    Material.foreground: Theme.secondary
+                AppButton {
+                    objectName: "back"
+                    variant: "outline"
+                    text: "\u2190  " + Theme.tr("Back")
                     onClicked: {
-                        editDialog.editData = bookData;
-                        editDialog.mode = "edit";
+                        notesPanel.commit();
+                        detailsPage.back();
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                AppButton {
+                    variant: "outline"
+                    iconSource: "qrc:/qt/qml/BookWorm/src/img/icons/export.svg"
+                    text: Theme.tr("Export MD")
+                    onClicked: {
+                        notesPanel.commit();
+                        exportNoteDialog.open();
+                    }
+                }
+                AppButton {
+                    variant: "outline"
+                    iconSource: "qrc:/qt/qml/BookWorm/src/img/icons/edit.svg"
+                    text: Theme.tr("Edit")
+                    onClicked: {
+                        notesPanel.commit();
+                        editDialog.editData = bookController.getBookDetails(detailsPage.bookId);
                         editDialog.open();
                     }
                 }
-
-                Button {
+                AppButton {
+                    variant: "outline"
+                    iconSource: "qrc:/qt/qml/BookWorm/src/img/icons/delete.svg"
                     text: Theme.tr("Delete")
-                    flat: true
-                    Material.foreground: Theme.error
                     onClicked: deleteConfirm.open()
                 }
             }
 
-            // ═══════════════════════════════════
-            // Main content: Cover + Info
-            // ═══════════════════════════════════
+            BookHero {
+                objectName: "hero"
+                Layout.fillWidth: true
+                book: detailsPage.bookData
+                openLoan: detailsPage.openLoan
+                onStartRequested: detailsPage.startReading()
+                onUpdatePageRequested: updatePageDialog.openFor(detailsPage.bookData.title,
+                                                                detailsPage.bookData.currentPage || 0,
+                                                                detailsPage.bookData.pageCount || 0)
+                onFinishRequested: markAsReadDialog.open()
+                onLoanRequested: loanDialog.openFor(detailsPage.bookId, detailsPage.bookData.title || "", "lent")
+                onReturnRequested: loans.endLoan(detailsPage.openLoan.id, "")
+            }
+
             RowLayout {
                 Layout.fillWidth: true
-                Layout.leftMargin: Theme.pageMargin
-                Layout.rightMargin: Theme.pageMargin
-                spacing: Theme.spacingXL
+                spacing: Theme.spacingLarge
 
-                // Cover
-                Rectangle {
-                    Layout.preferredWidth: 200
-                    Layout.preferredHeight: 300
-                    radius: Theme.radiusCard
-                    color: Theme.surfaceVariant
-
-                    Image {
-                        anchors.fill: parent
-                        source: bookData.coverImagePath ? "file://" + bookData.coverImagePath : ""
-                        fillMode: Image.PreserveAspectCrop
-                        visible: status === Image.Ready
-                        clip: true
-                    }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "\u{1F4D6}"
-                        font.pixelSize: 72
-                        visible: !bookData.coverImagePath
-                        opacity: 0.4
-                    }
+                FactsPanel {
+                    objectName: "about"
+                    title: Theme.tr("About the book")
+                    rows: detailsPage.aboutRows
                 }
 
-                // Info column
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.spacingMedium
+                FactsPanel {
+                    objectName: "reading"
+                    title: Theme.tr("Reading history")
+                    rows: detailsPage.readingRows
 
-                    // Title
-                    Text {
-                        text: bookData.title || ""
-                        color: Theme.textOnSurface
-                        font.pixelSize: Theme.fontSizeTitle
-                        font.bold: true
-                        wrapMode: Text.Wrap
+                    EmptyState {
                         Layout.fillWidth: true
+                        Layout.topMargin: Theme.spacingLarge
+                        visible: detailsPage.readingRows.length === 0 && detailsPage.sessions.length === 0
+                        compact: true
+                        title: detailsPage.bookData.status === "planned"
+                               ? Theme.tr("Not started yet") : Theme.tr("No dates or sessions yet")
+                        hint: Theme.tr("Dates, pace and every reading day will show up here.")
                     }
 
-                    // Author
-                    Text {
-                        text: bookData.author || ""
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontSizeLarge
-                    }
-
-                    // Series
-                    Text {
-                        text: Theme.tr("Series: ") + (bookData.series || "")
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontSizeMedium
-                        visible: (bookData.series || "") !== ""
-                    }
-
-                    // Meta info badges
-                    Flow {
+                    SessionBars {
                         Layout.fillWidth: true
-                        spacing: Theme.spacingMedium
-
-                        MetaBadge {
-                            text: Theme.typeLabel(bookData.itemType || "book")
-                            visible: (bookData.itemType || "book") !== "book"
-                        }
-                        MetaBadge { text: Theme.tr("Non-fiction"); visible: bookData.isNonFiction || false }
-                        MetaBadge { text: "↻ " + Theme.tr("Read") + " " + (bookData.readCount || 0) + "×"; visible: (bookData.readCount || 0) > 1 }
-                        MetaBadge { text: bookData.genre || ""; visible: text !== "" }
-                        MetaBadge { text: bookData.language || ""; visible: text !== "" }
-                        MetaBadge { text: (bookData.pageCount || 0) + " " + Theme.tr("pages"); visible: (bookData.pageCount || 0) > 0 }
-                        MetaBadge { text: bookData.publisher || ""; visible: text !== "" }
-                        MetaBadge { text: String(bookData.publicationYear || ""); visible: (bookData.publicationYear || 0) > 0 }
-                        MetaBadge { text: "ISBN: " + (bookData.isbn || ""); visible: (bookData.isbn || "") !== "" }
-                    }
-
-                    // ── Reading progress bar (only for "reading" status) ──
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.maximumWidth: parent.width * 0.80
-                        spacing: 4
-                        visible: (bookData.status || "") === "reading" && (bookData.pageCount || 0) > 0
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.spacingMedium
-
-                            Text {
-                                text: Theme.tr("Progress")
-                                color: Theme.textSecondary
-                                font.pixelSize: Theme.fontSizeMedium
-                                font.bold: true
-                            }
-                            Item { Layout.fillWidth: true }
-                            Text {
-                                text: (bookData.currentPage || 0) + " / " + (bookData.pageCount || 0) + " " + Theme.tr("pages")
-                                color: Theme.textOnSurface
-                                font.pixelSize: Theme.fontSizeMedium
-                            }
-                            Text {
-                                property real pct: (bookData.pageCount || 0) > 0
-                                    ? Math.round(((bookData.currentPage || 0) / (bookData.pageCount || 1)) * 100)
-                                    : 0
-                                text: pct + "%"
-                                color: Theme.primary
-                                font.pixelSize: Theme.fontSizeMedium
-                                font.bold: true
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            height: 8
-                            radius: 4
-                            color: Theme.surfaceVariant
-
-                            Rectangle {
-                                width: parent.width * Math.min(1.0,
-                                    (bookData.pageCount || 0) > 0
-                                        ? (bookData.currentPage || 0) / (bookData.pageCount || 1)
-                                        : 0)
-                                height: parent.height
-                                radius: 4
-                                color: Theme.statusReading
-                            }
-                        }
-                    }
-
-                    // ── Star rating (only for "read" status) ──
-                    ColumnLayout {
-                        spacing: 4
-                        visible: (bookData.status || "") === "read"
-
-                        Row {
-                            spacing: 4
-
-                            Repeater {
-                                model: 6
-                                Text {
-                                    required property int index
-                                    text: index < (bookData.rating || 0) ? "\u2605" : "\u2606"
-                                    color: index < (bookData.rating || 0) ? Theme.primary : Theme.textSecondary
-                                    font.pixelSize: 26
-                                }
-                            }
-
-                            Text {
-                                text: {
-                                    var labels = ["", Theme.tr("Bad"), Theme.tr("Weak"), Theme.tr("Average"), Theme.tr("Good"), Theme.tr("Very good"), Theme.tr("Excellent")];
-                                    var r = bookData.rating || 0;
-                                    return r > 0 ? "  " + r + "/6 — " + labels[r] : "  " + Theme.tr("Not rated");
-                                }
-                                color: Theme.textOnSurface
-                                font.pixelSize: Theme.fontSizeMedium
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                        }
-                    }
-
-                    // Status badge
-                    Rectangle {
-                        implicitWidth: statusText.implicitWidth + Theme.spacingXL
-                        implicitHeight: 28
-                        radius: 14
-                        color: Theme.statusColor(bookData.status || "planned")
-
-                        Text {
-                            id: statusText
-                            anchors.centerIn: parent
-                            text: Theme.statusLabel(bookData.status || "planned")
-                            color: "#000000"
-                            font.pixelSize: Theme.fontSizeMedium
-                            font.bold: true
-                        }
-                    }
-
-                    // Dates
-                    RowLayout {
-                        spacing: Theme.spacingLarge
-                        visible: (bookData.startDate || "") !== "" || (bookData.endDate || "") !== ""
-
-                        Text {
-                            text: Theme.tr("Started") + ": " + (bookData.startDate || "\u2014")
-                            color: Theme.textSecondary
-                            font.pixelSize: Theme.fontSizeMedium
-                            visible: (bookData.startDate || "") !== ""
-                        }
-                        Text {
-                            text: Theme.tr("Finished") + ": " + (bookData.endDate || "\u2014")
-                            color: Theme.textSecondary
-                            font.pixelSize: Theme.fontSizeMedium
-                            visible: (bookData.endDate || "") !== ""
-                        }
-                    }
-
-                    // Tags
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: Theme.spacingSmall
-                        visible: (bookData.tags || "") !== ""
-
-                        Repeater {
-                            model: (bookData.tags || "").split(", ").filter(function(t) { return t !== ""; })
-
-                            Rectangle {
-                                implicitWidth: tagText.implicitWidth + Theme.spacingLarge
-                                implicitHeight: 24
-                                radius: 12
-                                color: Theme.primaryVariant
-
-                                Text {
-                                    id: tagText
-                                    anchors.centerIn: parent
-                                    text: modelData
-                                    color: Theme.textOnSurface
-                                    font.pixelSize: Theme.fontSizeSmall
-                                }
-                            }
-                        }
+                        Layout.topMargin: Theme.spacingLarge
+                        visible: detailsPage.stats.perDay.length > 0
+                        days: detailsPage.stats.perDay.slice(-14)
                     }
                 }
             }
 
-            // ═══════════════════════════════════
-            // Review section (only for "read" books)
-            // ═══════════════════════════════════
-            Rectangle {
+            FactsPanel {
+                visible: detailsPage.loanRows.length > 0
+                Layout.fillHeight: false
+                title: Theme.tr("Lending")
+                rows: detailsPage.loanRows
+            }
+
+            BookNotesPanel {
+                id: notesPanel
+                objectName: "notes"
                 Layout.fillWidth: true
-                Layout.leftMargin: Theme.pageMargin
-                Layout.rightMargin: Theme.pageMargin
-                Layout.topMargin: Theme.spacingLarge
-                Layout.bottomMargin: 0
-                implicitHeight: reviewCol.implicitHeight + Theme.cardPadding * 2
-                radius: Theme.radiusCard
-                color: Theme.surface
-                border.width: 1
-                border.color: Theme.outline
-                visible: (bookData.status || "") === "read"
-
-                ColumnLayout {
-                    id: reviewCol
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: Theme.cardPadding
-                    spacing: Theme.spacingMedium
-
-                    Text {
-                        text: Theme.tr("MY REVIEW")
-                        color: Theme.primary
-                        font.pixelSize: Theme.fontSizeSmall
-                        font.bold: true
-                    }
-
-                    TextArea {
-                        id: reviewArea
-                        Layout.fillWidth: true
-                        Layout.minimumHeight: 60
-                        text: bookData.review || ""
-                        placeholderText: Theme.tr("Write your review...")
-                        wrapMode: TextArea.Wrap
-                        font.pixelSize: Theme.fontSizeMedium
-                        Material.accent: Theme.primary
-                        onEditingFinished: {
-                            bookController.updateReview(detailsPage.bookId, text);
-                        }
-                    }
-
-                    Button {
-                        text: Theme.tr("Save Review")
-                        Layout.alignment: Qt.AlignRight
-                        Material.background: Theme.primary
-                        Material.foreground: Theme.textOnPrimary
-                        font.pixelSize: Theme.fontSizeSmall
-                        onClicked: {
-                            bookController.updateReview(detailsPage.bookId, reviewArea.text);
-                        }
-                    }
-                }
+                bookId: detailsPage.bookId
+                book: detailsPage.bookData
+                quotes: detailsPage.quotes
+                highlights: detailsPage.highlights
+                onChanged: detailsPage.loadData()
             }
-
-            // ═══════════════════════════════════
-            // Notes section
-            // ═══════════════════════════════════
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.leftMargin: Theme.pageMargin
-                Layout.rightMargin: Theme.pageMargin
-                Layout.topMargin: Theme.spacingLarge
-                implicitHeight: notesContent.implicitHeight + Theme.cardPadding * 2
-                radius: Theme.radiusCard
-                color: Theme.surface
-                border.width: 1
-                border.color: Theme.outline
-                visible: (bookData.notes || "") !== ""
-
-                ColumnLayout {
-                    id: notesContent
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: Theme.cardPadding
-                    spacing: Theme.spacingMedium
-
-                    Text {
-                        text: Theme.tr("NOTES")
-                        color: Theme.primary
-                        font.pixelSize: Theme.fontSizeSmall
-                        font.bold: true
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: bookData.notes || ""
-                        color: Theme.textOnSurface
-                        font.pixelSize: Theme.fontSizeMedium
-                        wrapMode: Text.Wrap
-                    }
-                }
-            }
-
-            // ═══════════════════════════════════
-            // Lending section
-            // ═══════════════════════════════════
-            Panel {
-                Layout.fillWidth: true
-                Layout.leftMargin: Theme.pageMargin
-                Layout.rightMargin: Theme.pageMargin
-                Layout.topMargin: Theme.spacingLarge
-                Layout.preferredHeight: loanColumn.implicitHeight + 2 * Theme.cardPadding
-                // Accented while the book is out, so the state is visible before
-                // any of it has been read.
-                border.color: detailsPage.openLoan.id !== undefined
-                              ? Theme.primary : Theme.outline
-
-                ColumnLayout {
-                    id: loanColumn
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: Theme.cardPadding
-                    spacing: Theme.spacingSmall
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Theme.spacingSmall
-
-                        SectionLabel { text: Theme.tr("Lending") }
-                        Item { Layout.fillWidth: true }
-
-                        AppButton {
-                            visible: detailsPage.openLoan.id === undefined
-                            text: Theme.tr("Lend or borrow…")
-                            variant: "outline"
-                            onClicked: loanDialog.openFor(detailsPage.bookId,
-                                                          detailsPage.bookData.title || "", "lent")
-                        }
-
-                        AppButton {
-                            visible: detailsPage.openLoan.id !== undefined
-                            text: Theme.tr("Mark as returned")
-                            variant: "primary"
-                            onClicked: loans.endLoan(detailsPage.openLoan.id, "")
-                        }
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        visible: detailsPage.openLoan.id !== undefined
-                        text: {
-                            var l = detailsPage.openLoan;
-                            if (l.id === undefined)
-                                return "";
-                            var lead = l.direction === "lent"
-                                       ? Theme.tr("With") : Theme.tr("Borrowed from");
-                            return lead + " " + l.counterparty + " "
-                                   + Theme.tr("since") + " " + l.loanedOn
-                                   + "  ·  " + l.days + " " + Theme.tr("days");
-                        }
-                        color: Theme.primary
-                        font.pixelSize: Theme.fontSizeMedium
-                        font.bold: true
-                        wrapMode: Text.Wrap
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        visible: detailsPage.openLoan.id === undefined
-                                 && detailsPage.loanHistory.length === 0
-                        text: Theme.tr("This book has never left the shelf.")
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontSizeSmall
-                    }
-
-                    // Everything this copy has ever done. Short, and the reason
-                    // "I am sure I lent you this" has an answer.
-                    Repeater {
-                        model: detailsPage.loanHistory
-
-                        Text {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            visible: modelData.returnedOn !== ""
-                            text: (modelData.direction === "lent"
-                                   ? Theme.tr("with") : Theme.tr("from")) + " "
-                                  + modelData.counterparty + "   "
-                                  + modelData.loanedOn + " → " + modelData.returnedOn
-                                  + "   (" + modelData.days + " " + Theme.tr("days") + ")"
-                                  + (modelData.note !== "" ? "   — " + modelData.note : "")
-                            color: Theme.textSecondary
-                            font.pixelSize: Theme.fontSizeSmall
-                            elide: Text.ElideRight
-                        }
-                    }
-                }
-            }
-
-            // ═══════════════════════════════════
-            // Quotes section
-            // ═══════════════════════════════════
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.leftMargin: Theme.pageMargin
-                Layout.rightMargin: Theme.pageMargin
-                Layout.topMargin: Theme.spacingLarge
-                implicitHeight: quotesColumn.implicitHeight + Theme.cardPadding * 2
-                radius: Theme.radiusCard
-                color: Theme.surface
-                border.width: 1
-                border.color: Theme.outline
-
-                ColumnLayout {
-                    id: quotesColumn
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: Theme.cardPadding
-                    spacing: Theme.spacingMedium
-
-                    RowLayout {
-                        Layout.fillWidth: true
-
-                        Text {
-                            text: Theme.tr("FAVORITE QUOTES")
-                            color: Theme.primary
-                            font.pixelSize: Theme.fontSizeSmall
-                            font.bold: true
-                        }
-
-                        Item { Layout.fillWidth: true }
-
-                        Button {
-                            text: Theme.tr("+ Add Quote")
-                            flat: true
-                            Material.foreground: Theme.primary
-                            font.pixelSize: Theme.fontSizeSmall
-                            onClicked: addQuoteDialog.open()
-                        }
-                    }
-
-                    Repeater {
-                        model: detailsPage.quotes
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: quoteRow.implicitHeight + Theme.spacingMedium
-                            radius: Theme.radiusSmall
-                            color: Theme.surfaceVariant
-
-                            RowLayout {
-                                id: quoteRow
-                                anchors.fill: parent
-                                anchors.margins: Theme.spacingMedium
-                                spacing: Theme.spacingMedium
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: "\u201C" + modelData.quote + "\u201D" +
-                                          (modelData.page > 0 ? "  \u2014 p. " + modelData.page : "")
-                                    color: Theme.textOnSurface
-                                    font.pixelSize: Theme.fontSizeMedium
-                                    font.italic: true
-                                    wrapMode: Text.Wrap
-                                }
-
-                                ToolButton {
-                                    text: "\u2715"
-                                    font.pixelSize: 12
-                                    Material.foreground: Theme.error
-                                    onClicked: {
-                                        bookController.removeQuote(modelData.id);
-                                        detailsPage.quotes = bookController.getQuotesForBook(bookId);
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Text {
-                        visible: detailsPage.quotes.length === 0
-                        text: Theme.tr("No quotes yet")
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontSizeMedium
-                        font.italic: true
-                    }
-                }
-            }
-
-            // ═══════════════════════════════════
-            // Highlights section
-            // ═══════════════════════════════════
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.leftMargin: Theme.pageMargin
-                Layout.rightMargin: Theme.pageMargin
-                Layout.topMargin: Theme.spacingLarge
-                implicitHeight: highlightsCol.implicitHeight + Theme.cardPadding * 2
-                radius: Theme.radiusCard
-                color: Theme.surface
-                border.width: 1
-                border.color: Theme.outline
-
-                ColumnLayout {
-                    id: highlightsCol
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: Theme.cardPadding
-                    spacing: Theme.spacingMedium
-
-                    RowLayout {
-                        Layout.fillWidth: true
-
-                        Text {
-                            text: Theme.tr("HIGHLIGHTS")
-                            color: Theme.primary
-                            font.pixelSize: Theme.fontSizeSmall
-                            font.bold: true
-                        }
-
-                        Item { Layout.fillWidth: true }
-
-                        Button {
-                            text: Theme.tr("+ Add Highlight")
-                            flat: true
-                            Material.foreground: Theme.primary
-                            font.pixelSize: Theme.fontSizeSmall
-                            onClicked: addHighlightDialog.open()
-                        }
-                    }
-
-                    Repeater {
-                        model: detailsPage.highlights
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: hlCol.implicitHeight + Theme.spacingMedium
-                            radius: Theme.radiusSmall
-                            color: Theme.surfaceVariant
-
-                            ColumnLayout {
-                                id: hlCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: Theme.spacingMedium
-                                spacing: 4
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Theme.spacingMedium
-
-                                    Text {
-                                        text: modelData.title
-                                        color: Theme.textOnSurface
-                                        font.pixelSize: Theme.fontSizeMedium
-                                        font.bold: true
-                                        Layout.fillWidth: true
-                                        wrapMode: Text.Wrap
-                                    }
-
-                                    Text {
-                                        text: modelData.page > 0 ? "p. " + modelData.page : ""
-                                        color: Theme.textSecondary
-                                        font.pixelSize: Theme.fontSizeSmall
-                                        visible: modelData.page > 0
-                                    }
-
-                                    ToolButton {
-                                        text: "\u2715"
-                                        font.pixelSize: 12
-                                        Material.foreground: Theme.error
-                                        onClicked: {
-                                            bookController.removeHighlight(modelData.id);
-                                            detailsPage.highlights = bookController.getHighlightsForBook(bookId);
-                                        }
-                                    }
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.note || ""
-                                    color: Theme.textSecondary
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    wrapMode: Text.Wrap
-                                    visible: (modelData.note || "") !== ""
-                                }
-                            }
-                        }
-                    }
-
-                    Text {
-                        visible: detailsPage.highlights.length === 0
-                        text: Theme.tr("No highlights yet")
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontSizeMedium
-                        font.italic: true
-                    }
-                }
-            }
-
-            // ═══════════════════════════════════
-            // Summary (collapsible)
-            // ═══════════════════════════════════
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.leftMargin: Theme.pageMargin
-                Layout.rightMargin: Theme.pageMargin
-                Layout.topMargin: Theme.spacingLarge
-                implicitHeight: summaryCol.implicitHeight + Theme.cardPadding * 2
-                radius: Theme.radiusCard
-                color: Theme.surface
-                border.width: 1
-                border.color: Theme.outline
-
-                property bool expanded: false
-
-                ColumnLayout {
-                    id: summaryCol
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: Theme.cardPadding
-                    spacing: Theme.spacingMedium
-
-                    RowLayout {
-                        Layout.fillWidth: true
-
-                        Text {
-                            text: Theme.tr("SUMMARY")
-                            color: Theme.primary
-                            font.pixelSize: Theme.fontSizeSmall
-                            font.bold: true
-                        }
-
-                        Text {
-                            text: (bookData.summary || "") !== "" ? "" : Theme.tr("(empty)")
-                            color: Theme.textSecondary
-                            font.pixelSize: Theme.fontSizeSmall
-                            font.italic: true
-                        }
-
-                        Item { Layout.fillWidth: true }
-
-                        Button {
-                            text: parent.parent.parent.parent.expanded ? "\u25B2 " + Theme.tr("Collapse") : "\u25BC " + Theme.tr("Expand")
-                            flat: true
-                            Material.foreground: Theme.textSecondary
-                            font.pixelSize: Theme.fontSizeSmall
-                            onClicked: parent.parent.parent.parent.expanded = !parent.parent.parent.parent.expanded
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: Theme.spacingMedium
-                        visible: parent.parent.expanded
-
-                        TextArea {
-                            id: summaryArea
-                            Layout.fillWidth: true
-                            Layout.minimumHeight: 80
-                            text: bookData.summary || ""
-                            placeholderText: Theme.tr("Write a brief summary of the book...")
-                            wrapMode: TextArea.Wrap
-                            font.pixelSize: Theme.fontSizeMedium
-                            Material.accent: Theme.primary
-                        }
-
-                        Button {
-                            text: Theme.tr("Save Summary")
-                            Layout.alignment: Qt.AlignRight
-                            Material.background: Theme.primary
-                            Material.foreground: Theme.textOnPrimary
-                            font.pixelSize: Theme.fontSizeSmall
-                            onClicked: {
-                                bookController.updateSummary(detailsPage.bookId, summaryArea.text);
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Bottom spacer
-            Item { Layout.preferredHeight: Theme.spacingXL }
         }
     }
 
-    // ── Meta badge helper ──
-    component MetaBadge: Rectangle {
-        property alias text: badgeText.text
-        implicitWidth: badgeText.implicitWidth + Theme.spacingLarge
-        implicitHeight: 24
-        radius: Theme.radiusSmall
-        color: Theme.surfaceVariant
-
-        Text {
-            id: badgeText
-            anchors.centerIn: parent
-            color: Theme.textSecondary
-            font.pixelSize: Theme.fontSizeSmall
-        }
-    }
-
-    // ── Edit dialog ──
     BookForm {
         id: editDialog
         mode: "edit"
@@ -867,7 +290,14 @@ Item {
         Material.theme: Theme.isDark ? Material.Dark : Material.Light
         Material.accent: Theme.primary
 
-        Label {
+        width: 360
+
+        background: Panel { elevated: true }
+
+        Text {
+            width: parent.width
+            color: Theme.textOnSurface
+            font.pixelSize: Theme.fontSizeMedium
             text: Theme.tr("Are you sure you want to delete") + " \"" + (bookData.title || "") + "\"?"
             wrapMode: Text.Wrap
         }
@@ -875,257 +305,6 @@ Item {
         onAccepted: {
             bookController.deleteBook(bookId);
             detailsPage.bookDeleted();
-        }
-    }
-
-    // ── Add Quote dialog (fixed layout) ──
-    Dialog {
-        id: addQuoteDialog
-        title: ""
-        modal: true
-        standardButtons: Dialog.NoButton
-        anchors.centerIn: parent
-        width: Math.min(520, parent.width - 48)
-        padding: 0
-
-        Material.theme: Theme.isDark ? Material.Dark : Material.Light
-        Material.accent: Theme.primary
-
-        background: Rectangle {
-            radius: Theme.radiusLarge
-            color: Theme.surface
-            border.width: 1
-            border.color: Theme.divider
-        }
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 0
-
-            // Header
-            Text {
-                Layout.topMargin: Theme.spacingLarge
-                Layout.leftMargin: Theme.spacingXL
-                text: Theme.tr("Add Quote")
-                color: Theme.textOnSurface
-                font.pixelSize: Theme.fontSizeTitle
-                font.bold: true
-            }
-
-            Rectangle { Layout.fillWidth: true; Layout.topMargin: Theme.spacingMedium; height: 1; color: Theme.divider }
-
-            // Content
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingXL
-                spacing: Theme.spacingLarge
-
-                Text {
-                    text: Theme.tr("Quote text")
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-
-                TextArea {
-                    id: quoteTextField
-                    Layout.fillWidth: true
-                    Layout.minimumHeight: 80
-                    Layout.maximumHeight: 160
-                    placeholderText: Theme.tr("Enter quote...")
-                    wrapMode: TextArea.Wrap
-                    font.pixelSize: Theme.fontSizeMedium
-                    Material.accent: Theme.primary
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.spacingLarge
-
-                    Text {
-                        text: Theme.tr("Page:")
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontSizeMedium
-                    }
-
-                    SpinBox {
-                        id: quotePageField
-                        from: 0; to: 99999
-                        editable: true
-                        value: 0
-                        Layout.preferredWidth: 140
-                        Material.accent: Theme.primary
-                    }
-
-                    Text {
-                        text: Theme.tr("(0 = no page)")
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontSizeSmall
-                        font.italic: true
-                    }
-                }
-            }
-
-            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.divider }
-
-            // Footer
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.pageMargin
-                spacing: Theme.spacingMedium
-
-                Item { Layout.fillWidth: true }
-
-                Button {
-                    text: Theme.tr("Cancel")
-                    flat: true
-                    Material.foreground: Theme.textSecondary
-                    onClicked: addQuoteDialog.reject()
-                }
-
-                Button {
-                    text: Theme.tr("Add")
-                    enabled: quoteTextField.text.trim() !== ""
-                    Material.background: enabled ? Theme.primary : Theme.surfaceVariant
-                    Material.foreground: enabled ? Theme.textOnPrimary : Theme.textSecondary
-                    onClicked: {
-                        bookController.addQuote(bookId, quoteTextField.text.trim(), quotePageField.value);
-                        detailsPage.quotes = bookController.getQuotesForBook(bookId);
-                        quoteTextField.text = "";
-                        quotePageField.value = 0;
-                        addQuoteDialog.close();
-                    }
-                }
-            }
-        }
-    }
-
-    // ── Add Highlight dialog ──
-    Dialog {
-        id: addHighlightDialog
-        title: ""
-        modal: true
-        standardButtons: Dialog.NoButton
-        anchors.centerIn: parent
-        width: Math.min(520, parent.width - 48)
-        padding: 0
-
-        Material.theme: Theme.isDark ? Material.Dark : Material.Light
-        Material.accent: Theme.primary
-
-        background: Rectangle {
-            radius: Theme.radiusLarge
-            color: Theme.surface
-            border.width: 1
-            border.color: Theme.divider
-        }
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 0
-
-            // Header
-            Text {
-                Layout.topMargin: Theme.spacingLarge
-                Layout.leftMargin: Theme.spacingXL
-                text: Theme.tr("Add Highlight")
-                color: Theme.textOnSurface
-                font.pixelSize: Theme.fontSizeTitle
-                font.bold: true
-            }
-
-            Rectangle { Layout.fillWidth: true; Layout.topMargin: Theme.spacingMedium; height: 1; color: Theme.divider }
-
-            // Content
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingXL
-                spacing: Theme.spacingLarge
-
-                Text {
-                    text: Theme.tr("Title") + " *"
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-
-                TextField {
-                    id: hlTitleField
-                    Layout.fillWidth: true
-                    placeholderText: Theme.tr("Highlight name...")
-                    font.pixelSize: Theme.fontSizeMedium
-                    Material.accent: Theme.primary
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.spacingLarge
-
-                    Text {
-                        text: Theme.tr("Page:")
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontSizeMedium
-                    }
-
-                    SpinBox {
-                        id: hlPageField
-                        from: 0; to: 99999
-                        editable: true
-                        value: 0
-                        Layout.preferredWidth: 140
-                        Material.accent: Theme.primary
-                    }
-                }
-
-                Text {
-                    text: Theme.tr("Note")
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-
-                TextArea {
-                    id: hlNoteField
-                    Layout.fillWidth: true
-                    Layout.minimumHeight: 60
-                    Layout.maximumHeight: 120
-                    placeholderText: Theme.tr("Important info...")
-                    wrapMode: TextArea.Wrap
-                    font.pixelSize: Theme.fontSizeMedium
-                    Material.accent: Theme.primary
-                }
-            }
-
-            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.divider }
-
-            // Footer
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.pageMargin
-                spacing: Theme.spacingMedium
-
-                Item { Layout.fillWidth: true }
-
-                Button {
-                    text: Theme.tr("Cancel")
-                    flat: true
-                    Material.foreground: Theme.textSecondary
-                    onClicked: addHighlightDialog.reject()
-                }
-
-                Button {
-                    text: Theme.tr("Add")
-                    enabled: hlTitleField.text.trim() !== ""
-                    Material.background: enabled ? Theme.primary : Theme.surfaceVariant
-                    Material.foreground: enabled ? Theme.textOnPrimary : Theme.textSecondary
-                    onClicked: {
-                        bookController.addHighlight(bookId, hlTitleField.text.trim(),
-                            hlPageField.value, hlNoteField.text.trim());
-                        detailsPage.highlights = bookController.getHighlightsForBook(bookId);
-                        hlTitleField.text = "";
-                        hlPageField.value = 0;
-                        hlNoteField.text = "";
-                        addHighlightDialog.close();
-                    }
-                }
-            }
         }
     }
 }

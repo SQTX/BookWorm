@@ -10,6 +10,8 @@ Rectangle {
     property string text: ""
     property bool selected: false
     property color accent: Theme.primary
+    // Drawn on the accent; override where the accent is not the primary colour.
+    property color selectedText: Theme.textOnPrimary
     // Some chips are labels rather than controls (a metric badge on a card).
     property bool interactive: true
 
@@ -35,7 +37,7 @@ Rectangle {
         id: chipLabel
         anchors.centerIn: parent
         text: root.text
-        color: root.selected ? Theme.textOnPrimary : Theme.textSecondary
+        color: root.selected ? root.selectedText : Theme.textSecondary
         font.pixelSize: Theme.fontSizeSmall
         font.bold: root.selected
 

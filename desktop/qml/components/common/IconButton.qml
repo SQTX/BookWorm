@@ -20,6 +20,12 @@ Rectangle {
 
     signal clicked()
 
+    // The icon inside is a button to assistive tools but does nothing; this is
+    // the one they should find and press.
+    Accessible.role: Accessible.Button
+    Accessible.name: tooltip
+    Accessible.onPressAction: if (enabledState) clicked()
+
     implicitWidth: 38
     implicitHeight: 38
 
@@ -42,6 +48,7 @@ Rectangle {
         id: iconItem
         anchors.centerIn: parent
         focusPolicy: Qt.NoFocus
+        Accessible.ignored: true
         hoverEnabled: false
         background: Item {}
         icon.source: root.iconSource

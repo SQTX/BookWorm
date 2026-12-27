@@ -23,6 +23,10 @@ Rectangle {
 
     signal clicked()
 
+    Accessible.role: Accessible.Button
+    Accessible.name: text
+    Accessible.onPressAction: if (enabledState) clicked()
+
     readonly property bool _hovered: mouseArea.containsMouse && root.enabledState
     readonly property bool _pressed: mouseArea.pressed && root.enabledState
 
@@ -84,6 +88,7 @@ Rectangle {
             visible: root.iconSource !== ""
             width: visible ? 20 : 0
             height: 20
+            Accessible.ignored: true
             focusPolicy: Qt.NoFocus
             hoverEnabled: false
             padding: 0

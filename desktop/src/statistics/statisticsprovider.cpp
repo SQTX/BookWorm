@@ -30,7 +30,8 @@ QVariantList StatisticsProvider::booksPerMonth() const { return m_booksPerMonth;
 // Extended getters
 int StatisticsProvider::totalBooks() const { return m_totalBooks; }
 double StatisticsProvider::averagePagesPerBook() const { return m_averagePagesPerBook; }
-double StatisticsProvider::averageCompletionPercent() const { return m_averageCompletionPercent; }
+QVariantList StatisticsProvider::topAuthors() const { return m_topAuthors; }
+QVariantList StatisticsProvider::ratingDistribution() const { return m_ratingDistribution; }
 QVariantList StatisticsProvider::booksPerYear() const { return m_booksPerYear; }
 QVariantList StatisticsProvider::booksPerMonthCurrentYear() const { return m_booksPerMonthCurrentYear; }
 QVariantList StatisticsProvider::booksPerMonthPreviousYear() const { return m_booksPerMonthPreviousYear; }
@@ -115,7 +116,8 @@ void StatisticsProvider::refresh()
     // Extended (year-filtered)
     m_totalBooks                 = db.totalBooks(yr);
     m_averagePagesPerBook        = db.averagePagesPerBook(yr);
-    m_averageCompletionPercent   = db.averageCompletionPercent(yr);
+    m_topAuthors                 = db.topAuthors(yr);
+    m_ratingDistribution         = db.ratingDistribution(yr);
     m_booksPerYear               = db.booksPerYear();
     m_statusDistribution         = db.statusDistribution(yr);
 

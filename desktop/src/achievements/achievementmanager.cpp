@@ -317,6 +317,24 @@ void AchievementManager::announcePending()
     }
 }
 
+/** What the page groups by; the names it shows are in AchievementsView.qml. */
+static QString familyName(Metric metric)
+{
+    switch (metric) {
+    case Metric::LibrarySize:       return QStringLiteral("library");
+    case Metric::BooksRead:         return QStringLiteral("read");
+    case Metric::BooksReadThisYear: return QStringLiteral("year");
+    case Metric::PagesRead:         return QStringLiteral("pages");
+    case Metric::SeriesCompleted:   return QStringLiteral("series");
+    case Metric::GenresRead:        return QStringLiteral("genres");
+    case Metric::LongestStreak:     return QStringLiteral("streak");
+    case Metric::Rereads:           return QStringLiteral("rereads");
+    case Metric::BooksRated:        return QStringLiteral("ratings");
+    case Metric::NotesTaken:        return QStringLiteral("notes");
+    }
+    return {};
+}
+
 QVariantList AchievementManager::entries() const
 {
     const QHash<Metric, int> values = measure();
@@ -331,6 +349,7 @@ QVariantList AchievementManager::entries() const
 
         QVariantMap row;
         row[QStringLiteral("key")] = def.key;
+        row[QStringLiteral("family")] = familyName(def.metric);
         row[QStringLiteral("title")] = def.title;
         row[QStringLiteral("description")] = def.description;
         row[QStringLiteral("icon")] = def.icon;

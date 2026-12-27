@@ -19,7 +19,12 @@ Item {
     property string contextBookTitle: ""
     property int contextBookPageCount: 0
     property int contextBookCurrentPage: 0
+    property int contextBookRating: 0
     property bool contextBookIsPriority: false
+
+    function openMarkAsRead() {
+        markAsReadDialog.open();
+    }
 
     onPriorityEnabledChanged: bookController.priorityEnabled = priorityEnabled
 
@@ -92,7 +97,11 @@ Item {
                     bookListPage.contextBookTitle = cellDelegate.title
                     bookListPage.contextBookPageCount = cellDelegate.pageCount
                     bookListPage.contextBookCurrentPage = cellDelegate.currentPage
+                    bookListPage.contextBookRating = cellDelegate.rating
                     bookListPage.contextBookIsPriority = cellDelegate.isPriority
+                    // Asked on every opening: a binding on the id alone kept the old
+                    // answer when the same book was lent and right-clicked again.
+                    contextMenu.onLoan = loans.isOnLoan(cellDelegate.bookId)
                     var pos = bookCard.mapToItem(bookListPage, mx, my)
                     contextMenu.x = pos.x
                     contextMenu.y = pos.y
@@ -405,7 +414,8 @@ Item {
             contentHeight: gridColumn.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
 
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: PageScrollBar { page: bookListPage; flickable: gridFlickable }
+            WheelScroll {}
 
             Column {
                 id: gridColumn
@@ -533,121 +543,40 @@ Item {
     // ═══════════════════════════════════════════════════
     // Context Menu
     // ═══════════════════════════════════════════════════
-    Menu {
+    BookContextMenu {
         id: contextMenu
+        bookTitle: bookListPage.contextBookTitle
+        status: bookListPage.contextBookStatus
+        pageCount: bookListPage.contextBookPageCount
+        currentPage: bookListPage.contextBookCurrentPage
+        rating: bookListPage.contextBookRating
+        isPriority: bookListPage.contextBookIsPriority
 
-        background: Rectangle {
-            implicitWidth: 200
-            radius: Theme.radiusMedium
-            color: Theme.surface
-            border.width: 1
-            border.color: Theme.divider
+        onStartReadingRequested: {
+            var data = bookController.getBookDetails(bookListPage.contextBookId);
+            data["status"] = "reading";
+            if (!data["startDate"])
+                data["startDate"] = new Date().toISOString().substring(0, 10);
+            bookController.updateBook(data);
         }
-
-        // ── "Start Reading" — only for planned ──
-        MenuItem {
-            text: Theme.tr("Start Reading")
-            visible: bookListPage.contextBookStatus === "planned"
-            height: visible ? implicitHeight : 0
-            icon.source: "qrc:/qt/qml/BookWorm/src/img/icons/status-reading.svg"
-            icon.color: Theme.statusReading
-            onTriggered: {
-                var data = bookController.getBookDetails(bookListPage.contextBookId);
-                data["status"] = "reading";
-                if (!data["startDate"])
-                    data["startDate"] = new Date().toISOString().substring(0, 10);
-                bookController.updateBook(data);
-            }
+        onUpdatePageRequested: updatePageDialog.openFor(bookListPage.contextBookTitle,
+                                                        bookListPage.contextBookCurrentPage,
+                                                        bookListPage.contextBookPageCount)
+        onMarkAsReadRequested: bookListPage.openMarkAsRead()
+        onPriorityToggled: {
+            var data = bookController.getBookDetails(bookListPage.contextBookId);
+            data["isPriority"] = !bookListPage.contextBookIsPriority;
+            bookController.updateBook(data);
         }
-
-        // ── "Add Pages" — only for reading ──
-        MenuItem {
-            text: Theme.tr("Add Pages")
-            visible: bookListPage.contextBookStatus === "reading"
-            height: visible ? implicitHeight : 0
-            icon.source: "qrc:/qt/qml/BookWorm/src/img/icons/book-cover.svg"
-            icon.color: Theme.statusReading
-            onTriggered: {
-                addPagesSpinBox.to = bookListPage.contextBookPageCount;
-                addPagesSpinBox.value = bookListPage.contextBookCurrentPage;
-                addPagesDialog.open();
-            }
+        onLoanRequested: loanDialog.openFor(bookListPage.contextBookId,
+                                            bookListPage.contextBookTitle, "lent")
+        onReturnRequested: loans.endLoan(loans.openLoanFor(bookListPage.contextBookId).id, "")
+        onEditRequested: {
+            addDialog.editData = bookController.getBookDetails(bookListPage.contextBookId);
+            addDialog.mode = "edit";
+            addDialog.open();
         }
-
-        // ── "Mark as Read" — only for reading ──
-        MenuItem {
-            text: Theme.tr("Mark as Read")
-            visible: bookListPage.contextBookStatus === "reading"
-            height: visible ? implicitHeight : 0
-            icon.source: "qrc:/qt/qml/BookWorm/src/img/icons/status-read.svg"
-            icon.color: Theme.statusRead
-            onTriggered: {
-                markStarRating.selectedRating = 0;
-                markReviewField.text = "";
-                markAsReadDialog.open();
-            }
-        }
-
-        MenuSeparator {
-            visible: bookListPage.contextBookStatus === "planned" || bookListPage.contextBookStatus === "reading"
-            height: visible ? implicitHeight : 0
-        }
-
-        // ── Lending — all statuses. A lent book is still whatever it was. ──
-        MenuItem {
-            text: loans.isOnLoan(bookListPage.contextBookId)
-                  ? Theme.tr("Mark as returned")
-                  : Theme.tr("Lend or borrow…")
-            icon.source: "qrc:/qt/qml/BookWorm/src/img/icons/lending.svg"
-            icon.color: Theme.primary
-            onTriggered: {
-                if (loans.isOnLoan(bookListPage.contextBookId)) {
-                    var loan = loans.openLoanFor(bookListPage.contextBookId);
-                    loans.endLoan(loan.id, "");
-                } else {
-                    var data = bookController.getBookDetails(bookListPage.contextBookId);
-                    loanDialog.openFor(bookListPage.contextBookId, data["title"], "lent");
-                }
-            }
-        }
-
-        MenuSeparator { }
-
-        // ── Priority toggle — all statuses ──
-        MenuItem {
-            text: bookListPage.contextBookIsPriority
-                  ? Theme.tr("Remove Priority")
-                  : Theme.tr("Set Priority")
-            icon.source: bookListPage.contextBookIsPriority
-                         ? "qrc:/qt/qml/BookWorm/src/img/icons/star-empty.svg"
-                         : "qrc:/qt/qml/BookWorm/src/img/icons/star-full.svg"
-            icon.color: Theme.priority
-            onTriggered: {
-                var data = bookController.getBookDetails(bookListPage.contextBookId);
-                data["isPriority"] = !bookListPage.contextBookIsPriority;
-                bookController.updateBook(data);
-            }
-        }
-
-        MenuSeparator { }
-
-        // ── "Edit" — all statuses ──
-        MenuItem {
-            text: Theme.tr("Edit")
-            onTriggered: {
-                var data = bookController.getBookDetails(bookListPage.contextBookId);
-                addDialog.editData = data;
-                addDialog.mode = "edit";
-                addDialog.open();
-            }
-        }
-
-        // ── "Delete" — all statuses ──
-        MenuItem {
-            text: Theme.tr("Delete")
-            Material.foreground: Theme.error
-            onTriggered: deleteConfirmDialog.open()
-        }
+        onDeleteRequested: deleteConfirmDialog.open()
     }
 
     LoanDialog {
@@ -705,208 +634,20 @@ Item {
     }
 
     // ═══════════════════════════════════════════════════
-    // Add Pages Dialog
+    // Update Page Dialog
     // ═══════════════════════════════════════════════════
-    Dialog {
-        id: addPagesDialog
-        title: Theme.tr("Update Progress")
-        modal: true
-        anchors.centerIn: parent
-        width: 320
-        standardButtons: Dialog.Cancel | Dialog.Ok
-
-        Material.accent: Theme.primary
-
-        background: Rectangle {
-            radius: Theme.radiusMedium
-            color: Theme.surface
-            border.width: 1
-            border.color: Theme.divider
-        }
-
-        ColumnLayout {
-            width: parent.width
-            spacing: Theme.spacingMedium
-
-            Text {
-                text: Theme.tr("Current page") + ":"
-                color: Theme.textSecondary
-                font.pixelSize: Theme.fontSizeSmall
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Theme.spacingMedium
-
-                SpinBox {
-                    id: addPagesSpinBox
-                    from: 0
-                    to: 9999
-                    editable: true
-                    Layout.fillWidth: true
-                    Material.accent: Theme.primary
-                }
-
-                Text {
-                    text: "/ " + bookListPage.contextBookPageCount
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSizeMedium
-                }
-            }
-
-            // Progress bar preview
-            Rectangle {
-                Layout.fillWidth: true
-                height: 6
-                radius: 3
-                color: Theme.surfaceVariant
-
-                Rectangle {
-                    width: bookListPage.contextBookPageCount > 0
-                        ? parent.width * Math.min(addPagesSpinBox.value / bookListPage.contextBookPageCount, 1.0)
-                        : 0
-                    height: parent.height
-                    radius: 3
-                    color: Theme.statusReading
-                }
-            }
-
-            Text {
-                text: {
-                    var pct = bookListPage.contextBookPageCount > 0
-                        ? Math.round((addPagesSpinBox.value / bookListPage.contextBookPageCount) * 100) : 0;
-                    return pct + "%"
-                }
-                color: Theme.statusReading
-                font.pixelSize: Theme.fontSizeSmall
-                font.bold: true
-                Layout.alignment: Qt.AlignHCenter
-            }
-        }
-
-        onAccepted: {
-            // Force-commit typed text (editable SpinBox doesn't update value until Enter/focus-loss)
-            addPagesSpinBox.value = addPagesSpinBox.valueFromText(addPagesSpinBox.contentItem.text, addPagesSpinBox.locale);
-            bookController.updateReadingProgress(bookListPage.contextBookId, addPagesSpinBox.value);
-        }
+    UpdatePageDialog {
+        id: updatePageDialog
+        onPageSaved: (page) => bookController.updateReadingProgress(bookListPage.contextBookId, page)
+        onFinishRequested: bookListPage.openMarkAsRead()
     }
 
     // ═══════════════════════════════════════════════════
     // Mark as Read Dialog
     // ═══════════════════════════════════════════════════
-    Dialog {
+    MarkAsReadDialog {
         id: markAsReadDialog
-        title: Theme.tr("Mark as Read")
-        modal: true
-        anchors.centerIn: parent
-        width: 380
-        standardButtons: Dialog.Cancel | Dialog.Ok
-
-        Material.accent: Theme.primary
-
-        background: Rectangle {
-            radius: Theme.radiusMedium
-            color: Theme.surface
-            border.width: 1
-            border.color: Theme.divider
-        }
-
-        ColumnLayout {
-            width: parent.width
-            spacing: Theme.spacingMedium
-
-            // Star rating
-            Text {
-                text: Theme.tr("Rating")
-                color: Theme.textSecondary
-                font.pixelSize: Theme.fontSizeSmall
-            }
-
-            Row {
-                id: markStarRating
-                property int selectedRating: 0
-                readonly property var labels: ["", Theme.tr("Bad"), Theme.tr("Weak"), Theme.tr("Average"), Theme.tr("Good"), Theme.tr("Very good"), Theme.tr("Excellent")]
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 4
-
-                Repeater {
-                    model: 6
-                    Text {
-                        required property int index
-                        text: index < markStarRating.selectedRating ? "\u2605" : "\u2606"
-                        color: index < markStarRating.selectedRating
-                               ? Theme.primary : Theme.textSecondary
-                        font.pixelSize: 32
-
-                        MouseArea {
-                            id: markStarMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (markStarRating.selectedRating === index + 1)
-                                    markStarRating.selectedRating = 0;
-                                else
-                                    markStarRating.selectedRating = index + 1;
-                            }
-                        }
-
-                        ToolTip.visible: markStarMouse.containsMouse
-                        ToolTip.delay: 300
-                        ToolTip.text: (index + 1) + " \u2014 " + markStarRating.labels[index + 1]
-                    }
-                }
-            }
-
-            Text {
-                Layout.alignment: Qt.AlignHCenter
-                text: markStarRating.selectedRating > 0
-                      ? markStarRating.selectedRating + " / 6 \u2014 " + markStarRating.labels[markStarRating.selectedRating]
-                      : Theme.tr("Not rated")
-                color: Theme.textSecondary
-                font.pixelSize: Theme.fontSizeSmall
-            }
-
-            // Review
-            Text {
-                text: Theme.tr("Review")
-                color: Theme.textSecondary
-                font.pixelSize: Theme.fontSizeSmall
-                Layout.topMargin: Theme.spacingSmall
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                height: 100
-                radius: Theme.radiusSmall
-                color: Theme.surfaceVariant
-                border.width: 1
-                border.color: Theme.divider
-
-                Flickable {
-                    anchors.fill: parent
-                    anchors.margins: Theme.spacingSmall
-                    contentHeight: markReviewField.implicitHeight
-                    clip: true
-
-                    TextArea {
-                        id: markReviewField
-                        width: parent.width
-                        placeholderText: Theme.tr("Write your review...")
-                        color: Theme.textOnSurface
-                        font.pixelSize: Theme.fontSizeMedium
-                        wrapMode: TextArea.Wrap
-                        background: null
-                    }
-                }
-            }
-        }
-
-        onAccepted: {
-            bookController.markAsRead(bookListPage.contextBookId,
-                                      markStarRating.selectedRating,
-                                      markReviewField.text);
-        }
+        onAccepted: bookController.markAsRead(bookListPage.contextBookId, rating, review)
     }
 
     // ═══════════════════════════════════════════════════

@@ -40,6 +40,11 @@ Dialog {
 
     property int currentCategory: 0
 
+    function openCategory(key) {
+        currentCategory = categories.findIndex(c => c.key === key);
+        open();
+    }
+
     // Resolved once here rather than at each use site — the backup and restore
     // pages both gate several controls on these.
     readonly property bool canBackup:  backupManager.pgDumpPath() !== ""
@@ -252,7 +257,7 @@ Dialog {
 
                     Text {
                         Layout.alignment: Qt.AlignHCenter
-                        text: "BookWorm 1.0.0"
+                        text: "BookWorm " + Qt.application.version
                         color: Theme.textSecondary
                         font.pixelSize: Theme.fontSizeSmall - 1
                     }
@@ -291,7 +296,8 @@ Dialog {
                 contentHeight: pageStack.implicitHeight + Theme.spacingXXL * 2
                 boundsBehavior: Flickable.StopAtBounds
 
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                ScrollBar.vertical: PageScrollBar { flickable: contentFlick }
+                WheelScroll {}
 
                 // Category pages cross-fade; a hard cut between two dense panes
                 // makes the dialog feel like it reloaded.
