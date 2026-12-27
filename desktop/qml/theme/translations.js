@@ -261,6 +261,14 @@ var _pl = {
     "Change": "Zmień",
     "Select Cover Image": "Wybierz okładkę",
 
+    // ── Catalogue lookup ──
+    "ISBN, or title, author": "ISBN albo tytuł, autor",
+    "Search": "Szukaj",
+    "This ISBN has a typo": "W tym numerze ISBN jest błąd",
+    "Nothing found. Check the spelling, including Polish letters.": "Nic nie znaleziono. Sprawdź pisownię, także polskie znaki.",
+    "No connection to the catalogues": "Brak połączenia z katalogami",
+    "Not every catalogue answered. Try again later.": "Nie wszystkie katalogi odpowiedziały. Spróbuj później.",
+
     // ── Challenges, achievements, lending ──
     "Edit challenge": "Edytuj wyzwanie",
     "Almost there": "Najbliżej zdobycia",

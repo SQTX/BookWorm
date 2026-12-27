@@ -83,6 +83,7 @@ qt_add_qml_module(BookWorm
         qml/components/BackupReminder.qml
         qml/components/UpdatePageDialog.qml
         qml/components/BookForm.qml
+        qml/components/BookLookupBar.qml
         qml/components/GenrePicker.qml
         qml/components/BookDetails.qml
         qml/components/BookHero.qml
