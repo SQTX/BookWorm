@@ -1,13 +1,13 @@
 .pragma library
 
 var _pl = {
-    "Which library should win?": "Która biblioteka ma wygrać?",
+    "Which library should win?": "Która biblioteczka ma wygrać?",
     "The server already has %1 book(s) and this computer has %2. They cannot be matched automatically — books added on different machines get different identities, so uploading would create duplicates rather than merge.": "Serwer ma już %1 książek, a ten komputer %2. Nie da się ich dopasować automatycznie — książki dodane na różnych urządzeniach mają różne tożsamości, więc wysłanie utworzyłoby duplikaty zamiast scalić.",
     "Download from server": "Pobierz z serwera",
     "Upload from here": "Wyślij stąd",
     "Cancel": "Anuluj",
 
-    "Disconnected. Your library on this computer is unchanged.": "Rozłączono. Biblioteka na tym komputerze bez zmian.",
+    "Disconnected. Your library on this computer is unchanged.": "Rozłączono. Biblioteczka na tym komputerze bez zmian.",
     "Cancelled. Nothing was changed.": "Anulowano. Nic nie zostało zmienione.",
     "Connected. Nothing to synchronise yet.": "Połączono. Nie ma jeszcze czego synchronizować.",
     "Synchronised.": "Zsynchronizowano.",
@@ -21,10 +21,10 @@ var _pl = {
     "Sync now": "Synchronizuj",
     "Disconnect": "Rozłącz",
     "Waiting to be sent: %1": "Oczekuje na wysłanie: %1",
-    "BookWorm works entirely on this computer. Connect a server only if you want the same library on another device.": "BookWorm działa w całości na tym komputerze. Podłącz serwer tylko wtedy, gdy chcesz mieć tę samą bibliotekę na innym urządzeniu.",
+    "BookWorm works entirely on this computer. Connect a server only if you want the same library on another device.": "BookWorm działa w całości na tym komputerze. Podłącz serwer tylko wtedy, gdy chcesz mieć tę samą biblioteczkę na innym urządzeniu.",
     "Signing in…": "Logowanie…",
     "Checking the server…": "Sprawdzanie serwera…",
-    "Uploading your library…": "Wysyłanie biblioteki…",
+    "Uploading your library…": "Wysyłanie biblioteczki…",
     "Downloading…": "Pobieranie…",
     "Synchronising…": "Synchronizacja…",
     "Synchronise now": "Synchronizuj teraz",
@@ -46,7 +46,7 @@ var _pl = {
     "Language": "Język",
     "The interface language changes immediately — no restart needed.":
         "Język interfejsu zmienia się od razu — restart nie jest potrzebny.",
-    "Library layout": "Układ biblioteki",
+    "Library layout": "Układ biblioteczki",
     "Fitted to the window width": "Dopasowane do szerokości okna",
     "Fixed number of columns": "Stała liczba kolumn",
     "Flagged books get their own section on top":
@@ -61,7 +61,7 @@ var _pl = {
     "A backup is a ZIP with the full database, every cover image and a manifest. CSV export is not a backup.":
         "Kopia zapasowa to ZIP z pełną bazą danych, wszystkimi okładkami i manifestem. Eksport CSV to nie jest kopia zapasowa.",
     "Restoring replaces your entire library with the contents of an archive. A safety backup is taken first.":
-        "Przywracanie zastępuje całą bibliotekę zawartością archiwum. Najpierw tworzona jest kopia bezpieczeństwa.",
+        "Przywracanie zastępuje całą biblioteczkę zawartością archiwum. Najpierw tworzona jest kopia bezpieczeństwa.",
     "Import and export": "Import i eksport",
     "Danger zone": "Strefa ryzyka",
     "Import": "Importuj",
@@ -71,14 +71,14 @@ var _pl = {
     "Add books from a CSV file. Existing books are kept.":
         "Dodaje książki z pliku CSV. Istniejące książki zostają zachowane.",
     "Quotes, highlights, summaries and reviews for the whole library in one file.":
-        "Cytaty, zaznaczenia, streszczenia i recenzje z całej biblioteki w jednym pliku.",
+        "Cytaty, zaznaczenia, streszczenia i recenzje z całej biblioteczki w jednym pliku.",
     "Deletes every book, tag, quote, challenge and reading session. This cannot be undone.":
         "Usuwa każdą książkę, tag, cytat, wyzwanie i sesję czytania. Operacja jest nieodwracalna.",
     "Reset": "Wyczyść",
     "Changes are saved as you make them": "Zmiany zapisują się na bieżąco",
 
     // ── Empty states ──
-    "Your library is empty": "Twoja biblioteka jest pusta",
+    "Your library is empty": "Twoja biblioteczka jest pusta",
     "Add your first book to start tracking what you read.":
         "Dodaj pierwszą książkę, aby zacząć śledzić swoje czytanie.",
     "Try a different search term, or clear the filters.":
@@ -95,7 +95,7 @@ var _pl = {
     "completed": "ukończone",
 
     // ── Navigation ──
-    "Library": "Biblioteka",
+    "Library": "Biblioteczka",
     "Table": "Tabela",
     "Statistics": "Statystyki",
     "Challenges": "Wyzwania",
@@ -129,7 +129,7 @@ var _pl = {
     "psql not found — restore unavailable": "Nie znaleziono psql — przywracanie niedostępne",
     "Restore replaces everything": "Przywracanie zastąpi wszystko",
     "Every book currently in your library will be permanently replaced by the contents of this archive. This action cannot be undone.":
-        "Każda książka w Twojej bibliotece zostanie trwale zastąpiona zawartością tej kopii. Ta operacja jest nieodwracalna.",
+        "Każda książka w Twojej biblioteczce zostanie trwale zastąpiona zawartością tej kopii. Ta operacja jest nieodwracalna.",
     "Books now": "Książek teraz",
     "Books in archive": "Książek w kopii",
     "Safety backup will be written to": "Kopia bezpieczeństwa trafi do",
@@ -298,8 +298,8 @@ var _pl = {
     "Pages Read": "Przeczytane strony",
     "Avg Pages/Book": "Śr. stron/książkę",
     "Avg Completion": "Śr. ukończenie",
-    "Library Composition": "Skład biblioteki",
-    "No books in library yet": "Brak książek w bibliotece",
+    "Library Composition": "Skład biblioteczki",
+    "No books in library yet": "Brak książek w biblioteczce",
     "Average Rating": "Średnia ocena",
     "Top Genre": "Najczęstszy gatunek",
     "books": "książek",
@@ -450,6 +450,7 @@ var _pl = {
     "optional": "opcjonalne",
     "Lend or borrow…": "Pożycz…",
     "Mark as returned": "Oznacz jako zwróconą",
+    "On loan": "Wypożyczona",
     "Already on loan": "Już wypożyczona",
     "This book is already recorded as being with somebody.":
         "Ta książka jest już zapisana jako będąca u kogoś.",
@@ -464,8 +465,8 @@ var _pl = {
     "Hide history": "Ukryj historię",
     "This book has never left the shelf.": "Ta książka nigdy nie opuściła półki.",
     "With": "U",
-    "with": "u",
-    "from": "od",
+    "with": "u:",
+    "from": "od:",
     "Borrowed from": "Pożyczona od",
     "since": "od",
     // "days" is already defined above, for the challenge countdown.
@@ -490,19 +491,19 @@ var _pl = {
     "There is nothing left to earn": "Nie ma już czego zdobywać",
 
     "A Shelf Begins": "Półka się zaczyna",
-    "Ten books in your library": "Dziesięć książek w bibliotece",
+    "Ten books in your library": "Dziesięć książek w biblioteczce",
     "Filling Out": "Zapełnia się",
-    "Twenty-five books in your library": "Dwadzieścia pięć książek w bibliotece",
+    "Twenty-five books in your library": "Dwadzieścia pięć książek w biblioteczce",
     "A Proper Collection": "Prawdziwa kolekcja",
-    "Fifty books in your library": "Pięćdziesiąt książek w bibliotece",
+    "Fifty books in your library": "Pięćdziesiąt książek w biblioteczce",
     "Private Library": "Biblioteka domowa",
-    "A hundred books in your library": "Sto książek w bibliotece",
+    "A hundred books in your library": "Sto książek w biblioteczce",
     "Wall to Wall": "Od ściany do ściany",
-    "Two hundred and fifty books in your library": "Dwieście pięćdziesiąt książek w bibliotece",
+    "Two hundred and fifty books in your library": "Dwieście pięćdziesiąt książek w biblioteczce",
     "You Need Another Room": "Potrzebujesz kolejnego pokoju",
-    "Five hundred books in your library": "Pięćset książek w bibliotece",
+    "Five hundred books in your library": "Pięćset książek w biblioteczce",
     "Load-Bearing": "Ściana nośna",
-    "A thousand books in your library": "Tysiąc książek w bibliotece",
+    "A thousand books in your library": "Tysiąc książek w biblioteczce",
 
     "The First One": "Pierwsza",
     "Finish your first book": "Skończ pierwszą książkę",
@@ -567,7 +568,7 @@ var _pl = {
     "Worth Another Look": "Warto wrócić",
     "Read a book for the second time": "Przeczytaj książkę po raz drugi",
     "Old Friends": "Starzy znajomi",
-    "Reread five times over your library": "Przeczytaj ponownie pięć razy w całej bibliotece",
+    "Reread five times over your library": "Przeczytaj ponownie pięć razy w całej biblioteczce",
 
     "An Opinion on Everything": "Opinia o wszystkim",
     "Rate twenty-five books you have finished": "Oceń dwadzieścia pięć skończonych książek",

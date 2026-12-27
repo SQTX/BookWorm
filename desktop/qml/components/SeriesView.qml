@@ -55,6 +55,7 @@ Item {
             visible: seriesPage.seriesData.length > 0
 
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            WheelScroll {}
 
             Column {
                 id: seriesColumn

@@ -13,6 +13,14 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ### Changed
 
+- **The mouse wheel moves pages at a useful speed.** Every notch now counts the
+  same however fast the wheel turns: eight quick ones used to move the library by
+  less than one row, and now move it by about three. Trackpads are unchanged.
+- The library opens faster: covers load in the background instead of one after
+  another before anything is shown.
+- **A book lent to somebody looks lent.** Its card is greyed out with a ribbon
+  across the cover. A book borrowed from somebody stays clear, since it is here.
+- In Polish the library is now called "Biblioteczka".
 - **The right-click menu says which book it is about.** It opens with the title
   and, for a book being read, the page, the percentage and a progress bar. The
   likely action comes first and stands out, every entry has an icon, and Delete
@@ -25,6 +33,8 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ### Fixed
 
+- The name of whoever has a book no longer pushes icons over the status on its card.
+- On the Lending page, who has each book now lines up in one column.
 - Settings and the About dialog show the real version. Both had said 1.0.0 since
   the first release.
 - Finishing a book that has no page count no longer resets its progress to zero.

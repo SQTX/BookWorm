@@ -236,6 +236,7 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
 
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            WheelScroll {}
 
             delegate: Rectangle {
                 id: rowDelegate

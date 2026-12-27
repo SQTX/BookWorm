@@ -297,6 +297,7 @@ Dialog {
                 boundsBehavior: Flickable.StopAtBounds
 
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                WheelScroll {}
 
                 // Category pages cross-fade; a hard cut between two dense panes
                 // makes the dialog feel like it reloaded.

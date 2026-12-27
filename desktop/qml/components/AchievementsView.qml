@@ -139,6 +139,7 @@ Item {
             cellHeight: 116
 
             ScrollBar.vertical: ScrollBar {}
+            WheelScroll {}
 
             delegate: Item {
                 required property var modelData

@@ -67,6 +67,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
 
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        WheelScroll {}
 
         ColumnLayout {
             id: mainColumn

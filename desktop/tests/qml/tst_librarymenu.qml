@@ -59,6 +59,7 @@ Item {
         function openLoanFor(id) { return { id: 31 }; }
         function endLoan(id, date) { page.calls.push("return " + id); }
         function holderOf(id) { return ""; }
+        function isLentOut(id) { return page.lent; }
         function people() { return []; }
     }
 

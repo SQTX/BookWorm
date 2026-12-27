@@ -417,6 +417,7 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
 
             ScrollBar.vertical: ScrollBar { }
+            WheelScroll {}
 
             Column {
                 id: gridColumn

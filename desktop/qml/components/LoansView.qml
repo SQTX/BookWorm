@@ -32,6 +32,10 @@ Item {
         return list.filter(function(l) { return l.direction === dir; });
     }
 
+    function daysText(count) {
+        return count === 1 ? Theme.tr("1 day") : count + " " + Theme.tr("days");
+    }
+
     Component.onCompleted: root.reload()
 
     Connections {
@@ -55,6 +59,7 @@ Item {
         clip: true
 
         ScrollBar.vertical: ScrollBar {}
+        WheelScroll {}
 
         ColumnLayout {
             id: column
@@ -143,8 +148,7 @@ Item {
                 Layout.preferredWidth: countLabel.width + 14
                 Layout.preferredHeight: 18
                 radius: Theme.radiusPill
-                color: section.accent
-                opacity: 0.18
+                color: Qt.alpha(section.accent, 0.18)
 
                 Text {
                     id: countLabel
@@ -242,7 +246,11 @@ Item {
                     }
 
                     ColumnLayout {
-                        Layout.preferredWidth: 200
+                        objectName: "person"
+                        // Fixed on both sides, or a longer title pushes it along.
+                        Layout.fillWidth: false
+                        Layout.minimumWidth: 220
+                        Layout.maximumWidth: 220
                         spacing: 2
 
                         Text {
@@ -259,9 +267,8 @@ Item {
                             Layout.fillWidth: true
                             text: section.closed
                                   ? modelData.loanedOn + " → " + modelData.returnedOn
-                                    + "  (" + modelData.days + " " + Theme.tr("days") + ")"
-                                  : modelData.loanedOn + "  ·  " + modelData.days + " "
-                                    + Theme.tr("days")
+                                    + "  (" + root.daysText(modelData.days) + ")"
+                                  : modelData.loanedOn + "  ·  " + root.daysText(modelData.days)
                             color: Theme.textSecondary
                             font.pixelSize: Theme.fontSizeSection
                             elide: Text.ElideRight
@@ -270,6 +277,7 @@ Item {
 
                     AppButton {
                         visible: !section.closed
+                        Layout.preferredWidth: 96
                         text: Theme.tr("Returned")
                         variant: "outline"
                         onClicked: loans.endLoan(modelData.id, "")
@@ -277,6 +285,7 @@ Item {
 
                     AppButton {
                         visible: section.closed
+                        Layout.preferredWidth: 96
                         text: Theme.tr("Delete")
                         variant: "ghost"
                         onClicked: loans.deleteLoan(modelData.id)
