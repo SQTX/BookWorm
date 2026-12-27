@@ -10,6 +10,7 @@ Panel {
     property var series: ({ name: "", total: 0, read: 0, books: [] })
 
     signal bookSelected(int bookId)
+    signal editRequested()
 
     readonly property var books: Series.ordered(series.books)
     readonly property bool complete: series.read === series.total
@@ -76,6 +77,18 @@ Panel {
                     color: Theme.statusPlanned
                     font.pixelSize: Theme.fontSizeMedium
                 }
+            }
+            IconButton {
+                objectName: "edit-" + root.objectName
+                Layout.alignment: Qt.AlignTop
+                implicitWidth: 28
+                implicitHeight: 28
+                border.width: 0
+                color: "transparent"
+                iconSize: 14
+                iconSource: "qrc:/qt/qml/BookWorm/src/img/icons/edit.svg"
+                tooltip: Theme.tr("Edit series")
+                onClicked: root.editRequested()
             }
         }
 

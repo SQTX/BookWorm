@@ -15,6 +15,10 @@ Item {
 
     signal clicked()
 
+    Accessible.role: Accessible.Button
+    Accessible.name: book.title || ""
+    Accessible.onPressAction: clicked()
+
     objectName: "cover-" + book.id
     implicitWidth: 72
     implicitHeight: 108

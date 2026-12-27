@@ -321,6 +321,34 @@ QVariantMap BookController::getTypeDistribution()
     return dist;
 }
 
+QVariantList BookController::getBooksWithSeries()
+{
+    QVariantList result;
+    for (const Book &book : m_allBooks) {
+        result.append(QVariantMap{
+            { "id", book.id }, { "title", book.title }, { "author", book.author },
+            { "series", book.series.trimmed() }, { "coverImagePath", book.coverImagePath }
+        });
+    }
+    return result;
+}
+
+bool BookController::setSeriesBooks(const QString &oldName, const QString &name, const QVariantList &bookIds)
+{
+    QList<int> ids;
+    for (const QVariant &id : bookIds)
+        ids.append(id.toInt());
+
+    if (name.trimmed().isEmpty()
+        || !DatabaseManager::instance().setSeriesBooks(oldName.trimmed(), name.trimmed(), ids)) {
+        emit errorOccurred("Failed to update the series");
+        return false;
+    }
+    loadBooks();
+    emit booksChanged();
+    return true;
+}
+
 QVariantList BookController::getSeriesList()
 {
     // Group books by series name, preserving first-seen order via a parallel list.

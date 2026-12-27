@@ -98,6 +98,7 @@ qt_add_qml_module(BookWorm
         qml/components/ChallengesView.qml
         qml/components/SeriesView.qml
         qml/components/SeriesCard.qml
+        qml/components/SeriesDialog.qml
         qml/components/ChallengeCard.qml
         qml/components/ChallengeDialog.qml
         qml/components/CoverTile.qml

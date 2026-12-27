@@ -54,6 +54,9 @@ public:
     bool addHighlight(int bookId, const QString &title, int page, const QString &note);
     bool removeHighlight(int highlightId);
 
+    // Series
+    bool setSeriesBooks(const QString &oldName, const QString &name, const QList<int> &bookIds);
+
     // Challenges
     QVariantList fetchAllChallenges();
     int insertChallenge(const QString &name, const QString &metric, int targetValue,

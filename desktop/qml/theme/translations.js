@@ -85,8 +85,6 @@ var _pl = {
         "Spróbuj innej frazy albo wyczyść filtry.",
     "Clear filters": "Wyczyść filtry",
     "Add Book": "Dodaj książkę",
-    "Fill in the Series field on a book and it will show up here, grouped with the rest of its cycle.":
-        "Uzupełnij pole Seria przy książce, a pojawi się tutaj razem z resztą cyklu.",
     "No challenges yet": "Brak wyzwań",
     "New challenge": "Nowe wyzwanie",
     "Set a target — books, pages, or pages per day — and a deadline, and track how you are doing against it.":
@@ -278,6 +276,17 @@ var _pl = {
     "Delete from history": "Usuń z historii",
 
     // ── Challenges and series ──
+    "New series": "Nowa seria",
+    "Name of the series": "Nazwa serii",
+    "Edit series": "Edytuj serię",
+    "Find a book": "Znajdź książkę",
+    "Title, author or series": "Tytuł, autor lub seria",
+    "No books found": "Nie znaleziono książek",
+    "A series with this name already exists": "Seria o tej nazwie już istnieje",
+    "With no books the series will disappear. The books stay.": "Bez książek seria zniknie z listy. Książki zostaną.",
+    "Selected": "Zaznaczone",
+    "moved from another series": "przeniesione z innej serii",
+    "Give a series a name and mark the books that belong to it.": "Nadaj serii nazwę i zaznacz książki, które do niej należą.",
     "Active": "Aktywne",
     "Still to go": "Zostało",
     "Target reached": "Cel osiągnięty",

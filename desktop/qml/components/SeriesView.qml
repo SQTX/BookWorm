@@ -32,6 +32,12 @@ Item {
                       ? Theme.seriesCount(seriesPage.seriesData.length) + "  \u00B7  " + Theme.tr("read to the end") + ": "
                         + seriesPage.seriesData.filter(s => s.read === s.total).length
                       : ""
+
+            AppButton {
+                objectName: "newSeries"
+                text: Theme.tr("New series")
+                onClicked: seriesDialog.openFor("")
+            }
         }
 
         EmptyState {
@@ -40,7 +46,9 @@ Item {
             visible: seriesPage.seriesData.length === 0
             icon: "qrc:/qt/qml/BookWorm/src/img/icons/book-cover.svg"
             title: Theme.tr("No series yet")
-            hint: Theme.tr("Fill in the Series field on a book and it will show up here, grouped with the rest of its cycle.")
+            hint: Theme.tr("Give a series a name and mark the books that belong to it.")
+            actionText: Theme.tr("New series")
+            onActionClicked: seriesDialog.openFor("")
         }
 
         Flickable {
@@ -77,9 +85,12 @@ Item {
                         Layout.preferredWidth: 1
                         series: modelData
                         onBookSelected: id => seriesPage.bookSelected(id)
+                        onEditRequested: seriesDialog.openFor(modelData.name)
                     }
                 }
             }
         }
     }
+
+    SeriesDialog { id: seriesDialog }
 }

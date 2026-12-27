@@ -87,6 +87,11 @@ public:
     // Books grouped by their series field (books with no series are omitted). Each
     // entry: { name, total, read, books:[{id,title,author,status,rating,endDate,coverImagePath}] }.
     Q_INVOKABLE QVariantList getSeriesList();
+    // Every book with the series it is in: {id,title,author,series,coverImagePath}.
+    Q_INVOKABLE QVariantList getBooksWithSeries();
+    // Makes `bookIds` the books of `name`. Books of `oldName` left out lose their
+    // series; an empty `oldName` starts a new one.
+    Q_INVOKABLE bool setSeriesBooks(const QString &oldName, const QString &name, const QVariantList &bookIds);
 
     // Challenges
     Q_INVOKABLE QVariantList getChallenges();

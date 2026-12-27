@@ -36,6 +36,9 @@ Kept from v1.5.0 onward; earlier releases are described in their
   the way are shown by their covers. Ended challenges have their own section.
 - **Series are shown as shelves.** Every book of a series is there by its cover,
   the unread ones faded, with the average rating and what you are reading now.
+- **A series is put together on the Series page.** "New series" or the pencil on a
+  series opens all books by their covers: mark the ones that belong, unmark the
+  rest, rename it if needed. Marking a book of another series moves it.
 - **A challenge can be edited**: its name, what it counts, the target and the end
   date. The day it started stays.
 - **Achievements are grouped by what they reward**, each group with its count, and
@@ -64,7 +67,7 @@ Kept from v1.5.0 onward; earlier releases are described in their
 - Deleting an entry from the lending history asks first.
 - The lending window no longer offers yesterday's date just after midnight, and
   a date that is wrong or still ahead cannot be saved.
-- Icon buttons can be found and pressed with VoiceOver.
+- Buttons and covers can be found and pressed with VoiceOver.
 - Deleting a challenge asks first.
 - A challenge no longer shows as expired on its last day.
 - Editing a book no longer resets how many times it has been read.

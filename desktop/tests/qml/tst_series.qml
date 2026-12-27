@@ -17,6 +17,15 @@ Item {
 
     property QtObject bookController: QtObject {
         signal booksChanged()
+        function getBooksWithSeries() {
+            return [Object.assign(page.book(20, "read", 5), { series: "Fundacja" }),
+                    Object.assign(page.book(40, "planned", 0), { series: "" }),
+                    Object.assign(page.book(1, "read", 0), { series: "Diuna" })];
+        }
+        function setSeriesBooks(oldName, name, ids) {
+            page.calls.push([oldName, name, ids.join(",")].join("|"));
+            return true;
+        }
         function getSeriesList() {
             return [
                 { name: "Diuna", total: 9, read: 2, books: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(
@@ -58,6 +67,62 @@ Item {
             fuzzyCompare(first.width, third.width, 1);
             compare(first.height, second.height);
             compare(first.y, second.y);
+        }
+        function test_picker_order() {
+            function b(id, title, author, series) { return { id: id, title: title, author: author, series: series }; }
+            var books = [b(1, "Zorza", "Inny", ""), b(2, "Wydma", "Herbert", ""), b(3, "Diuna", "Herbert", "Diuna"),
+                         b(4, "Autostrada", "Inny", "Trasy")];
+            compare(Series.pickable(books, "Diuna", "").map(x => x.id), [3, 2, 4, 1]);
+            compare(Series.pickable(books, "", "").map(x => x.id), [4, 3, 2, 1]);
+            compare(Series.pickable(books, "Diuna", " herb ").map(x => x.id), [3, 2]);
+            compare(Series.pickable(books, "", "tras").map(x => x.id), [4]);
+        }
+
+        function openDialog(v, button) {
+            mouseClick(findChild(v, button));
+            var d = findChild(v, "seriesForm");
+            tryCompare(d, "opened", true);
+            waitForRendering(d.contentItem);
+            return d;
+        }
+        function pick(d, id) {
+            var tile = findChild(d.contentItem, "pick-" + id);
+            verify(tile, "pick-" + id);
+            mouseClick(tile);
+        }
+        function test_add_and_remove_books() {
+            var d = openDialog(make(), "edit-series-1");
+            compare(findChild(d.contentItem, "name").text, "Fundacja");
+            pick(d, 40);
+            pick(d, 20);
+            mouseClick(findChild(d.contentItem, "save"));
+            compare(page.calls, ["Fundacja|Fundacja|40"]);
+        }
+        function test_search_keeps_what_was_picked() {
+            var d = openDialog(make(), "edit-series-1");
+            pick(d, 40);
+            findChild(d.contentItem, "search").text = "T1";
+            mouseClick(findChild(d.contentItem, "save"));
+            compare(page.calls, ["Fundacja|Fundacja|20,40"]);
+        }
+        function test_new_series_needs_a_free_name_and_a_book() {
+            var d = openDialog(make(), "newSeries");
+            var name = findChild(d.contentItem, "name"), save = findChild(d.contentItem, "save");
+            name.text = " Nowa ";
+            mouseClick(save);
+            compare(page.calls, []);
+            pick(d, 40);
+            name.text = "diuna";
+            mouseClick(save);
+            compare(page.calls, []);
+            name.text = " Nowa ";
+            mouseClick(save);
+            compare(page.calls, ["|Nowa|40"]);
+        }
+        function test_picker_tiles_are_equal() {
+            var d = openDialog(make(), "newSeries");
+            fuzzyCompare(findChild(d.contentItem, "pick-40").width, findChild(d.contentItem, "pick-1").width, 1);
+            fuzzyCompare(findChild(d.contentItem, "name").width, findChild(d.contentItem, "search").width, 1);
         }
         function test_cover_opens_the_book() {
             mouseClick(findChild(make(), "cover-20"));

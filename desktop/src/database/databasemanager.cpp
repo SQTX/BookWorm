@@ -741,6 +741,32 @@ bool DatabaseManager::removeHighlight(int highlightId)
 
 // ─── Challenges ─────────────────────────────────────────────
 
+bool DatabaseManager::setSeriesBooks(const QString &oldName, const QString &name, const QList<int> &bookIds)
+{
+    QStringList ids;
+    for (int id : bookIds)
+        ids.append(QString::number(id));
+
+    // One statement, so a series is never left half changed. Only rows that
+    // really change are stamped; the stamp is what sync sends.
+    QSqlQuery q(m_db);
+    q.prepare("UPDATE books SET "
+              "  series = CASE WHEN id = ANY(CAST(:ids AS int[])) THEN CAST(:name AS text) END, "
+              "  updated_at = NOW(), client_updated_at = NOW() "
+              "WHERE (id = ANY(CAST(:ids AS int[])) AND series IS DISTINCT FROM CAST(:name AS text)) "
+              "   OR (TRIM(series) = CAST(:old AS text) AND TRIM(series) <> '' "
+              "       AND NOT id = ANY(CAST(:ids AS int[])))");
+    q.bindValue(":ids", QStringLiteral("{%1}").arg(ids.join(QLatin1Char(','))));
+    q.bindValue(":name", name);
+    q.bindValue(":old", oldName);
+
+    if (!q.exec()) {
+        qWarning() << "setSeriesBooks error:" << q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
 QVariantList DatabaseManager::fetchAllChallenges()
 {
     QVariantList result;
