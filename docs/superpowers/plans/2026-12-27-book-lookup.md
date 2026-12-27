@@ -57,15 +57,16 @@
 
 ### Task 1: Queries and replies
 
-**Files:** create `desktop/qml/logic/booklookup.js`, `desktop/tests/qml/tst_booklookup.qml`, `desktop/tests/qml/catalog/*`; modify `desktop/CMakeLists.txt`.
+**Files:** create `desktop/qml/logic/booklookup.js`, `desktop/tests/qml/tst_booklookup.qml`, `desktop/tests/qml/catalog/*`; modify `desktop/CMakeLists.txt`, `desktop/tests/run-qml-tests.sh`.
 
 **Interfaces — produces:**
 
 - `parseQuery(text)` → `{kind: "empty"}`, `{kind: "badIsbn"}`, `{kind: "isbn", isbn13, isbn10}` (`isbn10` is `""` for 979 numbers) or `{kind: "title", attempts: [{title, author}]}`
 - `requests(query)` → `[{source, url}]`, in the order to try; `source` is `"bn"`, `"openlibrary"` or `"eisbn"`
-- `parse(source, body, isbn)` → array of editions, `[]` when there are none, `null` when the reply cannot be read. `isbn` is the 13-digit number searched for, or `""`
+- `parse(source, body, isbn)` → array of editions, `[]` when there are none, `null` when the reply cannot be read; an empty body means none, `[]`. `isbn` is the 13-digit number searched for, or `""`
 - edition: `{source, title, author, publisher, year, pages, language, isbn, genre, coverUrl}`; unknown text is `""`, unknown numbers `0`; `language` uses the form's names ("Polish")
 - `order(editions, language)` → a new array, that language first, then newest, unknown years last
+- `pages(text)` → number of pages, `0` when unknown
 - `coverRequest(isbn)` → the e-ISBN address; `openLibraryCover(isbn)` → the cover address
 - `fill(current, edition)` → `{field: value}` for fields empty in `current`, among `title, author, publisher, publicationYear, pageCount, language, isbn`
 
