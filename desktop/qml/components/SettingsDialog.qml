@@ -257,7 +257,7 @@ Dialog {
 
                     Text {
                         Layout.alignment: Qt.AlignHCenter
-                        text: "BookWorm 1.0.0"
+                        text: "BookWorm " + Qt.application.version
                         color: Theme.textSecondary
                         font.pixelSize: Theme.fontSizeSmall - 1
                     }

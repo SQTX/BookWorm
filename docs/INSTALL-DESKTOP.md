@@ -126,8 +126,30 @@ Or, to see log output in the terminal:
 ./desktop/build/BookWorm.app/Contents/MacOS/BookWorm
 ```
 
-Drag the `.app` to `/Applications` if you want it in Launchpad. It is a normal
-bundle with its own icon.
+This build loads Qt from Homebrew and is meant for working on the code. Do not
+put it in `/Applications`: a `brew upgrade` can stop it from opening. For daily
+use, make a standalone one.
+
+### A standalone application
+
+```bash
+desktop/tools/package-app.sh
+```
+
+About a minute after the first build. It writes `BookWorm.app` and a DMG to
+`desktop/dist/`, with Qt and the PostgreSQL driver inside, and only after
+checking that nothing in them still loads from Homebrew — including by starting
+the application with Homebrew unreadable. PostgreSQL must be running for that
+check, and is still needed afterwards: the database itself is not in the bundle.
+
+To install, make a backup first (section 7), quit BookWorm, open the DMG and drag
+the application to `/Applications`, replacing what is there. Your library and
+settings live elsewhere and are not affected. If you use sync, macOS may ask once
+for Keychain access; choose "Always Allow".
+
+The bundle is signed with an Apple Development certificate if you have one, and
+ad-hoc otherwise. Neither is notarised, so it is for the Mac that built it, not
+for handing to others.
 
 ---
 
@@ -145,9 +167,10 @@ against a restored copy, most usefully:
 | `BOOKWORM_DB_PORT` | `5432` |
 | `BOOKWORM_DB_USER` | your login name |
 | `BOOKWORM_DB_PASSWORD` | empty |
+| `BOOKWORM_PROFILE` | none — set it to give a run its own settings and data directory, with sync off |
 
 ```bash
-BOOKWORM_DB_NAME=wormbook_test ./desktop/build/BookWorm.app/Contents/MacOS/BookWorm
+BOOKWORM_PROFILE=Test BOOKWORM_DB_NAME=wormbook_test ./desktop/build/BookWorm.app/Contents/MacOS/BookWorm
 ```
 
 ---
@@ -157,7 +180,8 @@ BOOKWORM_DB_NAME=wormbook_test ./desktop/build/BookWorm.app/Contents/MacOS/BookW
 Settings → **Backup**. One ZIP containing a full `pg_dump`, every cover image
 and a manifest. The archive is verified before it reaches the destination and is
 written through a temporary file, so a failed run cannot destroy the previous
-good backup. You can also set an interval and have it run at launch.
+good backup. You can also set an interval and have it run at launch. After 14 days
+without a backup, a reminder appears above the page.
 
 Restoring is in the same place. It trial-loads the archive into a scratch
 database before touching anything real, shows you the book count on both sides,
@@ -177,6 +201,7 @@ Both backup and restore need PostgreSQL's own tools (`pg_dump`, `psql`,
 | Symptom | Cause |
 | --- | --- |
 | `can not load requested driver 'QPSQL'` (the app shows this in a dialog) | Section 3 — run `desktop/tools/build-qpsql-driver.sh` |
+| "The PostgreSQL driver is missing from the application" | A damaged standalone copy — build and install it again (section 5) |
 | CMake cannot find `Qt6ChartsQml` | `-DQt6ChartsQml_DIR` missing, or a stale build directory |
 | An icon is missing in the UI | The SVG is not listed in `qt_add_qml_module(RESOURCES …)`; a file on disk that is not listed there does not exist at runtime |
 | Odd behaviour after renaming the project directory | The CMake cache holds absolute paths — delete `desktop/build` entirely and reconfigure |

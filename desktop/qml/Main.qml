@@ -28,7 +28,11 @@ ApplicationWindow {
     // alt-tabbing does not turn into a request per focus.
     onActiveChanged: if (active) syncManager.syncIfStale()
 
-    // Persistence for settings
+    // Persistence for settings.
+    //
+    // Add new entries at the end. On launch Qt writes out every entry as soon as
+    // it meets one missing from the file, including those it has not read yet, so
+    // a new entry placed above old ones resets them to their defaults.
     Settings {
         id: appSettings
         property alias style: root.appStyle
@@ -227,7 +231,7 @@ ApplicationWindow {
 
             Text {
                 Layout.alignment: Qt.AlignHCenter
-                text: Theme.tr("Version") + " 1.0.0"
+                text: Theme.tr("Version") + " " + Qt.application.version
                 color: Theme.textSecondary
                 font.pixelSize: Theme.fontSizeMedium
             }

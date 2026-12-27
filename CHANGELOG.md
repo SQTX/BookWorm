@@ -25,12 +25,24 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ### Fixed
 
+- Settings and the About dialog show the real version. Both had said 1.0.0 since
+  the first release.
 - Progress can be entered for a book with no page count; the field was capped at
   zero.
 - The menu no longer offers to lend a book that was lent a moment earlier.
 
 ### Added
 
+- **An application that carries its own Qt.** `desktop/tools/package-app.sh`
+  builds `BookWorm.app` and a DMG that no longer depend on Homebrew's Qt, so an
+  upgrade cannot stop the installed copy from opening. It refuses to produce
+  either if anything inside still loads from Homebrew, and proves it by starting
+  the application with Homebrew unreadable. PostgreSQL is still needed.
+- **A reminder when the library has no recent backup.** After 14 days, or if there
+  has never been one, a strip above the page offers to make one. Dismissing it
+  lasts until the next launch. A longer automatic interval is respected.
+- `BOOKWORM_PROFILE` runs the application with its own settings and data
+  directory, for trying things without touching the real ones.
 - The first desktop tests: `desktop/tests/run-qml-tests.sh`. They need neither
   the application nor a database.
 
