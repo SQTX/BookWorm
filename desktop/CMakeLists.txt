@@ -21,6 +21,10 @@ find_package(Qt6 REQUIRED COMPONENTS
 
 qt_standard_project_setup(REQUIRES 6.5)
 
+# Set by tools/package-app.sh. A packaged bundle carries its own Qt and must not
+# look for plugins outside itself; see BookWorm::Config::PACKAGED.
+option(BOOKWORM_PACKAGED "Build for a self-contained application bundle" OFF)
+
 # Theme singleton
 set_source_files_properties(qml/theme/Theme.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE
@@ -159,6 +163,10 @@ if(APPLE)
     # the user's Library.
     find_library(SECURITY_FRAMEWORK Security REQUIRED)
     find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
+endif()
+
+if(BOOKWORM_PACKAGED)
+    target_compile_definitions(BookWorm PRIVATE BOOKWORM_PACKAGED=1)
 endif()
 
 target_link_libraries(BookWorm PRIVATE
