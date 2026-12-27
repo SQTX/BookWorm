@@ -268,6 +268,11 @@ var _pl = {
     "Nothing found. Check the spelling, including Polish letters.": "Nic nie znaleziono. Sprawdź pisownię, także polskie znaki.",
     "No connection to the catalogues": "Brak połączenia z katalogami",
     "Not every catalogue answered. Try again later.": "Nie wszystkie katalogi odpowiedziały. Spróbuj później.",
+    "Filled in from %1": "Uzupełniono z katalogu %1",
+    "Everything from the catalogue was already filled in": "Wszystkie dane z katalogu były już wpisane",
+    "Looking for a cover\u2026": "Szukam okładki\u2026",
+    "Genre in the catalogue": "Gatunek w katalogu",
+    "cover": "okładka",
 
     // ── Challenges, achievements, lending ──
     "Edit challenge": "Edytuj wyzwanie",
