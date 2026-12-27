@@ -18,6 +18,7 @@ Panel {
 
     readonly property var info: Challenges.info(challenge, Qt.formatDate(new Date(), "yyyy-MM-dd"))
     readonly property bool active: info.state === "active"
+    readonly property bool upcoming: info.state === "upcoming"
     readonly property bool countsBooks: challenge.metric === "books"
     readonly property color tone: info.state === "done" ? Theme.statusRead
                                 : info.state === "missed" ? Theme.textSecondary : Theme.primary
@@ -27,7 +28,7 @@ Panel {
     }
 
     readonly property string pace: {
-        if (!active)
+        if (!active && !upcoming)
             return "\u2014";
         if (countsBooks && info.perDay < 1) {
             var every = Math.floor(1 / info.perDay + 1e-9);
@@ -39,8 +40,9 @@ Panel {
     readonly property var figures: [
         { label: Theme.tr("Still to go"),
           value: info.state === "done" ? Theme.tr("Target reached") : amount(info.left), color: Theme.textOnSurface },
-        { label: Theme.tr("Time left"),
-          value: info.daysLeft > 0 ? Theme.days(info.daysLeft)
+        { label: upcoming ? Theme.tr("Until it starts") : Theme.tr("Time left"),
+          value: upcoming ? Theme.days(info.daysToStart)
+               : info.daysLeft > 0 ? Theme.days(info.daysLeft)
                : (info.state === "active" ? Theme.tr("Last day") : Theme.tr("Time is up")), color: Theme.textOnSurface },
         { label: Theme.tr("Pace needed"), value: pace, color: Theme.textOnSurface },
         { label: Theme.tr("Against the plan"),
@@ -85,7 +87,7 @@ Panel {
             }
             Chip {
                 Layout.alignment: Qt.AlignTop
-                visible: !root.active
+                visible: !root.active && !root.upcoming
                 interactive: false
                 selected: true
                 accent: root.tone

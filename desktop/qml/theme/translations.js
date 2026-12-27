@@ -276,6 +276,11 @@ var _pl = {
     "Delete from history": "Usuń z historii",
 
     // ── Challenges and series ──
+    "From": "Od",
+    "To": "Do",
+    "Length": "Długość",
+    "The end is before the start": "Koniec jest przed początkiem",
+    "Until it starts": "Do startu",
     "New series": "Nowa seria",
     "Name of the series": "Nazwa serii",
     "Edit series": "Edytuj serię",
@@ -372,6 +377,9 @@ var _pl = {
     "Pages Read": "Przeczytane strony",
     "Avg Pages/Book": "Śr. stron/książkę",
     "Library Composition": "Skład biblioteczki",
+    "Books in %1": "Książki w %1",
+    "Pages in %1": "Strony w %1",
+    "out of 6": "na 6",
     "No books in library yet": "Brak książek w biblioteczce",
     "Average Rating": "Średnia ocena",
     "Top Genre": "Najczęstszy gatunek",

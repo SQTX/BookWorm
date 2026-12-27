@@ -36,11 +36,15 @@ Kept from v1.5.0 onward; earlier releases are described in their
   the way are shown by their covers. Ended challenges have their own section.
 - **Series are shown as shelves.** Every book of a series is there by its cover,
   the unread ones faded, with the average rating and what you are reading now.
+- **The statistics overview is one grid.** Every row holds panels of the same size:
+  totals, books and pages against last year, the library beside the ratings,
+  authors beside the years. The ring names each status with its count and share,
+  abandoned books included. Numbers are written the Polish way in Polish.
 - **A series is put together on the Series page.** "New series" or the pencil on a
   series opens all books by their covers: mark the ones that belong, unmark the
   rest, rename it if needed. Marking a book of another series moves it.
-- **A challenge can be edited**: its name, what it counts, the target and the end
-  date. The day it started stays.
+- **A challenge can be edited**: its name, what it counts, the target and both
+  dates. It can also start later: the card then counts the days to the start.
 - **Achievements are grouped by what they reward**, each group with its count, and
   the three closest to being earned come first.
 - **Lending shows a card for every book**, with its cover, who has it and for how

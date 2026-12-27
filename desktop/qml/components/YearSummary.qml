@@ -3,8 +3,8 @@ import QtQuick.Layouts
 import BookWorm
 import "../logic/statistics.js" as Stats
 
-// One year of reading, with the year before beside it.
-Panel {
+// One year of reading, with the year before beside it: books, then pages.
+RowLayout {
     id: root
 
     property int year: 0
@@ -12,71 +12,111 @@ Panel {
 
     readonly property var numbers: Stats.yearComparison(booksPerYear, year)
 
-    implicitHeight: row.implicitHeight + Theme.cardPadding * 2
+    spacing: Theme.spacingLarge
+    uniformCellSizes: true
 
-    RowLayout {
-        id: row
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: Theme.spacingLarge
-        anchors.rightMargin: Theme.spacingLarge
-        spacing: Theme.spacingLarge * 2
+    Comparison {
+        objectName: "yearBooks"
+        name: "books"
+        title: Theme.tr("Books in %1").arg(root.year)
+        value: root.numbers.books
+        previousName: "previousBooks"
+        previous: root.numbers.previousBooks
+    }
+    Comparison {
+        objectName: "yearPages"
+        name: "pages"
+        title: Theme.tr("Pages in %1").arg(root.year)
+        value: root.numbers.pages
+        previousName: "previousPages"
+        previous: root.numbers.previousPages
+    }
 
-        Text {
-            objectName: "year"
-            text: String(root.year)
-            color: Theme.primary
-            font.pixelSize: 34
-            font.bold: true
-        }
+    component Comparison: Panel {
+        id: panel
+        property string name
+        property string title
+        property int value
+        property string previousName
+        property int previous
+        readonly property int most: Math.max(1, value, previous)
 
-        Rectangle {
-            Layout.fillHeight: true
-            Layout.preferredWidth: 1
-            color: Theme.divider
-        }
+        Layout.fillWidth: true
+        implicitHeight: content.implicitHeight + Theme.spacingLarge * 2
 
-        Figure {
-            name: "books"
-            value: root.numbers.books
-            caption: Theme.tr("Books")
-            previousName: "previousBooks"
-            previous: root.numbers.previousBooks
-        }
+        ColumnLayout {
+            id: content
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: Theme.spacingLarge
+            spacing: Theme.spacingMedium
 
-        Figure {
-            name: "pages"
-            value: root.numbers.pages
-            caption: Theme.tr("Pages")
-            previousName: "previousPages"
-            previous: root.numbers.previousPages
+            Text {
+                objectName: panel.name + "Title"
+                text: panel.title
+                color: Theme.textSecondary
+                font.pixelSize: Theme.fontSizeMedium
+                font.bold: true
+            }
+            YearBar {
+                name: panel.name
+                year: root.year
+                value: panel.value
+                most: panel.most
+                accent: Theme.primary
+                strong: true
+            }
+            YearBar {
+                name: panel.previousName
+                year: root.year - 1
+                value: panel.previous
+                most: panel.most
+                accent: Theme.textSecondary
+            }
         }
     }
 
-    component Figure: ColumnLayout {
+    component YearBar: RowLayout {
+        id: bar
         property string name
+        property int year
         property int value
-        property string caption
-        property string previousName
-        property int previous
+        property int most
+        property color accent
+        property bool strong: false
 
         Layout.fillWidth: true
-        Layout.preferredWidth: 1
-        spacing: 2
+        spacing: Theme.spacingMedium
 
         Text {
-            objectName: parent.name
-            text: String(parent.value)
-            color: Theme.textOnSurface
-            font.pixelSize: 26
-            font.bold: true
+            Layout.preferredWidth: 38
+            text: bar.year
+            color: bar.strong ? Theme.textOnSurface : Theme.textSecondary
+            font.pixelSize: Theme.fontSizeMedium
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 12
+            radius: 4
+            color: Theme.surfaceVariant
+
+            Rectangle {
+                objectName: bar.name + "Bar"
+                width: parent.width * bar.value / bar.most
+                height: parent.height
+                radius: 4
+                color: bar.accent
+            }
         }
         Text {
-            objectName: parent.previousName
-            text: parent.caption + " \u00B7 " + (root.year - 1) + ": " + parent.previous
-            color: Theme.textSecondary
-            font.pixelSize: Theme.fontSizeMedium
+            objectName: bar.name
+            Layout.preferredWidth: 60
+            text: Theme.number(bar.value)
+            color: bar.strong ? Theme.textOnSurface : Theme.textSecondary
+            font.pixelSize: bar.strong ? Theme.fontSizeLarge : Theme.fontSizeMedium
+            font.bold: bar.strong
+            horizontalAlignment: Text.AlignRight
         }
     }
 }

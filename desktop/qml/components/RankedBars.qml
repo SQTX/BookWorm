@@ -12,6 +12,8 @@ Panel {
     property var rows: []
     property color accent: Theme.primary
     property int labelWidth: 150
+    // Shown between the title and the bars.
+    default property alias summary: summaryColumn.data
 
     readonly property int most: {
         var top = 1;
@@ -21,14 +23,14 @@ Panel {
     }
     readonly property bool hasNotes: rows.some(function (r) { return !!r.note; })
 
-    implicitHeight: column.implicitHeight + Theme.cardPadding * 2
+    implicitHeight: column.implicitHeight + Theme.spacingLarge * 2
 
     ColumnLayout {
         id: column
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: Theme.cardPadding
+        anchors.margins: Theme.spacingLarge
         spacing: Theme.spacingMedium
 
         Text {
@@ -36,6 +38,12 @@ Panel {
             color: Theme.textSecondary
             font.pixelSize: Theme.fontSizeMedium
             font.bold: true
+        }
+
+        ColumnLayout {
+            id: summaryColumn
+            Layout.fillWidth: true
+            visible: children.length > 0 && root.rows.length > 0
         }
 
         Repeater {

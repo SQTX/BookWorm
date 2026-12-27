@@ -62,7 +62,7 @@ public:
     int insertChallenge(const QString &name, const QString &metric, int targetValue,
                         const QDate &deadline, const QString &periodUnit, int periodCount);
     bool updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
-                         const QDate &deadline);
+                         const QDate &start, const QDate &deadline);
     bool deleteChallenge(int id);
     QVariantList fetchBooksForChallenge(int challengeId);
 

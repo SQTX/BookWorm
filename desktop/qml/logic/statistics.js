@@ -69,3 +69,29 @@ function countAxis(most) {
     var steps = Math.max(1, Math.ceil(most / step));
     return { max: steps * step, ticks: steps + 1 };
 }
+
+// The books of each status as slices of a circle, empty ones left out:
+// [{ status, count, percent, from, sweep }], angles in degrees. The percents are
+// whole and add up to a hundred; what rounding down leaves goes to the slices
+// that lost the most.
+function shares(counts) {
+    var order = ["read", "reading", "planned", "abandoned"];
+    var total = 0;
+    for (var i = 0; i < order.length; i++)
+        total += counts[order[i]] || 0;
+    var result = [], from = 0, left = 100;
+    for (var j = 0; j < order.length; j++) {
+        var count = counts[order[j]] || 0;
+        if (count === 0)
+            continue;
+        var exact = 100 * count / total;
+        var slice = { status: order[j], count: count, percent: Math.floor(exact),
+                      from: from, sweep: 360 * count / total, lost: exact - Math.floor(exact) };
+        from += slice.sweep;
+        left -= slice.percent;
+        result.push(slice);
+    }
+    result.slice().sort(function (a, b) { return b.lost - a.lost; })
+          .slice(0, left).forEach(function (slice) { slice.percent++; });
+    return result;
+}

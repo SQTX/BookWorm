@@ -12,12 +12,14 @@ Item {
 
     property var challenges: []
 
-    readonly property var running: challenges.filter(c => _state(c) === "active")
+    readonly property var running: challenges.filter(c => _ongoing(c))
     // The one that ended last comes first.
-    readonly property var past: challenges.filter(c => _state(c) !== "active").reverse()
+    readonly property var past: challenges.filter(c => !_ongoing(c)).reverse()
 
-    function _state(challenge) {
-        return Challenges.info(challenge, Qt.formatDate(new Date(), "yyyy-MM-dd")).state;
+    // Under way, or yet to begin.
+    function _ongoing(challenge) {
+        var state = Challenges.info(challenge, Qt.formatDate(new Date(), "yyyy-MM-dd")).state;
+        return state === "active" || state === "upcoming";
     }
 
     function loadChallenges() {
