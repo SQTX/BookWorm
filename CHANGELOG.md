@@ -9,7 +9,26 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ---
 
-## Unreleased
+## v1.8.0 — 2026-12-27
+
+Every page drawn again on one grid, and an application that no longer needs
+Homebrew's Qt to open (#72, #73, #74).
+
+### Added
+
+- **An application that carries its own Qt.** `desktop/tools/package-app.sh`
+  builds `BookWorm.app` and a DMG that no longer depend on Homebrew's Qt, so an
+  upgrade cannot stop the installed copy from opening. It refuses to produce
+  either if anything inside still loads from Homebrew, and proves it by starting
+  the application with Homebrew unreadable. PostgreSQL is still needed.
+- **A reminder when the library has no recent backup.** After 14 days, or if there
+  has never been one, a strip above the page offers to make one. Dismissing it
+  lasts until the next launch. A longer automatic interval is respected.
+- `BOOKWORM_PROFILE` runs the application with its own settings and data
+  directory, for trying things without touching the real ones. It has to be
+  given a database too, with `BOOKWORM_DB_NAME`, and refuses to start without.
+- The first desktop tests: `desktop/tests/run-qml-tests.sh`. They need neither
+  the application nor a database.
 
 ### Changed
 
@@ -91,22 +110,6 @@ Kept from v1.5.0 onward; earlier releases are described in their
 - Progress can be entered for a book with no page count; the field was capped at
   zero.
 - The menu no longer offers to lend a book that was lent a moment earlier.
-
-### Added
-
-- **An application that carries its own Qt.** `desktop/tools/package-app.sh`
-  builds `BookWorm.app` and a DMG that no longer depend on Homebrew's Qt, so an
-  upgrade cannot stop the installed copy from opening. It refuses to produce
-  either if anything inside still loads from Homebrew, and proves it by starting
-  the application with Homebrew unreadable. PostgreSQL is still needed.
-- **A reminder when the library has no recent backup.** After 14 days, or if there
-  has never been one, a strip above the page offers to make one. Dismissing it
-  lasts until the next launch. A longer automatic interval is respected.
-- `BOOKWORM_PROFILE` runs the application with its own settings and data
-  directory, for trying things without touching the real ones. It has to be
-  given a database too, with `BOOKWORM_DB_NAME`, and refuses to start without.
-- The first desktop tests: `desktop/tests/run-qml-tests.sh`. They need neither
-  the application nor a database.
 
 ---
 

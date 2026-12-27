@@ -62,17 +62,22 @@ guide begins from exactly that state.
 - **Audiobook mode**: audiobook or audiobook-supported, marked on the card.
 - **Rating** 1–6 stars, available once a book is finished.
 - **Quotes, highlights, summaries and reviews** per book; Markdown export of all of it.
-- **Reading challenges** by books, pages, or pages per day, over a period or to a date.
-- **Statistics**: totals, averages, genre distribution, year-on-year charts, streaks, a pages-per-day chart, weekday distribution, completion projections and an activity heatmap.
+- **Reading challenges** by books, pages, or pages per day, over a period or between two dates, with the pace it takes and whether you are keeping up.
+- **Series** shown by their covers, and put together by marking covers.
+- **Statistics**: totals, this year against the last, what the library is made of, how ratings spread, genres, favourite authors, streaks, a pages-per-day chart, weekday distribution, completion projections and an activity heatmap.
 - **Reading sessions**, recorded automatically whenever progress moves — this is what the streaks and the heatmap are built from.
 - **Achievements**: 39 across ten metrics — library size, books and pages read, series completed, genres, streaks, rereads, ratings, notes. A panel slides in when one is earned; a page lists them all, the locked ones with a progress bar. Earned on this machine, never taken away, never synced — both clients read the same library and reach the same result.
-- **Lending**: who has your books, and whose you have. A name, a date and a note; a book that is out wears its holder's name on its card, and the Lending tab lists everything out, longest first.
+- **Lending**: who has your books, and whose you have. A name, a date and a note; a book that is out is greyed out under a ribbon, and the Lending tab lists everything out, longest first.
 - **Undo delete**, **CSV import/export**, **three themes**, **English/Polish** with system detection.
 
 **Backup**
 
-- One ZIP holding a full database dump, every cover image and a manifest, verified before it is written and produced through a temporary file so a failed run cannot destroy the last good one. Manual, or on an interval.
+- One ZIP holding a full database dump, every cover image and a manifest, verified before it is written and produced through a temporary file so a failed run cannot destroy the last good one. Manual, or on an interval, with a reminder when there has been none for two weeks.
 - Restore trial-loads the archive into a scratch database first, shows the book count on both sides, takes a safety backup of what it is about to replace, and asks you to type `RESTORE`.
+
+**A standalone application**
+
+- `desktop/tools/package-app.sh` builds a `BookWorm.app` and a DMG with Qt inside, so a Homebrew upgrade cannot stop it from opening. PostgreSQL is still needed.
 
 **Sync** *(optional)*
 
