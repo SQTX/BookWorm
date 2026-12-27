@@ -121,6 +121,7 @@ var _pl = {
     "Every": "Co",
     "Last backup": "Ostatnia kopia",
     "No backup yet": "Brak kopii",
+    "No backup for %1 days": "Brak kopii zapasowej od %1 dni",
     "pg_dump not found — backup unavailable": "Nie znaleziono pg_dump — kopia niedostępna",
 
     // ── Restore ──
@@ -398,9 +399,17 @@ var _pl = {
 
     // ── Context menu ──
     "Start Reading": "Rozpocznij czytanie",
-    "Add Pages": "Dodaj strony",
-    "Mark as Read": "Oznacz jako przeczytane",
-    "Update Progress": "Aktualizuj postęp",
+    "Update page…": "Aktualizuj stronę…",
+    "Mark as Read": "Oznacz jako przeczytaną",
+    "page %1": "str. %1",
+    "page %1 of %2": "str. %1 z %2",
+    "I am on page": "Jestem na stronie",
+    "of %1": "z %1",
+    "Enter a page number": "Wpisz numer strony",
+    "This book has %1": "Ta książka ma %1",
+    "no change": "bez zmian",
+    "correction: %1": "korekta: %1",
+    "Finished it…": "Przeczytana…",
     "Review": "Recenzja",
 
     // ── Year filter ──
@@ -591,6 +600,16 @@ function typeLabel(typeKey, lang) {
     if (lang === "pl" && _pl[label] !== undefined)
         return _pl[label];
     return label;
+}
+
+// A page count with its noun: 1 strona, 2 strony, 5 stron, 12 stron, 22 strony.
+function pages(n, lang) {
+    if (lang !== "pl")
+        return n + (n === 1 ? " page" : " pages");
+    if (n === 1)
+        return n + " strona";
+    var few = n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14);
+    return n + (few ? " strony" : " stron");
 }
 
 // Month labels

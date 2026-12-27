@@ -9,6 +9,47 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ---
 
+## Unreleased
+
+### Changed
+
+- **The right-click menu says which book it is about.** It opens with the title
+  and, for a book being read, the page, the percentage and a progress bar. The
+  likely action comes first and stands out, every entry has an icon, and Delete
+  sits on its own at the bottom.
+- **"Add Pages" is now "Update page…"**, because it always asked for the page you
+  are on. The number is selected on opening, so typing it and pressing Enter is
+  enough; +10, +25 and +50 are there for the mouse. The dialog shows how many
+  pages that adds, calls a lower number a correction, and on the last page offers
+  to finish the book.
+
+### Fixed
+
+- Settings and the About dialog show the real version. Both had said 1.0.0 since
+  the first release.
+- Finishing a book that has no page count no longer resets its progress to zero.
+- Progress can be entered for a book with no page count; the field was capped at
+  zero.
+- The menu no longer offers to lend a book that was lent a moment earlier.
+
+### Added
+
+- **An application that carries its own Qt.** `desktop/tools/package-app.sh`
+  builds `BookWorm.app` and a DMG that no longer depend on Homebrew's Qt, so an
+  upgrade cannot stop the installed copy from opening. It refuses to produce
+  either if anything inside still loads from Homebrew, and proves it by starting
+  the application with Homebrew unreadable. PostgreSQL is still needed.
+- **A reminder when the library has no recent backup.** After 14 days, or if there
+  has never been one, a strip above the page offers to make one. Dismissing it
+  lasts until the next launch. A longer automatic interval is respected.
+- `BOOKWORM_PROFILE` runs the application with its own settings and data
+  directory, for trying things without touching the real ones. It has to be
+  given a database too, with `BOOKWORM_DB_NAME`, and refuses to start without.
+- The first desktop tests: `desktop/tests/run-qml-tests.sh`. They need neither
+  the application nor a database.
+
+---
+
 ## v1.7.0 — 2026-10-28
 
 Things to earn and books to get back — and the month in which the desktop

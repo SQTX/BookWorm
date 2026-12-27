@@ -1,6 +1,9 @@
 # Build (matches at any depth, so desktop/build/ is covered)
 build/
 
+# Packaged application (desktop/tools/package-app.sh)
+desktop/dist/
+
 # Node (server/)
 node_modules/
 coverage/

@@ -1,0 +1,140 @@
+import QtQuick
+import QtTest
+import BookWorm
+
+// The library page wired to stand-ins: right-click a card, act, and see which
+// controller call comes out. Run through tests/run-qml-tests.sh.
+Item {
+    id: page
+    width: 1000
+    height: 700
+
+    property var calls: []
+    property bool lent: false
+
+    ListModel { id: none }
+    ListModel {
+        id: readingBooks
+        ListElement {
+            bookId: 7; title: "Solaris"; author: "Lem"; rating: 0; status: "reading"
+            coverImagePath: ""; genre: ""; pageCount: 340; currentPage: 120
+            isNonFiction: false; isPriority: false; audioMode: "none"; tags: ""; readCount: 0
+        }
+    }
+
+    // Found by the page through the enclosing context, as the real ones are.
+    property QtObject bookController: QtObject {
+        property var model: readingBooks
+        property var priorityModel: none
+        property var standardModel: none
+        property var readingModel: readingBooks
+        property var plannedModel: none
+        property var readModel: none
+        property var abandonedModel: none
+        property string filterStatus: ""
+        property string searchQuery: ""
+        property int filterYear: 0
+        property string filterYearMode: "end"
+        property string sortMode: "default"
+        property bool priorityEnabled: true
+        signal booksChanged()
+        function getAvailableYears() { return []; }
+        function getAllGenres() { return []; }
+        function getTypeDistribution() { return []; }
+        function getBookDetails(id) { return { id: id, title: "Solaris", isPriority: false }; }
+        function updateReadingProgress(id, p) { page.calls.push("progress " + id + " " + p); }
+        function markAsRead(id, rating, review) { page.calls.push("read " + id); }
+        function updateBook(data) { page.calls.push("update " + data.id + " priority " + data.isPriority); }
+        function deleteBook(id) { page.calls.push("delete " + id); }
+    }
+    property QtObject syncManager: QtObject {
+        property bool enabled: false
+        property bool busy: false
+        property bool authenticated: false
+        property string status: ""
+    }
+    property QtObject loans: QtObject {
+        signal changed()
+        function isOnLoan(id) { return page.lent; }
+        function openLoanFor(id) { return { id: 31 }; }
+        function endLoan(id, date) { page.calls.push("return " + id); }
+        function holderOf(id) { return ""; }
+        function people() { return []; }
+    }
+
+    BookListView { id: list; anchors.fill: parent }
+
+    TestCase {
+        name: "LibraryMenu"
+        when: windowShown
+
+        function find(item, test) {
+            if (test(item))
+                return item;
+            for (var i = 0; i < item.children.length; ++i) {
+                var hit = find(item.children[i], test);
+                if (hit)
+                    return hit;
+            }
+            return null;
+        }
+
+        function named(name) {
+            var hit = null;
+            tryVerify(() => {
+                hit = find(page.Window.window.contentItem, i => i.objectName === name && i.visible);
+                return hit !== null;
+            }, 2000, name);
+            return hit;
+        }
+
+        function rightClickCard() {
+            var card = null;
+            tryVerify(() => (card = find(list, i => i.coverImagePath !== undefined
+                                               && i.rightClicked !== undefined)) !== null);
+            mouseClick(card, 40, 120, Qt.RightButton);
+            wait(300);
+        }
+
+        function init() { page.calls = []; page.lent = false; Theme.language = "en"; }
+
+        function test_1_update_page() {
+            rightClickCard();
+            mouseClick(named("updatePage"));
+            named("pageField");
+            wait(300);
+            keyClick("1"); keyClick("5"); keyClick("0");
+            keyClick(Qt.Key_Return);
+            compare(page.calls, ["progress 7 150"]);
+            wait(300);
+        }
+
+        function test_2_priority() {
+            rightClickCard();
+            mouseClick(named("priority"));
+            compare(page.calls, ["update 7 priority true"]);
+            wait(300);
+        }
+
+        // Same card twice: the entry must follow the loan, not the first answer.
+        function test_3_loan_state_is_fresh() {
+            rightClickCard();
+            compare(named("loan").text, "Lend or borrow…");
+            keyClick(Qt.Key_Escape);
+            wait(300);
+            page.lent = true;
+            rightClickCard();
+            compare(named("loan").text, "Mark as returned");
+            mouseClick(named("loan"));
+            compare(page.calls, ["return 31"]);
+            wait(300);
+        }
+
+        function test_4_delete_asks_first() {
+            rightClickCard();
+            mouseClick(named("delete"));
+            wait(300);
+            compare(page.calls, []);
+        }
+    }
+}

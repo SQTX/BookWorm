@@ -21,6 +21,10 @@ find_package(Qt6 REQUIRED COMPONENTS
 
 qt_standard_project_setup(REQUIRES 6.5)
 
+# Set by tools/package-app.sh. A packaged bundle carries its own Qt and must not
+# look for plugins outside itself; see BookWorm::Config::PACKAGED.
+option(BOOKWORM_PACKAGED "Build for a self-contained application bundle" OFF)
+
 # Theme singleton
 set_source_files_properties(qml/theme/Theme.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE
@@ -63,7 +67,12 @@ qt_add_qml_module(BookWorm
         qml/Main.qml
         qml/theme/Theme.qml
         qml/theme/translations.js
+        qml/logic/readingprogress.js
+        qml/logic/backupreminder.js
         qml/components/BookCard.qml
+        qml/components/BookContextMenu.qml
+        qml/components/BackupReminder.qml
+        qml/components/UpdatePageDialog.qml
         qml/components/BookForm.qml
         qml/components/BookDetails.qml
         qml/components/BookListView.qml
@@ -111,6 +120,8 @@ qt_add_qml_module(BookWorm
         src/img/icons/status-abondoned.svg
         src/img/icons/achievements.svg
         src/img/icons/lending.svg
+        src/img/icons/edit.svg
+        src/img/icons/delete.svg
         # Achievement artwork and its sound. A file sitting on disk but missing
         # from this list is not in the qrc, and fails silently at runtime — so
         # every new achievement icon has to be added here as well as dropped in
@@ -154,6 +165,10 @@ if(APPLE)
     # the user's Library.
     find_library(SECURITY_FRAMEWORK Security REQUIRED)
     find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
+endif()
+
+if(BOOKWORM_PACKAGED)
+    target_compile_definitions(BookWorm PRIVATE BOOKWORM_PACKAGED=1)
 endif()
 
 target_link_libraries(BookWorm PRIVATE
