@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# Build a BookWorm.app that carries its own Qt, and a DMG to install it from.
+#
+#   desktop/tools/package-app.sh
+#
+# Writes desktop/dist/BookWorm.app and desktop/dist/BookWorm-<version>.dmg, and
+# only once check-bundle.sh has passed: a failed run leaves the previous pair in
+# place. Installs nothing.
+#
+# PostgreSQL is not included. The application still talks to the Homebrew service,
+# and backup and restore still use its command-line tools.
+#
+# BOOKWORM_SIGN_IDENTITY=-   sign ad-hoc even if a certificate is available
+set -euo pipefail
+
+TOOLS="$(cd "$(dirname "$0")" && pwd -P)"
+DESKTOP="$(dirname "$TOOLS")"
+BUILD="$DESKTOP/build/package"
+DIST="$DESKTOP/dist"
+OPT=/opt/homebrew/opt
+DRIVER="$HOME/Library/Application Support/sqtx/BookWorm/plugins/sqldrivers/libqsqlpsql.dylib"
+
+step() { echo "==> $1"; }
+die()  { echo "error: $1" >&2; exit 1; }
+
+# Taken from where build-qpsql-driver.sh puts it, never from Qt's plugin tree: a
+# copy there disappears with the next upgrade.
+[[ -f "$DRIVER" ]] || die "the PostgreSQL driver has not been built. Run desktop/tools/build-qpsql-driver.sh first."
+
+# ── Who signs ──
+#
+# A certificate gives the application the same identity after every build, which
+# is what lets macOS remember its Keychain permission. Chosen by hash, and never
+# printed: this output ends up in logs.
+IDENTITY="${BOOKWORM_SIGN_IDENTITY:-}"
+if [[ -z "$IDENTITY" ]]; then
+    IDENTITY="$(security find-identity -v -p codesigning | awk '/"Apple Development/ {print $2; exit}')"
+    if [[ -z "$IDENTITY" ]]; then
+        if security find-identity -p codesigning | grep -q '"Apple Development.*EXPIRED'; then
+            echo "warning: the Apple Development certificate expired; signing ad-hoc. Renew it in Xcode > Settings > Accounts." >&2
+        else
+            echo "warning: no Apple Development certificate; signing ad-hoc." >&2
+        fi
+        IDENTITY=-
+    fi
+elif [[ "$IDENTITY" == "-" ]]; then
+    echo "warning: signing ad-hoc, as requested." >&2
+fi
+[[ "$IDENTITY" != "-" ]] || echo "warning: macOS may ask for Keychain access again after each new build." >&2
+
+mkdir -p "$DIST"
+WORK="$(mktemp -d "$DIST/.work.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+APP="$WORK/BookWorm.app"
+
+# run <what> <command…>: quiet unless it fails
+run() {
+    local what="$1"; shift
+    step "$what"
+    "$@" > "$WORK/log" 2>&1 || { tail -40 "$WORK/log" >&2; die "$what failed"; }
+}
+
+run "Configuring" cmake -S "$DESKTOP" -B "$BUILD" \
+    -DCMAKE_PREFIX_PATH="$OPT/qtbase;$OPT/qtdeclarative;$OPT/qtcharts;$OPT/qtshadertools;$OPT/qtmultimedia" \
+    -DQt6Qml_DIR="$OPT/qtdeclarative/lib/cmake/Qt6Qml" \
+    -DQt6Quick_DIR="$OPT/qtdeclarative/lib/cmake/Qt6Quick" \
+    -DQt6QuickControls2_DIR="$OPT/qtdeclarative/lib/cmake/Qt6QuickControls2" \
+    -DQt6Charts_DIR="$OPT/qtcharts/lib/cmake/Qt6Charts" \
+    -DQt6ChartsQml_DIR="$OPT/qtcharts/lib/cmake/Qt6ChartsQml" \
+    -DQt6Multimedia_DIR="$OPT/qtmultimedia/lib/cmake/Qt6Multimedia" \
+    -DBOOKWORM_PACKAGED=ON -DCMAKE_BUILD_TYPE=Release -Wno-dev
+run "Building" cmake --build "$BUILD" -j"$(sysctl -n hw.ncpu)"
+
+# ── Bring Qt inside ──
+
+cp -R "$BUILD/BookWorm.app" "$APP"
+PLUGINS="$APP/Contents/PlugIns"
+QML="$APP/Contents/Resources/qml"
+mkdir -p "$PLUGINS/sqldrivers"
+cp "$DRIVER" "$PLUGINS/sqldrivers/"
+run "Copying Qt" "$OPT/qtbase/bin/macdeployqt" "$APP" -qmldir="$DESKTOP/qml" \
+    -executable="$PLUGINS/sqldrivers/libqsqlpsql.dylib" -verbose=1
+
+# macdeployqt also copies plugins for Qt modules this application does not use,
+# without the frameworks they need. Named one by one: anything else unresolved is
+# news, and check-bundle.sh should stop on it.
+step "Removing unused plugins"
+rm -f "$PLUGINS"/platforminputcontexts/libqtvirtualkeyboardplugin.dylib \
+      "$PLUGINS"/imageformats/libqpdf.dylib \
+      "$PLUGINS"/quick/libpdfquickplugin.dylib \
+      "$PLUGINS"/quick/libqtqmlstatemachineplugin.dylib \
+      "$PLUGINS"/quick/libqtquickscene[23]dplugin.dylib \
+      "$PLUGINS"/quick/libqtquicktimeline*.dylib \
+      "$PLUGINS"/quick/libqtvkb*.dylib \
+      "$PLUGINS"/quick/libvirtualkeyboardplugin.dylib
+rm -rf "$QML"/QtQuick/{VirtualKeyboard,Pdf,Scene2D,Scene3D,Timeline} "$QML"/QtQml/StateMachine
+
+# What still names Homebrew after that: search paths from how Homebrew built the
+# libraries, and the name some frameworks give themselves. Neither is followed when
+# the application starts, but a clean bundle is one that can be checked strictly.
+clean_names() {
+    # Matched by place, not by permission: framework binaries are not executable.
+    find "$APP/Contents" -type f \( -name '*.dylib' -o -path '*.framework/Versions/A/Qt*' \
+        -o -path '*/Contents/MacOS/*' \) | while read -r f; do
+        local args=() path id
+        while read -r path; do
+            args+=(-delete_rpath "$path")
+        done < <(otool -l "$f" 2>/dev/null | awk '/cmd LC_RPATH/ {r=1} r && /^ *path / {print $2; r=0}' \
+                     | grep -E '^(/opt/homebrew|/usr/local)' | sort -u)
+        id="$(otool -D "$f" 2>/dev/null | sed -n 2p)"
+        case "$id" in
+            /opt/homebrew/*|/usr/local/*) args+=(-id "@rpath/${f#"$APP/Contents/Frameworks/"}") ;;
+        esac
+        [[ ${#args[@]} -eq 0 ]] || install_name_tool "${args[@]}" "$f"
+    done
+}
+run "Removing leftover Homebrew names" clean_names
+
+# The generated file sends Qt to the build directory for QML.
+printf '[Paths]\nPlugins = PlugIns\nQmlImports = Resources/qml\n' > "$APP/Contents/Resources/qt.conf"
+
+# ── Sign, inside out ──
+
+sign() { codesign --force --timestamp=none --sign "$IDENTITY" "$@"; }
+sign_all() {
+    find "$APP/Contents" -type f -name '*.dylib' -print0 | xargs -0 -n 20 codesign --force --timestamp=none --sign "$IDENTITY"
+    find "$APP/Contents/Frameworks" -name '*.framework' -maxdepth 1 -print0 | xargs -0 -n 20 codesign --force --timestamp=none --sign "$IDENTITY"
+    sign --identifier com.sqtx.bookworm "$APP"
+}
+run "Signing" sign_all
+
+step "Checking"
+"$TOOLS/check-bundle.sh" "$APP" || die "the bundle did not pass; $DIST is unchanged"
+
+# ── Wrap ──
+
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+DMG="BookWorm-$VERSION.dmg"
+mkdir "$WORK/image"
+cp -R "$APP" "$WORK/image/"
+ln -s /Applications "$WORK/image/Applications"
+run "Creating $DMG" hdiutil create -volname "BookWorm" -srcfolder "$WORK/image" -format UDZO "$WORK/$DMG"
+
+rm -rf "$DIST/BookWorm.app"
+mv "$APP" "$DIST/BookWorm.app"
+mv -f "$WORK/$DMG" "$DIST/$DMG"
+step "Done"
+echo "    $DIST/BookWorm.app"
+echo "    $DIST/$DMG"
