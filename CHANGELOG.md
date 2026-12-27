@@ -27,6 +27,7 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 - Settings and the About dialog show the real version. Both had said 1.0.0 since
   the first release.
+- Finishing a book that has no page count no longer resets its progress to zero.
 - Progress can be entered for a book with no page count; the field was capped at
   zero.
 - The menu no longer offers to lend a book that was lent a moment earlier.
@@ -42,7 +43,8 @@ Kept from v1.5.0 onward; earlier releases are described in their
   has never been one, a strip above the page offers to make one. Dismissing it
   lasts until the next launch. A longer automatic interval is respected.
 - `BOOKWORM_PROFILE` runs the application with its own settings and data
-  directory, for trying things without touching the real ones.
+  directory, for trying things without touching the real ones. It has to be
+  given a database too, with `BOOKWORM_DB_NAME`, and refuses to start without.
 - The first desktop tests: `desktop/tests/run-qml-tests.sh`. They need neither
   the application nor a database.
 

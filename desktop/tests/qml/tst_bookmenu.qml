@@ -139,6 +139,25 @@ Rectangle {
             compare(savedSpy.count, 0);
         }
 
+        function test_finishing_keeps_a_typed_page_data() {
+            return [
+                { tag: "unknown length", page: 200, total: 0,   typed: "250", saved: 1 },
+                { tag: "before the end", page: 200, total: 340, typed: "250", saved: 1 },
+                { tag: "not changed",    page: 200, total: 340, typed: "200", saved: 0 },
+                { tag: "past the end",   page: 200, total: 340, typed: "999", saved: 0 },
+                { tag: "emptied",        page: 200, total: 340, typed: "",    saved: 0 }
+            ];
+        }
+        function test_finishing_keeps_a_typed_page(d) {
+            openDialog(d.page, d.total);
+            field().text = d.typed;
+            mouseClick(findChild(dialog.contentItem, "finishButton"));
+            compare(finishSpy.count, 1);
+            compare(savedSpy.count, d.saved);
+            if (d.saved)
+                compare(savedSpy.signalArguments[0][0], Number(d.typed));
+        }
+
         function test_unknown_length_can_be_saved() {
             openDialog(0, 0);
             type("80");

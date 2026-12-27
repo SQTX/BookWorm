@@ -109,6 +109,15 @@ void installTerminationHandler(QCoreApplication *app)
 
 int main(int argc, char *argv[])
 {
+    // A profile is for trying things away from the real library, and on its own it
+    // would not: the database is chosen separately and defaults to the live one,
+    // where a fresh profile would also repeat the one-off sync clock repair.
+    if (!qEnvironmentVariableIsEmpty("BOOKWORM_PROFILE")
+        && qEnvironmentVariableIsEmpty("BOOKWORM_DB_NAME")) {
+        qCritical("BOOKWORM_PROFILE needs BOOKWORM_DB_NAME: name the database this run may use.");
+        return 2;
+    }
+
     // Ensure Homebrew Qt plugins and QML modules are found.
     // Resolved at runtime so a Homebrew Qt upgrade does not break plugin discovery.
     // A packaged bundle finds its own through Contents/Resources/qt.conf.

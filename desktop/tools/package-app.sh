@@ -53,11 +53,21 @@ WORK="$(mktemp -d "$DIST/.work.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 APP="$WORK/BookWorm.app"
 
+# codesign names the certificate when something is wrong with it
+hide_identity() {
+    local hash='s/^//'
+    [[ "$IDENTITY" == "-" ]] || hash="s/$IDENTITY/<certificate>/g"
+    sed -E -e "$hash" -e 's/Apple Development: [^"]*/<certificate>/g'
+}
+
+# Each step in a function given to run ends in "|| return 1" or "|| exit 1": bash
+# ignores set -e there, and would report only how the last step went.
+#
 # run <what> <command…>: quiet unless it fails
 run() {
     local what="$1"; shift
     step "$what"
-    "$@" > "$WORK/log" 2>&1 || { tail -40 "$WORK/log" >&2; die "$what failed"; }
+    "$@" > "$WORK/log" 2>&1 || { tail -40 "$WORK/log" | hide_identity >&2; die "$what failed"; }
 }
 
 run "Configuring" cmake -S "$DESKTOP" -B "$BUILD" \
@@ -111,7 +121,7 @@ clean_names() {
         case "$id" in
             /opt/homebrew/*|/usr/local/*) args+=(-id "@rpath/${f#"$APP/Contents/Frameworks/"}") ;;
         esac
-        [[ ${#args[@]} -eq 0 ]] || install_name_tool "${args[@]}" "$f"
+        [[ ${#args[@]} -eq 0 ]] || install_name_tool "${args[@]}" "$f" || exit 1
     done
 }
 run "Removing leftover Homebrew names" clean_names
@@ -123,8 +133,10 @@ printf '[Paths]\nPlugins = PlugIns\nQmlImports = Resources/qml\n' > "$APP/Conten
 
 sign() { codesign --force --timestamp=none --sign "$IDENTITY" "$@"; }
 sign_all() {
-    find "$APP/Contents" -type f -name '*.dylib' -print0 | xargs -0 -n 20 codesign --force --timestamp=none --sign "$IDENTITY"
-    find "$APP/Contents/Frameworks" -name '*.framework' -maxdepth 1 -print0 | xargs -0 -n 20 codesign --force --timestamp=none --sign "$IDENTITY"
+    find "$APP/Contents" -type f -name '*.dylib' -print0 \
+        | xargs -0 -n 20 codesign --force --timestamp=none --sign "$IDENTITY" || return 1
+    find "$APP/Contents/Frameworks" -name '*.framework' -maxdepth 1 -print0 \
+        | xargs -0 -n 20 codesign --force --timestamp=none --sign "$IDENTITY" || return 1
     sign --identifier com.sqtx.bookworm "$APP"
 }
 run "Signing" sign_all

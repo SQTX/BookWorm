@@ -49,7 +49,7 @@ namespace BookWorm::Config {
      * BOOKWORM_PROFILE=Check gives a run its own of both, so it can be tried
      * without touching the user's: sync is off in a fresh profile, so neither
      * the Keychain nor the server is reached. The database is chosen separately,
-     * with BOOKWORM_DB_NAME.
+     * with BOOKWORM_DB_NAME, and main() refuses a profile without it.
      */
     inline QString appName()
     {

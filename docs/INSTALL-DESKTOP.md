@@ -167,7 +167,7 @@ against a restored copy, most usefully:
 | `BOOKWORM_DB_PORT` | `5432` |
 | `BOOKWORM_DB_USER` | your login name |
 | `BOOKWORM_DB_PASSWORD` | empty |
-| `BOOKWORM_PROFILE` | none — set it to give a run its own settings and data directory, with sync off |
+| `BOOKWORM_PROFILE` | none — set it to give a run its own settings and data directory, with sync off. Requires `BOOKWORM_DB_NAME` as well |
 
 ```bash
 BOOKWORM_PROFILE=Test BOOKWORM_DB_NAME=wormbook_test ./desktop/build/BookWorm.app/Contents/MacOS/BookWorm

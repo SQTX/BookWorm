@@ -40,10 +40,14 @@ Dialog {
         pageSaved(page);
     }
 
-    // Finishing records its own reading session up to the last page, so the page
-    // typed here is not saved separately first.
+    // A page typed short of the end is saved first: finishing records only the
+    // rest of the way, and nothing at all when the book has no page count.
     function _finish() {
+        var preview = _preview;
+        var typed = _canSave && !_atEnd && preview.page !== currentPage;
         close();
+        if (typed)
+            pageSaved(preview.page);
         finishRequested();
     }
 
