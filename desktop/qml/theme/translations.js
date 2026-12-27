@@ -269,7 +269,7 @@ var _pl = {
     "No connection to the catalogues": "Brak połączenia z katalogami",
     "Not every catalogue answered. Try again later.": "Nie wszystkie katalogi odpowiedziały. Spróbuj później.",
     "Filled in from %1": "Uzupełniono z katalogu %1",
-    "Everything from the catalogue was already filled in": "Wszystkie dane z katalogu były już wpisane",
+    "The catalogue had nothing to add": "Katalog nie miał nic do dodania",
     "Looking for a cover\u2026": "Szukam okładki\u2026",
     "Genre in the catalogue": "Gatunek w katalogu",
     "cover": "okładka",

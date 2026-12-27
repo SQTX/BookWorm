@@ -208,7 +208,7 @@ Item {
         }
         function test_dates(d) { compare(Form.toIso(d.text), d.iso); }
 
-        // M-bM^TM^@M-bM^TM^@ Filling in from the catalogues M-bM^TM^@M-bM^TM^@
+        // ── Filling in from the catalogues ──
 
         readonly property var found: ({
             source: "bn", title: "Solaris. Powie\u015B\u0107", author: "Stanis\u0142aw Lem",
@@ -220,8 +220,12 @@ Item {
         function choose(changes) { field("lookup").chosen(edition(changes)); }
         function last() { return page.asked[page.asked.length - 1]; }
         function summary() { return field("lookupSummary").text; }
+        // Clicks right after a choice count as its double-click.
+        function settle() {
+            tryCompare(field("clickShield"), "visible", false);
+        }
         function undo() {
-            waitForRendering(form.contentItem);
+            settle();
             mouseClick(field("lookupUndo"));
         }
         function close() { form.close(); tryCompare(form, "visible", false); }
@@ -237,7 +241,7 @@ Item {
             compare(field("pages").text, "208");
             compare(field("isbn").text, "9788308024317");
             compare(summary(), "Uzupe\u0142niono z katalogu Biblioteka Narodowa: autor, wydawca, "
-                               + "rok wydania, strony, j\u0119zyk, ISBN");
+                               + "rok wydania, strony, j\u0119zyk, ISBN \u00B7 Szukam ok\u0142adki\u2026");
             compare(page.saved, null);
             verify(form.opened);
         }
@@ -245,7 +249,7 @@ Item {
         function test_nothing_to_fill() {
             open("edit", bookWith({ publicationYear: 1961, coverImagePath: page.image + "own.jpg" }));
             choose();
-            compare(summary(), "Wszystkie dane z katalogu by\u0142y ju\u017C wpisane");
+            compare(summary(), "Katalog nie mia\u0142 nic do dodania");
             verify(!field("lookupUndo").visible);
         }
 
@@ -394,7 +398,118 @@ Item {
             last().callback(d.ok, d.body);
             compare(page.asked.length, 2);
             compare(form.coverPath, "");
-            verify(summary().indexOf("ok\u0142adka") < 0);
+            verify(summary().indexOf("ok\u0142adk") < 0, summary());
+        }
+
+        // Neither a field nor a cover to add.
+        function test_nothing_filled_and_no_cover() {
+            open("edit", bookWith({ publicationYear: 1961 }));
+            choose();
+            last().callback("");
+            last().callback(true, "");
+            compare(summary(), "Katalog nie mia\u0142 nic do dodania");
+            verify(!field("lookupUndo").visible);
+        }
+
+        function test_malformed_cover_reply_ends_the_search() {
+            open("add", null);
+            choose();
+            last().callback("");
+            last().callback(true, "<ONIXMessage><Product><TitleDetail><TitleType>01</TitleType>"
+                + "<TitleElement><TitleElementLevel>01</TitleElementLevel><TitleText>Solaris&#x110000;"
+                + "</TitleText></TitleElement></TitleDetail></Product></ONIXMessage>");
+            compare(form._coverRequest, -1);
+            verify(summary().indexOf("Szukam") < 0, summary());
+        }
+
+        function test_loading_cover_is_announced_data() {
+            return [{ tag: "arrives" }, { tag: "not found" }, { tag: "chosen by hand" }];
+        }
+        function test_loading_cover_is_announced(d) {
+            open("add", null);
+            choose();
+            waitForRendering(form.contentItem);
+            var undoX = field("lookupUndo").mapToItem(form.contentItem, 0, 0).x;
+            verify(summary().startsWith("Uzupe\u0142niono"), summary());
+            verify(summary().endsWith("Szukam ok\u0142adki\u2026"), summary());
+            if (d.tag === "arrives") {
+                last().callback(page.image + "a.jpg");
+            } else if (d.tag === "chosen by hand") {
+                form.setCover(page.image + "mine.jpg");
+            } else {
+                last().callback("");
+                verify(summary().endsWith("Szukam ok\u0142adki\u2026"), summary());
+                last().callback(true, "");
+            }
+            verify(summary().indexOf("Szukam") < 0, summary());
+            verify(summary().startsWith("Uzupe\u0142niono"), summary());
+            waitForRendering(form.contentItem);
+            compare(field("lookupUndo").mapToItem(form.contentItem, 0, 0).x, undoX);
+        }
+
+        // Lists five editions and clicks the same place twice, as a double-click does.
+        function clickTwice(rowIndex, x, y) {
+            field("lookupText").text = "Solaris";
+            mouseClick(field("lookupSearch"));
+            last().callback(true, JSON.stringify({ bibs: [1, 2, 3, 4, 5].map(n => ({
+                publicationYear: String(1990 + n), isbnIssn: "9788308024317",
+                marc: { fields: [{ "245": { subfields: [{ a: "Solaris" }] } }] }
+            })) }));
+            waitForRendering(form.contentItem);
+            var row = field("lookupResults").itemAtIndex(rowIndex);
+            var at = row.mapToItem(form.contentItem, x < 0 ? row.width + x : x, y);
+            mouseClick(form.contentItem, at.x, at.y);
+            verify(field("lookupResult").visible);
+            waitForRendering(form.contentItem);
+            mouseClick(form.contentItem, at.x, at.y);
+            return at;
+        }
+        function covers(item, at) {
+            var p = item.mapFromItem(form.contentItem, at.x, at.y);
+            return item.contains(p);
+        }
+
+        function test_double_click_does_not_undo() {
+            open("add", null);
+            var at = clickTwice(0, -5, 10);
+            verify(covers(field("lookupUndo"), at));
+            compare(field("title").text, "Solaris");
+            verify(field("lookupResult").visible);
+            undo();
+            compare(field("title").text, "");
+        }
+
+        function test_double_click_does_not_open_the_file_dialog() {
+            open("add", null);
+            var at = clickTwice(3, 60, 24);
+            verify(covers(field("coverArea"), at));
+            verify(!findChild(form, "coverDialog").visible);
+            compare(field("title").text, "Solaris");
+        }
+
+        function test_typing_goes_on_after_a_choice() {
+            open("add", null);
+            clickTwice(0, -5, 10);
+            mouseClick(field("series"));
+            verify(field("series").activeFocus);
+            keyClick(Qt.Key_A);
+            compare(field("series").text, "a");
+        }
+
+        // Open Library's answer about a number says nothing of the language.
+        function test_language_of_a_foreign_book() {
+            open("add", null);
+            compare(field("language").value, "Polish");
+            field("lookupText").text = "9780441172719";
+            mouseClick(field("lookupSearch"));
+            last().callback(true, "{\"bibs\":[]}");
+            last().callback(true, "{\"bibs\":[]}");
+            last().callback(true, JSON.stringify({ "ISBN:9780441172719": { title: "Dune",
+                authors: [{ name: "Frank Herbert" }] } }));
+            compare(field("title").text, "Dune");
+            compare(field("language").value, "English");
+            undo();
+            compare(field("language").value, "Polish");
         }
 
         function test_no_isbn_no_cover() {
@@ -447,7 +562,7 @@ Item {
             if (d.path !== "") {
                 form.setCover(d.path);
             } else {
-                waitForRendering(form.contentItem);
+                settle();
                 mouseClick(field("removeCover"));
             }
             compare(form.coverPath, d.path);
@@ -485,6 +600,7 @@ Item {
             open("add", null);
             choose();
             field("lookup").text = "Solaris";
+            settle();
             mouseClick(field("lookupSearch"));
             compare(page.asked.length, 2);
             close();

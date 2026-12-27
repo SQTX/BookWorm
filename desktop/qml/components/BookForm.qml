@@ -83,6 +83,7 @@ Dialog {
     onAboutToShow: {
         var book = (mode === "edit" && editData) ? editData : {};
 
+        doubleClick.stop();
         _dropCover();
         _edition = null;
         _filled = {};
@@ -286,10 +287,13 @@ Dialog {
         if (_coverSource !== "" && _coverSource !== _edition.source)
             parts.push(catalogues[_coverSource] + ": " + Theme.tr("cover"));
 
+        var notes = [];
         if (parts.length)
-            return Theme.tr("Filled in from %1").arg(parts.join("; "));
-        return _coverRequest >= 0 ? Theme.tr("Looking for a cover\u2026")
-                                  : Theme.tr("Everything from the catalogue was already filled in");
+            notes.push(Theme.tr("Filled in from %1").arg(parts.join("; ")));
+        // Saving does not wait for the cover, so it must show that one is coming.
+        if (_coverRequest >= 0)
+            notes.push(Theme.tr("Looking for a cover\u2026"));
+        return notes.length ? notes.join(" \u00B7 ") : Theme.tr("The catalogue had nothing to add");
     }
 
     ColumnLayout {
@@ -350,6 +354,7 @@ Dialog {
 
                 // ── Open catalogues ──
                 ColumnLayout {
+                    id: lookupSection
                     Layout.fillWidth: true
                     spacing: Theme.spacingMedium
 
@@ -357,7 +362,10 @@ Dialog {
                         id: lookupBar
                         objectName: "lookup"
                         Layout.fillWidth: true
-                        onChosen: edition => formDialog._applyEdition(edition)
+                        onChosen: edition => {
+                            doubleClick.restart();
+                            formDialog._applyEdition(edition);
+                        }
                     }
 
                     RowLayout {
@@ -408,6 +416,7 @@ Dialog {
 
                         Rectangle {
                             id: coverArea
+                            objectName: "coverArea"
                             anchors.fill: parent
                             radius: Theme.radiusMedium
                             color: Theme.surfaceVariant
@@ -485,6 +494,8 @@ Dialog {
                             }
                             onClicked: formDialog.setCover("")
                         }
+
+                        ClickShield { anchors.fill: parent; anchors.margins: -6 }
                     }
 
                     ColumnLayout {
@@ -720,6 +731,12 @@ Dialog {
                     }
                 }
             }
+
+            ClickShield {
+                objectName: "clickShield"
+                width: scroller.width
+                height: content.y + lookupSection.height + content.spacing
+            }
         }
 
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
@@ -757,6 +774,14 @@ Dialog {
                 }
             }
         }
+    }
+
+    // Choosing a result moves the form up, and the second click of a double-click
+    // would press whatever has come under the pointer.
+    Timer { id: doubleClick; interval: Application.styleHints.mouseDoubleClickInterval }
+
+    component ClickShield: MouseArea {
+        visible: doubleClick.running
     }
 
     component Section: SectionLabel {
@@ -826,6 +851,7 @@ Dialog {
 
     FileDialog {
         id: fileDialog
+        objectName: "coverDialog"
         title: Theme.tr("Select Cover Image")
         nameFilters: ["Image files (*.png *.jpg *.jpeg *.webp)"]
         onAccepted: {
