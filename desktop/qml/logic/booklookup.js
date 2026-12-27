@@ -89,7 +89,9 @@ function requests(query) {
         query.attempts.forEach(function (attempt) {
             ask("bn", BN + titleParameters(attempt) + "&limit=50");
         });
-        ask("openlibrary", OPEN_LIBRARY + "search.json?" + titleParameters(query.attempts[0])
+        // The last attempt is the whole text; Open Library sorts title from author itself.
+        var whole = query.attempts[query.attempts.length - 1].title;
+        ask("openlibrary", OPEN_LIBRARY + "search.json?q=" + encodeURIComponent(whole)
                            + "&fields=title,author_name,cover_i,language,editions,editions.*&limit=20");
     }
     return list;

@@ -82,7 +82,15 @@ Item {
             verify(r[0].url.indexOf("limit=50") > 0);
             verify(r[1].url.indexOf("title=Solaris%2C%20Lem") > 0);
             verify(r[1].url.indexOf("author=") < 0);
-            verify(r[2].url.indexOf("search.json?title=Solaris&author=Lem") > 0);
+            verify(r[2].url.indexOf("search.json?q=Solaris%2C%20Lem&") > 0);
+        }
+        // Open Library searches the text as typed, so a comma in a title does no harm.
+        function test_open_library_gets_the_whole_text() {
+            var r = Lookup.requests(Lookup.parseQuery(" Hobbit, czyli tam i z powrotem "));
+            compare(r.filter(x => x.source === "openlibrary").length, 1);
+            var url = r[r.length - 1].url;
+            verify(url.indexOf("search.json?q=Hobbit%2C%20czyli%20tam%20i%20z%20powrotem&") > 0, url);
+            verify(url.indexOf("title=Hobbit") < 0 && url.indexOf("author=") < 0, url);
         }
         function test_nothing_to_ask() {
             compare(Lookup.requests(Lookup.parseQuery("")), []);
