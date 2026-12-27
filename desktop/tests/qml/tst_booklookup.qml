@@ -1,0 +1,285 @@
+import QtQuick
+import QtTest
+import "../../qml/logic/booklookup.js" as Lookup
+
+Item {
+    TestCase {
+        name: "BookLookup"
+
+        function read(name) {
+            var request = new XMLHttpRequest();
+            request.open("GET", Qt.resolvedUrl("catalog/" + name), false);
+            request.send();
+            verify(request.responseText !== "", name);
+            return request.responseText;
+        }
+
+        // A National Library reply holding one record with these MARC fields.
+        function bnReply(fields, record) {
+            var marc = fields.map(function (f) {
+                var subfields = f.slice(1).map(function (pair) {
+                    var s = {};
+                    s[pair[0]] = pair.slice(2);
+                    return s;
+                });
+                var field = {};
+                field[f[0]] = { ind1: " ", ind2: " ", subfields: subfields };
+                return field;
+            });
+            return JSON.stringify({ bibs: [Object.assign({ marc: { fields: marc } }, record)] });
+        }
+
+        function onix(product) {
+            return "<?xml version=\"1.0\"?><ONIXMessage release=\"3.0\"><Header/>" + product + "</ONIXMessage>";
+        }
+
+        function test_query_data() { return [
+            { tag: "13",       text: "978-83-7579-738-1", kind: "isbn", isbn13: "9788375797381", isbn10: "8375797383" },
+            { tag: "10",       text: "83-204-1693-0",     kind: "isbn", isbn13: "9788320416930", isbn10: "8320416930" },
+            { tag: "X",        text: "837298106x",        kind: "isbn", isbn13: "9788372981066", isbn10: "837298106X" },
+            { tag: "979",      text: "9791032305690",     kind: "isbn", isbn13: "9791032305690", isbn10: "" },
+            { tag: "spaces",   text: " 978 83 7579 738 1 ", kind: "isbn", isbn13: "9788375797381", isbn10: "8375797383" },
+            { tag: "mistyped", text: "9788375797382",     kind: "badIsbn" },
+            { tag: "too short", text: "978837579738",     kind: "badIsbn" },
+            { tag: "nine digits", text: "837579738",      kind: "badIsbn" },
+            { tag: "blank",    text: "   ",               kind: "empty" },
+            { tag: "number title", text: "1984",          kind: "title" }
+        ]; }
+
+        function test_query(data) {
+            var query = Lookup.parseQuery(data.text);
+            compare(query.kind, data.kind);
+            if (data.kind === "isbn") {
+                compare(query.isbn13, data.isbn13);
+                compare(query.isbn10, data.isbn10);
+            }
+        }
+
+        function test_title_and_author_split_at_the_last_comma() {
+            compare(Lookup.parseQuery("Solaris, Stanisław Lem").attempts,
+                    [{ title: "Solaris", author: "Stanisław Lem" },
+                     { title: "Solaris, Stanisław Lem", author: "" }]);
+            compare(Lookup.parseQuery("Solaris").attempts, [{ title: "Solaris", author: "" }]);
+            compare(Lookup.parseQuery(" Solaris, ").attempts, [{ title: "Solaris", author: "" }]);
+            compare(Lookup.parseQuery("Hobbit, czyli tam i z powrotem").attempts[1],
+                    { title: "Hobbit, czyli tam i z powrotem", author: "" });
+        }
+
+        function test_isbn_requests() {
+            var r = Lookup.requests(Lookup.parseQuery("83-204-1693-0"));
+            compare(r.map(x => x.source), ["bn", "bn", "openlibrary", "eisbn"]);
+            verify(r[0].url.indexOf("isbnIssn=9788320416930") > 0);
+            verify(r[1].url.indexOf("isbnIssn=8320416930") > 0);
+            verify(r.every(x => x.url.indexOf("https://") === 0));
+            compare(Lookup.requests(Lookup.parseQuery("9791032305690")).map(x => x.source),
+                    ["bn", "openlibrary", "eisbn"]);
+        }
+        // Each attempt at the National Library, then Open Library once.
+        function test_title_requests() {
+            var r = Lookup.requests(Lookup.parseQuery("Solaris, Lem"));
+            compare(r.map(x => x.source), ["bn", "bn", "openlibrary"]);
+            verify(r[0].url.indexOf("title=Solaris&author=Lem") > 0);
+            verify(r[0].url.indexOf("limit=50") > 0);
+            verify(r[1].url.indexOf("title=Solaris%2C%20Lem") > 0);
+            verify(r[1].url.indexOf("author=") < 0);
+            verify(r[2].url.indexOf("search.json?title=Solaris&author=Lem") > 0);
+        }
+        function test_nothing_to_ask() {
+            compare(Lookup.requests(Lookup.parseQuery("")), []);
+            compare(Lookup.requests(Lookup.parseQuery("9788375797382")), []);
+        }
+        function test_cover_addresses() {
+            compare(Lookup.coverRequest("9788383181578"),
+                    "https://e-isbn.pl/IsbnWeb/api.xml?isbn=9788383181578");
+            compare(Lookup.openLibraryCover("9780441172719"),
+                    "https://covers.openlibrary.org/b/isbn/9780441172719-L.jpg?default=false");
+        }
+
+        function test_bn_edition() {
+            var e = Lookup.parse("bn", read("bn-isbn.json"), "9788375797381")[0];
+            compare(e.source, "bn");
+            compare(e.title, "Atomowe nawyki. drobne zmiany, niezwykłe efekty");
+            compare(e.author, "James Clear");          // not the translator
+            compare(e.publisher, "Galaktyka");
+            compare(e.year, 2019);
+            compare(e.pages, 284);
+            compare(e.language, "Polish");
+            compare(e.isbn, "9788375797381");
+            compare(e.genre, "Poradnik");
+            compare(e.coverUrl, "");
+        }
+
+        function test_bn_title_search() {
+            var list = Lookup.parse("bn", read("bn-title.json"), "");
+            compare(list.map(e => e.title), ["Solaris", "Solaris", "Solaris"]);
+            compare(list.map(e => e.author), ["Stanisław Lem", "Stanisław Lem", "Stanisław Lem"]);
+            compare(list.map(e => e.language), ["Polish", "Other", "Polish"]);
+            compare(list.map(e => e.publisher), ["Wydaw. Literackie", "Magyar Könyvklub", "Interart"]);
+            compare(list.map(e => e.isbn), ["830802534X", "9635480466", "8370602819"]);
+        }
+
+        function test_bn_authors_and_title_parts() {
+            var body = bnReply([
+                ["100", "a=Tolkien, J. R. R.", "d=(1892-1973)"],
+                ["700", "a=Nowak, Jan,", "e=Współautor"],
+                ["700", "a=Kowalska, Anna.", "e=Autor"],
+                ["700", "a=Skibniewska, Maria", "e=Tłumaczenie"],
+                ["700", "a=Lem, Stanisław", "t=Ananke"],
+                ["245", "a=Władca pierścieni.", "n=Tom 1,", "p=Drużyna Pierścienia ="],
+                ["264", "b=Wydawnictwo \"Iskry\","],
+                ["300", "a=2 t. ;"]
+            ], { publicationYear: "[2004]", isbnIssn: "0416-5675 978-83-7579-738-1" });
+            var e = Lookup.parse("bn", body, "")[0];
+            compare(e.author, "J. R. R. Tolkien, Jan Nowak, Anna Kowalska");
+            compare(e.title, "Władca pierścieni. Tom 1. Drużyna Pierścienia");
+            compare(e.publisher, "Wydawnictwo Iskry");
+            compare(e.year, 2004);
+            compare(e.pages, 0);
+            compare(e.language, "");
+            compare(e.isbn, "9788375797381");
+            compare(e.genre, "");
+        }
+
+        function test_bn_record_without_a_title_is_dropped() {
+            compare(Lookup.parse("bn", bnReply([["100", "a=Lem, Stanisław"]], {}), ""), []);
+        }
+
+        function test_pages_data() { return [
+            { tag: "plain",    text: "284, [3] strony :", pages: 284 },
+            { tag: "roman",    text: "CXXVIII, 649 s. ;", pages: 649 },
+            { tag: "volumes",  text: "2 t. w 1 wol. (615 s.) :", pages: 615 },
+            { tag: "unnumbered", text: "[176] stron :", pages: 176 },
+            { tag: "plates",   text: "517, [3] strony, [8] stron tablic :", pages: 517 },
+            { tag: "no pages", text: "2 t. ;", pages: 0 },
+            { tag: "nothing",  text: "", pages: 0 }
+        ]; }
+
+        function test_pages(data) {
+            compare(Lookup.pages(data.text), data.pages);
+        }
+
+        function test_open_library_edition() {
+            var e = Lookup.parse("openlibrary", read("ol-isbn.json"), "9780441172719")[0];
+            compare(e.source, "openlibrary");
+            compare(e.title, "Dune");
+            compare(e.author, "Frank Herbert");
+            compare(e.publisher, "Ace");
+            compare(e.year, 2020);
+            compare(e.pages, 896);
+            compare(e.language, "");
+            compare(e.isbn, "9780441172719");
+            compare(e.coverUrl, "https://covers.openlibrary.org/b/id/15110282-L.jpg");
+        }
+
+        // The edition the search lists, not the work it belongs to.
+        function test_open_library_search() {
+            var list = Lookup.parse("openlibrary", read("ol-title.json"), "");
+            compare(list.length, 2);
+            compare(list[0].author, "Frank Herbert");
+            compare(list[0].publisher, "Berkley");
+            compare(list[0].year, 1978);
+            compare(list[0].language, "English");
+            compare(list[0].isbn, "9780425038918");
+            compare(list[0].coverUrl, "https://covers.openlibrary.org/b/id/9705237-L.jpg");
+            compare(list[1].title, "Dune Messiah. book two in the Dune chronicles");
+        }
+
+        function test_eisbn_edition() {
+            var e = Lookup.parse("eisbn", read("eisbn.xml"), "9788383181578")[0];
+            compare(e.source, "eisbn");
+            compare(e.title, "Mały Książę");
+            compare(e.author, "Antoine de Saint-Exupéry");     // not the translator
+            compare(e.publisher, "Wilga");
+            compare(e.year, 2023);
+            compare(e.language, "Polish");
+            compare(e.isbn, "9788383181578");
+            compare(e.coverUrl, "https://www.elibri.com.pl/attachments/eef59e54d21fda7f0021/cover-5a89657177d43853a96a951ac81423a4/original.jpg");
+        }
+
+        function test_eisbn_names_entities_and_extent() {
+            var body = onix(
+                "<Product datestamp=\"20250101\"><DescriptiveDetail>"
+                + "<TitleDetail><TitleType>01</TitleType><TitleElement><TitleElementLevel>01</TitleElementLevel>"
+                + "<TitleText>Tom &amp; Jerry &#x2013; &quot;x&quot;</TitleText><Subtitle>opowie&#347;&#263;</Subtitle>"
+                + "</TitleElement></TitleDetail>"
+                + "<Contributor><ContributorRole>A01</ContributorRole><PersonNameInverted>Lem, Stanisław</PersonNameInverted></Contributor>"
+                + "<Extent><ExtentType>00</ExtentType><ExtentValue>323</ExtentValue><ExtentUnit>03</ExtentUnit></Extent>"
+                + "</DescriptiveDetail><CollateralDetail><SupportingResource><ResourceContentType>01</ResourceContentType>"
+                + "<ResourceVersion><ResourceLink>http://example.org/a.jpg</ResourceLink></ResourceVersion>"
+                + "</SupportingResource></CollateralDetail><PublishingDetail><Publisher>"
+                + "<PublisherName>Znak</PublisherName></Publisher></PublishingDetail></Product>");
+            var e = Lookup.parse("eisbn", body, "9788375797381")[0];
+            compare(e.title, "Tom & Jerry \u2013 \"x\". opowieść");
+            compare(e.author, "Stanisław Lem");
+            compare(e.publisher, "Znak");
+            compare(e.pages, 323);
+            compare(e.year, 0);
+            compare(e.language, "");
+            compare(e.isbn, "9788375797381");
+            compare(e.coverUrl, "");            // covers only over HTTPS
+        }
+
+        // A series can be listed before the book's own title.
+        function test_eisbn_title_is_not_the_series() {
+            var body = onix(
+                "<Product><DescriptiveDetail><TitleDetail><TitleType>01</TitleType>"
+                + "<TitleElement><TitleElementLevel>02</TitleElementLevel><TitleText>Biblioteka Narodowa</TitleText></TitleElement>"
+                + "<TitleElement><TitleElementLevel>01</TitleElementLevel><TitleText>Pan Tadeusz</TitleText></TitleElement>"
+                + "</TitleDetail></DescriptiveDetail></Product>");
+            compare(Lookup.parse("eisbn", body, "")[0].title, "Pan Tadeusz");
+        }
+
+        function test_nothing_found_data() { return [
+            { tag: "bn", file: "bn-none.json" },
+            { tag: "openlibrary", file: "ol-none.json" },
+            { tag: "eisbn", file: "eisbn-none.xml" }
+        ]; }
+
+        function test_nothing_found(data) {
+            compare(Lookup.parse(data.tag, read(data.file), "9788375797381"), []);
+            compare(Lookup.parse(data.tag, "", "9788375797381"), []);
+        }
+
+        function test_unreadable_reply_data() { return [
+            { tag: "web page", body: "<html>" },
+            { tag: "other json", body: "{\"error\":\"busy\"}" },
+            { tag: "null", body: "null" },
+            { tag: "cut short", body: "<ONIXMessage release=\"3.0\"><Product><Title" }
+        ]; }
+
+        function test_unreadable_reply(data) {
+            compare(Lookup.parse("bn", data.body, ""), null);
+            compare(Lookup.parse("openlibrary", data.body, ""), null);
+            compare(Lookup.parse("eisbn", data.body, ""), null);
+        }
+
+        function test_order() {
+            var list = [
+                { title: "a", language: "English", year: 2020 },
+                { title: "b", language: "Polish", year: 0 },
+                { title: "c", language: "Polish", year: 1994 },
+                { title: "d", language: "", year: 0 },
+                { title: "e", language: "Polish", year: 2002 },
+                { title: "f", language: "German", year: 2022 }
+            ];
+            compare(Lookup.order(list, "Polish").map(e => e.title), ["e", "c", "b", "f", "a", "d"]);
+            compare(list[0].title, "a");
+        }
+
+        readonly property var edition: ({
+            source: "bn", title: "Atomowe nawyki", author: "James Clear", publisher: "Galaktyka",
+            year: 2019, pages: 284, language: "Polish", isbn: "9788375797381",
+            genre: "Poradnik", coverUrl: ""
+        })
+
+        function test_fill_leaves_what_is_there() {
+            compare(Lookup.fill({ title: "Mine", author: " ", pageCount: 0, language: "" }, edition),
+                    { author: "James Clear", publisher: "Galaktyka", publicationYear: 2019,
+                      pageCount: 284, language: "Polish", isbn: "9788375797381" });
+        }
+        function test_fill_has_nothing_to_add_from_unknowns() {
+            var bare = { title: "T", author: "", publisher: "", year: 0, pages: 0, language: "", isbn: "" };
+            compare(Lookup.fill({}, bare), { title: "T" });
+        }
+    }
+}

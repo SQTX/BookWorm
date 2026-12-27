@@ -75,6 +75,7 @@ qt_add_qml_module(BookWorm
         qml/logic/challenges.js
         qml/logic/series.js
         qml/logic/achievements.js
+        qml/logic/booklookup.js
         qml/components/BookCard.qml
         qml/components/BookContextMenu.qml
         qml/components/BackupReminder.qml
