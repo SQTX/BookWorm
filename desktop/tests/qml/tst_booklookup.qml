@@ -42,7 +42,17 @@ Item {
             { tag: "mistyped", text: "9788375797382",     kind: "badIsbn" },
             { tag: "too short", text: "978837579738",     kind: "badIsbn" },
             { tag: "nine digits", text: "837579738",      kind: "badIsbn" },
+            { tag: "label",    text: "ISBN 978-83-7579-738-1", kind: "isbn", isbn13: "9788375797381", isbn10: "8375797383" },
+            { tag: "label and colon", text: "ISBN: 978-83-7579-738-1", kind: "isbn", isbn13: "9788375797381", isbn10: "8375797383" },
+            { tag: "label 13", text: "ISBN-13: 978-83-7579-738-1.", kind: "isbn", isbn13: "9788375797381", isbn10: "8375797383" },
+            { tag: "label 10", text: "isbn-10 83-7579-738-3", kind: "isbn", isbn13: "9788375797381", isbn10: "8375797383" },
+            { tag: "label, number starting with 13", text: "ISBN 1301234567", kind: "isbn", isbn13: "9781301234561", isbn10: "1301234567" },
+            { tag: "full stop", text: "978-83-7579-738-1.", kind: "isbn", isbn13: "9788375797381", isbn10: "8375797383" },
+            { tag: "comma",    text: "9788375797381, ",   kind: "isbn", isbn13: "9788375797381", isbn10: "8375797383" },
+            { tag: "label, mistyped", text: "ISBN 9788375797382", kind: "badIsbn" },
             { tag: "blank",    text: "   ",               kind: "empty" },
+            { tag: "one comma", text: ",",                kind: "empty" },
+            { tag: "commas",   text: " , ,, ",            kind: "empty" },
             { tag: "number title", text: "1984",          kind: "title" }
         ]; }
 
@@ -106,7 +116,7 @@ Item {
         function test_bn_edition() {
             var e = Lookup.parse("bn", read("bn-isbn.json"), "9788375797381")[0];
             compare(e.source, "bn");
-            compare(e.title, "Atomowe nawyki. drobne zmiany, niezwykłe efekty");
+            compare(e.title, "Atomowe nawyki. Drobne zmiany, niezwykłe efekty");
             compare(e.author, "James Clear");          // not the translator
             compare(e.publisher, "Galaktyka");
             compare(e.year, 2019);
@@ -143,7 +153,7 @@ Item {
             compare(e.publisher, "Wydawnictwo Iskry");
             compare(e.year, 2004);
             compare(e.pages, 0);
-            compare(e.language, "");
+            compare(e.language, "Polish");      // by the ISBN
             compare(e.isbn, "9788375797381");
             compare(e.genre, "");
         }
@@ -174,7 +184,7 @@ Item {
             compare(e.publisher, "Ace");
             compare(e.year, 2020);
             compare(e.pages, 896);
-            compare(e.language, "");
+            compare(e.language, "English");     // by the ISBN
             compare(e.isbn, "9780441172719");
             compare(e.coverUrl, "https://covers.openlibrary.org/b/id/15110282-L.jpg");
         }
@@ -189,7 +199,7 @@ Item {
             compare(list[0].language, "English");
             compare(list[0].isbn, "9780425038918");
             compare(list[0].coverUrl, "https://covers.openlibrary.org/b/id/9705237-L.jpg");
-            compare(list[1].title, "Dune Messiah. book two in the Dune chronicles");
+            compare(list[1].title, "Dune Messiah. Book two in the Dune chronicles");
         }
 
         function test_eisbn_edition() {
@@ -217,12 +227,12 @@ Item {
                 + "</SupportingResource></CollateralDetail><PublishingDetail><Publisher>"
                 + "<PublisherName>Znak</PublisherName></Publisher></PublishingDetail></Product>");
             var e = Lookup.parse("eisbn", body, "9788375797381")[0];
-            compare(e.title, "Tom & Jerry \u2013 \"x\". opowieść");
+            compare(e.title, "Tom & Jerry \u2013 \"x\". Opowieść");
             compare(e.author, "Stanisław Lem");
             compare(e.publisher, "Znak");
             compare(e.pages, 323);
             compare(e.year, 0);
-            compare(e.language, "");
+            compare(e.language, "Polish");      // by the ISBN
             compare(e.isbn, "9788375797381");
             compare(e.coverUrl, "");            // covers only over HTTPS
         }
@@ -259,6 +269,91 @@ Item {
             compare(Lookup.parse("bn", data.body, ""), null);
             compare(Lookup.parse("openlibrary", data.body, ""), null);
             compare(Lookup.parse("eisbn", data.body, ""), null);
+        }
+
+        function test_malformed_reply_data() { return [
+            { tag: "empty record", source: "bn", body: "{\"bibs\":[null]}" },
+            { tag: "numeric subfield", source: "bn",
+              body: "{\"bibs\":[{\"marc\":{\"fields\":[{\"245\":{\"subfields\":[{\"a\":1984}]}}]}}]}" },
+            { tag: "empty book", source: "openlibrary", body: "{\"ISBN:9780441172719\":null}" },
+            { tag: "impossible character", source: "eisbn",
+              body: onix("<Product><TitleDetail><TitleType>01</TitleType><TitleElement>"
+                         + "<TitleElementLevel>01</TitleElementLevel><TitleText>Solaris&#x110000;</TitleText>"
+                         + "</TitleElement></TitleDetail></Product>") }
+        ]; }
+
+        function test_malformed_reply(data) {
+            compare(Lookup.parse(data.source, data.body, ""), null);
+        }
+
+        // An Open Library reply about this number, which states no language.
+        function openLibraryBook(isbn, book) {
+            var reply = {};
+            reply["ISBN:" + isbn] = Object.assign({ title: "T" }, book);
+            return Lookup.parse("openlibrary", JSON.stringify(reply), isbn)[0];
+        }
+
+        function test_language_by_isbn_data() { return [
+            { tag: "978-0",  isbn: "9780441172719", language: "English" },
+            { tag: "978-1",  isbn: "9781301234561", language: "English" },
+            { tag: "978-2",  isbn: "9782070612758", language: "French" },
+            { tag: "978-3",  isbn: "9783161484100", language: "German" },
+            { tag: "978-4",  isbn: "9784101001012", language: "Japanese" },
+            { tag: "978-5",  isbn: "9785170800001", language: "Russian" },
+            { tag: "978-7",  isbn: "9787020000001", language: "Chinese" },
+            { tag: "978-83", isbn: "9788375797381", language: "Polish" },
+            { tag: "978-84", isbn: "9788420412146", language: "Spanish" },
+            { tag: "978-88", isbn: "9788804668237", language: "Italian" },
+            { tag: "978-89", isbn: "9788937460777", language: "Korean" },
+            { tag: "979-8",  isbn: "9798650000001", language: "English" },
+            { tag: "979-10", isbn: "9791032305690", language: "French" },
+            { tag: "979-11", isbn: "9791190000001", language: "Korean" },
+            { tag: "979-12", isbn: "9791220000001", language: "Italian" },
+            { tag: "ten digits", isbn: "830802534X", language: "Polish" },
+            { tag: "ten digits, X", isbn: "080442957X", language: "English" },
+            { tag: "Hungarian", isbn: "9789635480463", language: "" },
+            { tag: "Czech",  isbn: "9788020400001", language: "" },
+            { tag: "979-13", isbn: "9791300000001", language: "" }
+        ]; }
+
+        function test_language_by_isbn(data) {
+            compare(openLibraryBook(data.isbn, {}).language, data.language);
+        }
+
+        function test_language_by_isbn_gives_way_to_the_catalogue() {
+            function listed(edition) {
+                return Lookup.parse("openlibrary", JSON.stringify({ docs: [{ editions: { docs: [edition] } }] }), "")[0];
+            }
+            compare(listed({ title: "T", isbn: ["9780441172719"], language: ["ger"] }).language, "German");
+            compare(listed({ title: "T", isbn: ["9780441172719"], language: ["swe"] }).language, "Other");
+            compare(listed({ title: "T", isbn: ["9780441172719"] }).language, "English");
+            compare(listed({ title: "T" }).language, "");
+        }
+
+        // The database takes 512 characters of title and author, 256 of publisher.
+        function test_long_text_is_shortened() {
+            var isbn = "9780441172719";
+            var e = openLibraryBook(isbn, {
+                title: "Diuna ".repeat(100), publishers: [{ name: "Rebis ".repeat(50) }],
+                authors: Array(60).fill({ name: "Frank Herbert" })
+            });
+            compare(e.title, "Diuna ".repeat(85).trim());
+            compare(e.publisher, "Rebis ".repeat(42).trim());
+            compare(e.author, Array(34).fill("Frank Herbert").join(", "));
+        }
+        function test_text_at_the_limit_is_kept() {
+            var e = openLibraryBook("9780441172719", {
+                title: "a".repeat(512), publishers: [{ name: "b".repeat(256) }], authors: [{ name: "c".repeat(512) }]
+            });
+            compare([e.title.length, e.publisher.length, e.author.length], [512, 256, 512]);
+        }
+        function test_long_text_without_a_place_to_cut() {
+            var e = openLibraryBook("9780441172719", {
+                title: "a".repeat(600), publishers: [{ name: "b".repeat(300) }],
+                authors: [{ name: "Frank " + "c".repeat(600) }]
+            });
+            compare([e.title.length, e.publisher.length], [512, 256]);
+            compare(e.author, "Frank");
         }
 
         function test_order() {

@@ -13,6 +13,17 @@ var LANGUAGES = {
     ita: "Italian", rus: "Russian", jpn: "Japanese", chi: "Chinese", kor: "Korean"
 };
 
+// The country or area an ISBN was issued in, which is where its language is usual.
+var ISBN_LANGUAGES = [
+    [/^978[01]/, "English"], [/^9782/, "French"], [/^9783/, "German"], [/^9784/, "Japanese"],
+    [/^9785/, "Russian"], [/^9787/, "Chinese"], [/^97883/, "Polish"], [/^97884/, "Spanish"],
+    [/^97888/, "Italian"], [/^97889/, "Korean"], [/^9798/, "English"], [/^97910/, "French"],
+    [/^97911/, "Korean"], [/^97912/, "Italian"]
+];
+
+// What the database columns hold.
+var MAX_TITLE = 512, MAX_AUTHOR = 512, MAX_PUBLISHER = 256;
+
 // ── The query ──
 
 function checkDigit13(digits) {
@@ -32,12 +43,14 @@ function checkDigit10(digits) {
 
 function parseQuery(text) {
     var query = (text || "").trim();
-    if (query === "")
+    if (/^[\s,]*$/.test(query))
         return { kind: "empty" };
 
-    // Pasted numbers often carry typographic dashes.
-    if (/^[\d\s\u2010-\u2015-]+[Xx]?$/.test(query) && query.replace(/\D/g, "").length >= 9)
-        return parseIsbn(query.replace(/[^\dXx]/g, "").toUpperCase());
+    // Pasted numbers often carry a label, typographic dashes or the end of a sentence.
+    var number = query.replace(/^ISBN(?:[\s\u2010-\u2015-]?1[03](?=[\s:]))?[\s:]*/i, "")
+        .replace(/[\s.,]+$/, "");
+    if (/^[\d\s\u2010-\u2015-]+[Xx]?$/.test(number) && number.replace(/\D/g, "").length >= 9)
+        return parseIsbn(number.replace(/[^\dXx]/g, "").toUpperCase());
 
     var attempts = [];
     var comma = query.lastIndexOf(",");
@@ -109,23 +122,48 @@ function openLibraryCover(isbn) {
 // ── Replies ──
 
 function edition(source, fields) {
-    return Object.assign({ source: source, title: "", author: "", publisher: "", year: 0, pages: 0,
-                           language: "", isbn: "", genre: "", coverUrl: "" }, fields);
+    var e = Object.assign({ source: source, title: "", author: "", publisher: "", year: 0, pages: 0,
+                            language: "", isbn: "", genre: "", coverUrl: "" }, fields);
+    e.title = shorten(e.title, MAX_TITLE, " ");
+    e.author = shorten(e.author, MAX_AUTHOR, ", ");
+    e.publisher = shorten(e.publisher, MAX_PUBLISHER, " ");
+    e.language = e.language || languageByIsbn(e.isbn);
+    return e;
+}
+
+// At most `max` characters, cut before a separator; then at a word; then anywhere.
+function shorten(text, max, separator) {
+    if (text.length <= max)
+        return text;
+    var cut = text.lastIndexOf(separator, max);
+    if (cut <= 0)
+        cut = text.lastIndexOf(" ", max);
+    return text.slice(0, cut > 0 ? cut : max).replace(/[\s,:;]+$/, "");
+}
+
+function languageByIsbn(isbn) {
+    var number = isbn.length === 10 ? "978" + isbn : isbn;
+    var group = ISBN_LANGUAGES.find(function (entry) { return entry[0].test(number); });
+    return group ? group[1] : "";
 }
 
 // Editions; [] when the catalogue has none; null when its reply cannot be read.
 function parse(source, body, isbn) {
+    // A reply of an unexpected shape can fail anywhere on the way.
+    try {
+        return read(source, body, isbn);
+    } catch (e) {
+        return null;
+    }
+}
+
+function read(source, body, isbn) {
     if ((body || "").trim() === "")
         return [];
     if (source === "eisbn")
         return parseOnix(body, isbn);
 
-    var data;
-    try {
-        data = JSON.parse(body);
-    } catch (e) {
-        return null;
-    }
+    var data = JSON.parse(body);
     if (!data || typeof data !== "object")
         return null;
     var list = source === "bn" ? parseBn(data, isbn) : parseOpenLibrary(data, isbn);
@@ -153,6 +191,7 @@ function pickIsbn(searched, listed) {
 function joinTitle(parts) {
     return parts.map(function (part) { return (part || "").replace(/[\s\/:;=,.]+$/, "").trim(); })
         .filter(function (part) { return part !== ""; })
+        .map(function (part, i) { return i ? part.charAt(0).toUpperCase() + part.slice(1) : part; })
         .join(". ");
 }
 

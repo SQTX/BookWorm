@@ -191,7 +191,8 @@ Item {
         }
 
         function test_some_did_not_answer_data() {
-            return [{ tag: "failed", body: "", ok: false }, { tag: "unreadable", body: "<html>", ok: true }];
+            return [{ tag: "failed", body: "", ok: false }, { tag: "unreadable", body: "<html>", ok: true },
+                    { tag: "malformed", body: "{\"bibs\":[null]}", ok: true }];
         }
         function test_some_did_not_answer(d) {
             var bar = search("Solaris");
