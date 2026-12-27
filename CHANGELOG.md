@@ -87,6 +87,9 @@ Homebrew's Qt to open (#72, #73, #74).
 
 ### Fixed
 
+- **Server: libraries with published security advisories are updated**, one of them
+  critical and six high, all within compatible versions. No migration; the server
+  has to be redeployed to get them.
 - Deleting an entry from the lending history asks first.
 - The lending window no longer offers yesterday's date just after midnight, and
   a date that is wrong or still ahead cannot be saved.
