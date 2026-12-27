@@ -58,6 +58,8 @@ qt_add_executable(BookWorm
     src/achievements/achievementmanager.cpp
     src/loans/loanmanager.h
     src/loans/loanmanager.cpp
+    src/catalog/catalogclient.h
+    src/catalog/catalogclient.cpp
 )
 
 qt_add_qml_module(BookWorm
@@ -190,6 +192,7 @@ target_include_directories(BookWorm PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/sync
     ${CMAKE_CURRENT_SOURCE_DIR}/src/achievements
     ${CMAKE_CURRENT_SOURCE_DIR}/src/loans
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/catalog
 )
 
 if(APPLE)

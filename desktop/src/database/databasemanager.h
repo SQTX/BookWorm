@@ -28,6 +28,8 @@ public:
     // Book CRUD
     QVector<Book> fetchAllBooks();
     std::optional<Book> fetchBookById(int id);
+    // True also when the question fails: the caller deletes on "no".
+    bool coverInUse(const QString &path) const;
     int  insertBook(const Book &book);
     bool updateBook(const Book &book);
     bool deleteBook(int id);
