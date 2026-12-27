@@ -68,6 +68,7 @@ qt_add_qml_module(BookWorm
         qml/theme/Theme.qml
         qml/theme/translations.js
         qml/logic/readingprogress.js
+        qml/logic/backupreminder.js
         qml/components/BookCard.qml
         qml/components/BookContextMenu.qml
         qml/components/UpdatePageDialog.qml
