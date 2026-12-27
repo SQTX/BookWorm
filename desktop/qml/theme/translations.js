@@ -121,6 +121,7 @@ var _pl = {
     "Every": "Co",
     "Last backup": "Ostatnia kopia",
     "No backup yet": "Brak kopii",
+    "No backup for %1 days": "Brak kopii zapasowej od %1 dni",
     "pg_dump not found — backup unavailable": "Nie znaleziono pg_dump — kopia niedostępna",
 
     // ── Restore ──

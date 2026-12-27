@@ -40,6 +40,11 @@ Dialog {
 
     property int currentCategory: 0
 
+    function openCategory(key) {
+        currentCategory = categories.findIndex(c => c.key === key);
+        open();
+    }
+
     // Resolved once here rather than at each use site — the backup and restore
     // pages both gate several controls on these.
     readonly property bool canBackup:  backupManager.pgDumpPath() !== ""

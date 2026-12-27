@@ -71,6 +71,7 @@ qt_add_qml_module(BookWorm
         qml/logic/backupreminder.js
         qml/components/BookCard.qml
         qml/components/BookContextMenu.qml
+        qml/components/BackupReminder.qml
         qml/components/UpdatePageDialog.qml
         qml/components/BookForm.qml
         qml/components/BookDetails.qml

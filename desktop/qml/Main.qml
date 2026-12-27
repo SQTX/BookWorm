@@ -90,6 +90,12 @@ ApplicationWindow {
         Theme.setTheme(root.appStyle);
         Theme.language = root.appLanguage;
 
+        // Read before any filter can apply: an empty search result is not an
+        // empty library.
+        root.libraryHasBooks = bookController.model.count > 0;
+
+        // Runs to completion before the window is drawn, so the reminder already
+        // knows how it went.
         if (backupIsDue())
             runAutomaticBackup();
     }
@@ -554,23 +560,43 @@ ApplicationWindow {
         }
 
         // Main content
-        StackView {
-            id: stackView
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            initialItem: bookListComponent
+            spacing: 0
 
-            pushEnter: Transition {
-                PropertyAnimation { property: "opacity"; from: 0; to: 1; duration: 200 }
+            BackupReminder {
+                Layout.fillWidth: true
+                Layout.margins: Theme.pageMargin
+                Layout.bottomMargin: 0
+                libraryHasBooks: root.libraryHasBooks
+                canBackUp: backupManager.pgDumpPath() !== ""
+                lastRun: root.backupLastRun
+                automatic: root.backupAutomatic && root.backupFolder !== ""
+                intervalValue: root.backupIntervalValue
+                intervalUnit: root.backupIntervalUnit
+                onBackUpRequested: backupSaveDialog.open()
+                onSettingsRequested: settingsDialog.openCategory("Backup")
             }
-            pushExit: Transition {
-                PropertyAnimation { property: "opacity"; from: 1; to: 0; duration: 200 }
-            }
-            replaceEnter: Transition {
-                PropertyAnimation { property: "opacity"; from: 0; to: 1; duration: 200 }
-            }
-            replaceExit: Transition {
-                PropertyAnimation { property: "opacity"; from: 1; to: 0; duration: 200 }
+
+            StackView {
+                id: stackView
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                initialItem: bookListComponent
+
+                pushEnter: Transition {
+                    PropertyAnimation { property: "opacity"; from: 0; to: 1; duration: 200 }
+                }
+                pushExit: Transition {
+                    PropertyAnimation { property: "opacity"; from: 1; to: 0; duration: 200 }
+                }
+                replaceEnter: Transition {
+                    PropertyAnimation { property: "opacity"; from: 0; to: 1; duration: 200 }
+                }
+                replaceExit: Transition {
+                    PropertyAnimation { property: "opacity"; from: 1; to: 0; duration: 200 }
+                }
             }
         }
     }
@@ -640,6 +666,7 @@ ApplicationWindow {
     property string appLanguage: Qt.locale().name.substring(0,2) === "pl" ? "pl" : "en"
     property int libraryCardsPerRow: 6  // default: 6 cards per row (0 = auto)
     property bool libraryPriorityEnabled: true  // default: priority hoisting on
+    property bool libraryHasBooks: false
     property string backupFolder: ""
     property bool backupAutomatic: false
     property int backupIntervalValue: 7
