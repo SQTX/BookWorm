@@ -70,11 +70,13 @@ qt_add_qml_module(BookWorm
         qml/logic/readingprogress.js
         qml/logic/backupreminder.js
         qml/logic/statistics.js
+        qml/logic/bookform.js
         qml/components/BookCard.qml
         qml/components/BookContextMenu.qml
         qml/components/BackupReminder.qml
         qml/components/UpdatePageDialog.qml
         qml/components/BookForm.qml
+        qml/components/GenrePicker.qml
         qml/components/BookDetails.qml
         qml/components/BookListView.qml
         qml/components/BookTableView.qml
@@ -92,6 +94,10 @@ qt_add_qml_module(BookWorm
         qml/components/LoanDialog.qml
         qml/components/common/PageScrollBar.qml
         qml/components/common/Panel.qml
+        qml/components/common/FormField.qml
+        qml/components/common/FormInput.qml
+        qml/components/common/FormSelect.qml
+        qml/components/common/SuggestInput.qml
         qml/components/common/WheelScroll.qml
         qml/components/common/SectionLabel.qml
         qml/components/common/AppButton.qml

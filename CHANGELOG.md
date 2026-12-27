@@ -20,6 +20,10 @@ Kept from v1.5.0 onward; earlier releases are described in their
   another before anything is shown.
 - **A book lent to somebody looks lent.** Its card is greyed out with a ribbon
   across the cover. A book borrowed from somebody stays clear, since it is here.
+- **The book form is laid out on one grid.** Every field has the same width, a
+  label above it and the same border. Status, page, rating and dates sit together
+  near the top, genres are separate tags to remove or add, and the page and year
+  can be left empty. A new book starts in the language of the interface.
 - In Polish the library is now called "Biblioteczka".
 - **Statistics open with this year against the last one**, in books and pages. The
   monthly chart puts the two years side by side instead of drawing one as a line.
@@ -38,6 +42,10 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ### Fixed
 
+- Editing a book no longer resets how many times it has been read.
+- A new book no longer gets 2024 as its year of publication unless you say so.
+- A date that does not exist is pointed out in the book form instead of being
+  dropped without a word on saving.
 - Statistics count every genre of a book by itself. "Adventurous, Fantasy" used to
   be a genre of its own. "Sci-fi" and "Science Fiction" count together.
 - The monthly chart's axis shows whole numbers, each once.

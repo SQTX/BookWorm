@@ -1,9 +1,11 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import BookWorm
+import "../logic/bookform.js" as Form
 
 Dialog {
     id: formDialog
@@ -11,16 +13,22 @@ Dialog {
     property string mode: "add"
     property var editData: null
     property var bookData: ({})
+
+    // Choices made by clicking; everything typed lives in its field.
     property string coverPath: ""
-    property string audioModeSelection: "none"
+    property string status: "planned"
+    property int rating: 0
 
-    // Helper: is status "read"?
-    readonly property bool isRead: statusCombo.currentIndex === 1
+    readonly property bool isRead: status === "read"
+    readonly property bool isReading: status === "reading"
 
-    // Compact field height
-    readonly property int fieldHeight: Theme.controlHeight
-    readonly property int fieldTopPad: 6
-    readonly property int fieldBotPad: 6
+    // Why the form cannot be saved yet; empty when it can.
+    readonly property string problem: {
+        if (titleField.text.trim() === "") return Theme.tr("Title is required");
+        if (authorField.text.trim() === "") return Theme.tr("Author is required");
+        if (!startedField.valid || !finishedField.valid) return Theme.tr("Write dates as DD-MM-YYYY");
+        return "";
+    }
 
     title: ""
     modal: true
@@ -58,256 +66,76 @@ Dialog {
         }
     }
 
-    // ── Date helpers ──
-    function isoToDisplay(iso) {
-        if (!iso || iso.length === 0) return "";
-        var parts = iso.split("-");
-        if (parts.length !== 3) return iso;
-        return parts[2] + "-" + parts[1] + "-" + parts[0];
+    // Only a finished book has a rating.
+    onIsReadChanged: if (!isRead) rating = 0
+
+    // Before the opening animation, or the previous book shows through it.
+    onAboutToShow: {
+        var book = (mode === "edit" && editData) ? editData : {};
+
+        genrePicker.suggestions = Form.split(bookController.getDefaultGenres().join(","));
+
+        titleField.text       = book.title || "";
+        authorField.text      = book.author || "";
+        coverPath             = book.coverImagePath || "";
+        typeSelect.value      = book.itemType || "book";
+        formatSelect.value    = book.audioMode || "none";
+        technicalCheck.checked = book.isNonFiction || false;
+        priorityCheck.checked = book.isPriority || false;
+        status                = book.status || "planned";
+        rating                = book.rating || 0;
+        currentPageField.text = book.currentPage || "";
+        pagesField.text       = book.pageCount || "";
+        startedField.text     = Form.toDisplay(book.startDate);
+        finishedField.text    = Form.toDisplay(book.endDate);
+        genrePicker.selected  = Form.split(book.genre);
+        seriesField.text      = book.series || "";
+        languageSelect.value  = book.language || (Theme.language === "pl" ? "Polish" : "English");
+        yearField.text        = book.publicationYear || "";
+        publisherField.text   = book.publisher || "";
+        isbnField.text        = book.isbn || "";
+        notesField.text       = book.notes || "";
+
+        scroller.contentY = 0;
     }
+    onOpened: if (mode === "add") titleField.forceActiveFocus()
 
-    function displayToIso(display) {
-        if (!display || display.length === 0) return "";
-        var clean = display.replace(/_/g, "");
-        if (clean.length < 8) return "";
-        var parts = display.split("-");
-        if (parts.length !== 3) return "";
-        return parts[2] + "-" + parts[1] + "-" + parts[0];
-    }
-
-    function todayDisplay() {
-        var d = new Date();
-        var dd = String(d.getDate()).padStart(2, '0');
-        var mm = String(d.getMonth() + 1).padStart(2, '0');
-        var yyyy = d.getFullYear();
-        return dd + "-" + mm + "-" + yyyy;
-    }
-
-    // ── Autocomplete helpers ──
-    property var allAuthors: []
-    property var allPublishers: []
-
-    function refreshAuthorSuggestions() {
-        authorSuggestModel.clear();
-        var query = authorField.text.trim().toLowerCase();
-        if (query.length < 2) return;
-        for (var i = 0; i < allAuthors.length; i++) {
-            if (allAuthors[i].toLowerCase().indexOf(query) >= 0)
-                authorSuggestModel.append({ name: allAuthors[i] });
-        }
-    }
-
-    function refreshPublisherSuggestions() {
-        publisherSuggestModel.clear();
-        var query = publisherField.text.trim().toLowerCase();
-        if (query.length < 2) return;
-        for (var i = 0; i < allPublishers.length; i++) {
-            if (allPublishers[i].toLowerCase().indexOf(query) >= 0)
-                publisherSuggestModel.append({ name: allPublishers[i] });
-        }
-    }
-
-    function refreshSeriesSuggestions() {
-        seriesSuggestModel.clear();
-        var query = seriesField.text.trim().toLowerCase();
-        if (query.length < 2) return;
-        var author = authorField.text.trim();
-        // If author is set, show only that author's series; otherwise all series
-        var pool = author.length > 0
-            ? bookController.getSeriesForAuthor(author)
-            : bookController.getAllSeries();
-        for (var i = 0; i < pool.length; i++) {
-            if (pool[i].toLowerCase().indexOf(query) >= 0)
-                seriesSuggestModel.append({ name: pool[i] });
-        }
-    }
-
-    onOpened: {
-        // Load autocomplete data
-        allAuthors = bookController.getAllAuthors();
-        allPublishers = bookController.getAllPublishers();
-
-        // Load genre suggestions (default + DB)
-        genreTagModel.clear();
-        var genres = bookController.getDefaultGenres();
-        for (var g = 0; g < genres.length; g++)
-            genreTagModel.append({ name: genres[g], selected: false });
-
-        // Series suggestions loaded dynamically via refreshSeriesSuggestions()
-
-        // Load tag suggestions
-        tagSuggestionModel.clear();
-        var tags = bookController.getAllTags();
-        for (var t = 0; t < tags.length; t++)
-            tagSuggestionModel.append({ name: tags[t], selected: false });
-
-        if (mode === "edit" && editData) {
-            titleField.text       = editData.title || "";
-            authorField.text      = editData.author || "";
-            pageCountField.value  = editData.pageCount || 0;
-            startDateField.text   = isoToDisplay(editData.startDate || "");
-            endDateField.text     = isoToDisplay(editData.endDate || "");
-            starRating.rating     = editData.rating || 0;
-            statusCombo.currentIndex = statusCombo.model.indexOf(editData.status || "planned");
-            notesField.text       = editData.notes || "";
-            isbnField.text        = editData.isbn || "";
-            publisherField.text   = editData.publisher || "";
-            pubYearField.value    = editData.publicationYear || 2024;
-            coverPath             = editData.coverImagePath || "";
-            var itIdx = itemTypeCombo.model.indexOf(editData.itemType || "book");
-            itemTypeCombo.currentIndex = itIdx >= 0 ? itIdx : 0;
-            nonFictionCheck.checked = editData.isNonFiction || false;
-            priorityCheck.checked = editData.isPriority || false;
-            audioModeSelection = editData.audioMode || "none";
-            currentPageField.value = editData.currentPage || 0;
-
-            // Select matching genre
-            var editGenre = editData.genre || "";
-            var foundGenre = false;
-            for (var gi = 0; gi < genreTagModel.count; gi++) {
-                if (genreTagModel.get(gi).name === editGenre) {
-                    genreTagModel.setProperty(gi, "selected", true);
-                    foundGenre = true;
-                }
-            }
-            if (editGenre !== "" && !foundGenre) {
-                genreTagModel.append({ name: editGenre, selected: true });
-            }
-
-            // Set series
-            seriesField.text = editData.series || "";
-
-            // Select matching language
-            var editLang = editData.language || "English";
-            var langIdx = languageCombo.find(editLang);
-            languageCombo.currentIndex = langIdx >= 0 ? langIdx : 0;
-
-            // Select matching tags
-            var editTags = (editData.tags || "").split(",");
-            for (var ti = 0; ti < editTags.length; ti++) {
-                var tag = editTags[ti].trim();
-                if (tag === "") continue;
-                var foundTag = false;
-                for (var si = 0; si < tagSuggestionModel.count; si++) {
-                    if (tagSuggestionModel.get(si).name === tag) {
-                        tagSuggestionModel.setProperty(si, "selected", true);
-                        foundTag = true;
-                        break;
-                    }
-                }
-                if (!foundTag) {
-                    tagSuggestionModel.append({ name: tag, selected: true });
-                }
-            }
-        } else {
-            clearForm();
-        }
-    }
-
-    // Reset rating when status changes away from "read"
-    onIsReadChanged: {
-        if (!isRead)
-            starRating.rating = 0;
-    }
-
-    function selectedGenre() {
-        for (var i = 0; i < genreTagModel.count; i++) {
-            if (genreTagModel.get(i).selected)
-                return genreTagModel.get(i).name;
-        }
-        return "";
-    }
-
-    function selectedSeries() {
-        return seriesField.text.trim();
-    }
-
-    function selectedTags() {
-        var result = [];
-        for (var i = 0; i < tagSuggestionModel.count; i++) {
-            if (tagSuggestionModel.get(i).selected)
-                result.push(tagSuggestionModel.get(i).name);
-        }
-        return result.join(", ");
-    }
-
-    function selectedAudioMode() {
-        return audioModeSelection;
-    }
-
+    // Starts from the book as it was, so what the form does not show (rereads,
+    // tags, review…) is saved back unchanged.
     function collectData() {
-        bookData = {
-            id:              mode === "edit" && editData ? editData.id : -1,
+        var original = (mode === "edit" && editData) ? editData : { id: -1, tags: "" };
+        bookData = Object.assign({}, original, {
             title:           titleField.text,
             author:          authorField.text,
-            genre:           selectedGenre(),
-            pageCount:       pageCountField.value,
-            startDate:       displayToIso(startDateField.text),
-            endDate:         displayToIso(endDateField.text),
-            rating:          starRating.rating,
-            status:          statusCombo.model[statusCombo.currentIndex],
-            notes:           notesField.text,
-            isbn:            isbnField.text,
-            publisher:       publisherField.text,
-            publicationYear: pubYearField.value,
-            language:        languageCombo.currentText,
-            tags:            selectedTags(),
-            series:          selectedSeries(),
             coverImagePath:  coverPath,
-            itemType:        itemTypeCombo.model[itemTypeCombo.currentIndex],
-            isNonFiction:    nonFictionCheck.checked,
+            itemType:        typeSelect.value,
+            audioMode:       formatSelect.value,
+            isNonFiction:    technicalCheck.checked,
             isPriority:      priorityCheck.checked,
-            audioMode:       selectedAudioMode(),
-            currentPage:     currentPageField.value,
-            publicationDate: mode === "edit" && editData ? (editData.publicationDate || "") : "",
-            summary:         mode === "edit" && editData ? (editData.summary || "") : "",
-            review:          mode === "edit" && editData ? (editData.review || "") : ""
-        };
+            status:          status,
+            rating:          rating,
+            currentPage:     Form.toNumber(currentPageField.text),
+            pageCount:       Form.toNumber(pagesField.text),
+            startDate:       Form.toIso(startedField.text),
+            endDate:         Form.toIso(finishedField.text),
+            genre:           genrePicker.selected.join(", "),
+            series:          seriesField.text.trim(),
+            language:        languageSelect.value,
+            publicationYear: Form.toNumber(yearField.text),
+            publisher:       publisherField.text,
+            isbn:            isbnField.text,
+            notes:           notesField.text
+        });
     }
-
-    function clearForm() {
-        titleField.text      = "";
-        authorField.text     = "";
-        pageCountField.value = 0;
-        startDateField.text  = "";
-        endDateField.text    = "";
-        starRating.rating    = 0;
-        statusCombo.currentIndex = 2;
-        notesField.text      = "";
-        isbnField.text       = "";
-        publisherField.text  = "";
-        pubYearField.value   = 2024;
-        languageCombo.currentIndex = 0;
-        coverPath            = "";
-        itemTypeCombo.currentIndex = 0;
-        nonFictionCheck.checked = false;
-        priorityCheck.checked = false;
-        audioModeSelection = "none";
-        currentPageField.value = 0;
-
-        for (var i = 0; i < genreTagModel.count; i++)
-            genreTagModel.setProperty(i, "selected", false);
-        seriesField.text = "";
-        for (var k = 0; k < tagSuggestionModel.count; k++)
-            tagSuggestionModel.setProperty(k, "selected", false);
-    }
-
-    // Models for genre, series, tag chips, and autocomplete
-    ListModel { id: genreTagModel }
-    ListModel { id: seriesSuggestModel }
-    ListModel { id: tagSuggestionModel }
-    ListModel { id: authorSuggestModel }
-    ListModel { id: publisherSuggestModel }
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
         // ── Header ──
-        Rectangle {
+        Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: 48
-            color: "transparent"
+            Layout.preferredHeight: 52
 
             Text {
                 anchors.left: parent.left
@@ -330,7 +158,7 @@ Dialog {
             }
         }
 
-        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.divider }
+        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
 
         // ── Scrollable content ──
         Flickable {
@@ -338,7 +166,7 @@ Dialog {
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentWidth: width
-            contentHeight: contentColumn.implicitHeight + Theme.spacingXL
+            contentHeight: content.implicitHeight + Theme.spacingLarge * 2
             clip: true
             flickableDirection: Flickable.VerticalFlick
             boundsBehavior: Flickable.StopAtBounds
@@ -347,24 +175,24 @@ Dialog {
             WheelScroll {}
 
             ColumnLayout {
-                id: contentColumn
-                width: parent.width
-                spacing: Theme.spacingLarge
+                id: content
+                x: Theme.spacingXL
+                y: Theme.spacingLarge
+                width: parent.width - Theme.spacingXL * 2
+                spacing: 12
 
-                // ═══════════════════════════════════
-                // Top: Cover (left) + Title/Author (right)
-                // ═══════════════════════════════════
+                // Everything below sits on three equal columns.
+                readonly property real columnWidth: (width - 2 * Theme.spacingLarge) / 3
+
+                // ── What the book is ──
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.topMargin: Theme.spacingLarge
-                    Layout.leftMargin: Theme.spacingXL
-                    Layout.rightMargin: Theme.spacingXL
-                    spacing: Theme.spacingXL
+                    spacing: Theme.spacingLarge
 
                     // Cover picker
                     Item {
-                        Layout.preferredWidth: 120
-                        Layout.preferredHeight: 175
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: content.columnWidth
 
                         Rectangle {
                             id: coverArea
@@ -378,7 +206,8 @@ Dialog {
                                 id: coverImage
                                 anchors.fill: parent
                                 source: coverPath ? "file://" + coverPath : ""
-                                fillMode: Image.PreserveAspectCrop
+                                anchors.margins: 6
+                                fillMode: Image.PreserveAspectFit
                                 visible: status === Image.Ready
                                 clip: true
                             }
@@ -445,991 +274,329 @@ Dialog {
                         }
                     }
 
-                    // Title + Author + Type + Non-fiction
                     ColumnLayout {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignTop
-                        spacing: Theme.spacingMedium
+                        spacing: 10
 
-                        TextField {
-                            id: titleField
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 40
-                            topPadding: fieldTopPad
-                            bottomPadding: fieldBotPad
-                            placeholderText: Theme.tr("Title *")
-                            font.pixelSize: Theme.fontSizeLarge
-                            Material.accent: Theme.primary
+                        FormField {
+                            label: Theme.tr("Title *")
+                            FormInput { id: titleField; objectName: "title"; font.bold: true }
                         }
 
-                        // Author with autocomplete
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: fieldHeight
-
-                            TextField {
+                        FormField {
+                            label: Theme.tr("Author *")
+                            SuggestInput {
                                 id: authorField
-                                anchors.fill: parent
-                                topPadding: fieldTopPad
-                                bottomPadding: fieldBotPad
-                                placeholderText: Theme.tr("Author *")
-                                font.pixelSize: Theme.fontSizeMedium
-                                Material.accent: Theme.primary
-                                onTextChanged: {
-                                    formDialog.refreshAuthorSuggestions();
-                                    if (authorSuggestModel.count > 0 && activeFocus)
-                                        authorPopup.open();
-                                    else
-                                        authorPopup.close();
-                                }
-                                onActiveFocusChanged: {
-                                    if (!activeFocus)
-                                        authorCloseTimer.start();
+                                objectName: "author"
+                                source: () => bookController.getAllAuthors()
+                            }
+                        }
+
+                        Columns {
+                            FormField {
+                                label: Theme.tr("Type")
+                                FormSelect {
+                                    id: typeSelect
+                                    objectName: "type"
+                                    options: ["book", "article", "newspaper", "magazine", "comic",
+                                              "manga", "thesis", "workbook", "other"]
+                                        .map(key => ({ value: key, label: Theme.typeLabel(key) }))
                                 }
                             }
-
-                            Timer {
-                                id: authorCloseTimer
-                                interval: 150
-                                onTriggered: authorPopup.close()
-                            }
-
-                            Popup {
-                                id: authorPopup
-                                y: parent.height + 2
-                                width: parent.width
-                                height: Math.min(authorSuggestList.contentHeight + 12, 160)
-                                padding: 6
-                                modal: false
-                                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-
-                                background: Rectangle {
-                                    radius: Theme.radiusMedium
-                                    color: Theme.surface
-                                    border.width: 1
-                                    border.color: Theme.divider
-                                }
-
-                                ListView {
-                                    id: authorSuggestList
-                                    anchors.fill: parent
-                                    model: authorSuggestModel
-                                    clip: true
-
-                                    delegate: Rectangle {
-                                        required property int index
-                                        required property string name
-
-                                        width: authorSuggestList.width
-                                        height: Theme.chipHeight
-                                        color: suggestMouse.containsMouse ? Theme.surfaceVariant : "transparent"
-                                        radius: Theme.radiusSmall
-
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.left: parent.left
-                                            anchors.leftMargin: 8
-                                            text: name
-                                            color: Theme.textOnSurface
-                                            font.pixelSize: Theme.fontSizeSmall
-                                        }
-
-                                        MouseArea {
-                                            id: suggestMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                authorField.text = name;
-                                                authorPopup.close();
-                                            }
-                                        }
-                                    }
+                            FormField {
+                                label: Theme.tr("Format")
+                                FormSelect {
+                                    id: formatSelect
+                                    objectName: "format"
+                                    options: [
+                                        { value: "none",              label: Theme.tr("Standard") },
+                                        { value: "audiobook",         label: Theme.tr("Audiobook") },
+                                        { value: "audiobook_support", label: Theme.tr("Audiobook Support") }
+                                    ]
                                 }
                             }
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.spacingMedium
-
-                            Text {
-                                text: Theme.tr("Type:")
-                                color: Theme.textSecondary
-                                font.pixelSize: Theme.fontSizeSmall
-                            }
-
-                            ComboBox {
-                                id: itemTypeCombo
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: fieldHeight
-                                model: ["book", "article", "newspaper", "magazine", "comic", "manga", "thesis", "workbook", "other"]
-                                Material.accent: Theme.primary
-                                font.pixelSize: Theme.fontSizeSmall
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.spacingMedium
-
-                            CheckBox {
-                                id: nonFictionCheck
-                                Material.accent: Theme.secondary
-                            }
-
-                            Text {
-                                text: Theme.tr("Technical book / Textbook")
-                                color: Theme.textOnSurface
-                                font.pixelSize: Theme.fontSizeMedium
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: nonFictionCheck.checked = !nonFictionCheck.checked
-                                }
-                            }
-
-                            Item { Layout.fillWidth: true }
-
-                            CheckBox {
-                                id: priorityCheck
-                                Material.accent: Theme.priority
-                            }
-
-                            Text {
-                                text: Theme.tr("Priority")
-                                color: Theme.textOnSurface
-                                font.pixelSize: Theme.fontSizeMedium
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: priorityCheck.checked = !priorityCheck.checked
-                                }
-                            }
-                        }
-
-                        // Audiobook mode chips
-                        Row {
-                            Layout.fillWidth: true
-                            spacing: Theme.spacingSmall
-
-                            Repeater {
-                                model: [
-                                    { key: "Standard",          value: "none" },
-                                    { key: "Audiobook",         value: "audiobook" },
-                                    { key: "Audiobook Support", value: "audiobook_support" }
-                                ]
-
-                                Rectangle {
-                                    required property var modelData
-                                    required property int index
-
-                                    property bool isSelected: formDialog.audioModeSelection === modelData.value
-
-                                    width: audioChipText.implicitWidth + Theme.spacingLarge
-                                    height: Theme.chipHeight
-                                    radius: 14
-                                    color: isSelected ? Theme.secondary : "transparent"
-                                    border.width: 1
-                                    border.color: isSelected ? "transparent" : Theme.divider
-
-                                    Text {
-                                        id: audioChipText
-                                        anchors.centerIn: parent
-                                        text: Theme.tr(modelData.key)
-                                        color: isSelected ? "#000000" : Theme.textSecondary
-                                        font.pixelSize: Theme.fontSizeSmall
-                                        font.bold: isSelected
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: formDialog.audioModeSelection = modelData.value
-                                    }
-                                }
-                            }
+                        Columns {
+                            FormCheck { id: technicalCheck; text: Theme.tr("Technical"); Material.accent: Theme.secondary }
+                            FormCheck { id: priorityCheck; text: Theme.tr("Priority"); Material.accent: Theme.priority }
                         }
                     }
                 }
 
-                // ═══════════════════════════════════
-                // Status chips
-                // ═══════════════════════════════════
-                Row {
-                    Layout.alignment: Qt.AlignHCenter
+                // ── Where you are with it ──
+                Section { text: Theme.tr("Status") }
+
+                RowLayout {
+                    Layout.fillWidth: true
                     spacing: Theme.spacingMedium
 
-                    ComboBox {
-                        id: statusCombo
-                        visible: false
-                        model: ["reading", "read", "planned", "abandoned"]
-                        currentIndex: 2
-                    }
-
                     Repeater {
-                        model: [
-                            { key: "Reading",   value: "reading",   idx: 0 },
-                            { key: "Read",      value: "read",      idx: 1 },
-                            { key: "Planned",   value: "planned",   idx: 2 },
-                            { key: "Abandoned", value: "abandoned", idx: 3 }
-                        ]
+                        model: ["reading", "read", "planned", "abandoned"]
 
-                        Rectangle {
-                            required property var modelData
-                            required property int index
-
-                            width: chipText.implicitWidth + Theme.spacingXL * 2
-                            height: 32
-                            radius: 16
-                            color: statusCombo.currentIndex === modelData.idx
-                                   ? Theme.statusColor(modelData.value)
-                                   : Theme.surfaceVariant
-                            border.width: 1
-                            border.color: statusCombo.currentIndex === modelData.idx
-                                          ? "transparent" : Theme.divider
-
-                            Text {
-                                id: chipText
-                                anchors.centerIn: parent
-                                text: Theme.tr(modelData.key)
-                                color: statusCombo.currentIndex === modelData.idx
-                                       ? "#000000" : Theme.textSecondary
-                                font.pixelSize: Theme.fontSizeMedium
-                                font.bold: statusCombo.currentIndex === modelData.idx
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: statusCombo.currentIndex = modelData.idx
-                            }
-                        }
-                    }
-                }
-
-                // ═══════════════════════════════════
-                // Star rating (0-6) — hidden when status != "read"
-                // ═══════════════════════════════════
-                ColumnLayout {
-                    Layout.alignment: Qt.AlignHCenter
-                    spacing: Theme.spacingSmall
-                    visible: formDialog.isRead
-
-                    Row {
-                        id: starRating
-                        property int rating: 0
-                        readonly property var labels: ["", Theme.tr("Bad"), Theme.tr("Weak"), Theme.tr("Average"), Theme.tr("Good"), Theme.tr("Very good"), Theme.tr("Excellent")]
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: 4
-
-                        Repeater {
-                            model: 6
-
-                            Text {
-                                required property int index
-                                text: index < starRating.rating ? "\u2605" : "\u2606"
-                                color: index < starRating.rating
-                                       ? Theme.primary : Theme.textSecondary
-                                font.pixelSize: 28
-
-                                MouseArea {
-                                    id: starMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        if (starRating.rating === index + 1)
-                                            starRating.rating = 0;
-                                        else
-                                            starRating.rating = index + 1;
-                                    }
-                                }
-
-                                ToolTip.visible: starMouse.containsMouse
-                                ToolTip.delay: 300
-                                ToolTip.text: (index + 1) + " — " + starRating.labels[index + 1]
-                            }
-                        }
-                    }
-
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: starRating.rating > 0
-                              ? starRating.rating + " / 6 — " + starRating.labels[starRating.rating]
-                              : Theme.tr("Not rated")
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontSizeSmall
-                    }
-                }
-
-                // ═══════════════════════════════════
-                // Details
-                // ═══════════════════════════════════
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: Theme.spacingLarge
-                    Layout.rightMargin: Theme.spacingLarge
-                    implicitHeight: detailsCol.implicitHeight + Theme.cardPadding * 2
-                    radius: Theme.radiusMedium
-                    color: Theme.surfaceVariant
-
-                    ColumnLayout {
-                        id: detailsCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: Theme.cardPadding
-                        spacing: Theme.spacingMedium
-
-                        Text {
-                            text: Theme.tr("DETAILS")
-                            color: Theme.primary
-                            font.pixelSize: Theme.fontSizeSmall
-                            font.bold: true
-                        }
-
-                        GridLayout {
+                        Chip {
+                            required property string modelData
+                            objectName: "status-" + modelData
                             Layout.fillWidth: true
-                            columns: 2
-                            columnSpacing: Theme.spacingLarge
-                            rowSpacing: Theme.spacingSmall
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 32
+                            text: Theme.statusLabel(modelData)
+                            accent: Theme.statusColor(modelData)
+                            selectedText: modelData === "abandoned" ? "#FFFFFF" : "#1A1A1A"
+                            selected: formDialog.status === modelData
+                            onClicked: formDialog.status = modelData
+                        }
+                    }
+                }
 
-                            // Row 1: Genre label + Language label
-                            Text { text: Theme.tr("Genre"); color: Theme.textSecondary; font.pixelSize: Theme.fontSizeSmall }
-                            Text { text: Theme.tr("Language"); color: Theme.textSecondary; font.pixelSize: Theme.fontSizeSmall }
+                Columns {
+                    FormField {
+                        readonly property var names: ["Not rated", "Bad", "Weak", "Average", "Good", "Very good", "Excellent"]
 
-                            // Row 1 fields: Genre selector + Language ComboBox
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
+                        visible: formDialog.isRead
+                        label: Theme.tr("Rating") + " \u00B7 " + Theme.tr(names[formDialog.rating])
 
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: fieldHeight
-                                    radius: Theme.radiusSmall
-                                    color: "transparent"
-                                    border.width: 1
-                                    border.color: genrePickerMouse.containsMouse ? Theme.primary : Theme.divider
+                        // Star rating (0-6)
+                        Row {
+                            objectName: "stars"
+                            Layout.preferredHeight: Theme.controlHeight
+                            spacing: 4
 
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 8
-                                        anchors.rightMargin: 4
-                                        spacing: 4
+                            Repeater {
+                                model: 6
 
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: formDialog.selectedGenre() || Theme.tr("Select genre...")
-                                            color: formDialog.selectedGenre() ? Theme.textOnSurface : Theme.textSecondary
-                                            font.pixelSize: Theme.fontSizeSmall
-                                            elide: Text.ElideRight
-                                        }
-
-                                        Text {
-                                            text: "\u2715"
-                                            color: Theme.textSecondary
-                                            font.pixelSize: 10
-                                            visible: formDialog.selectedGenre() !== ""
-
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    for (var i = 0; i < genreTagModel.count; i++)
-                                                        genreTagModel.setProperty(i, "selected", false);
-                                                }
-                                            }
-                                        }
-
-                                        Text {
-                                            text: "\u25BC"
-                                            color: Theme.textSecondary
-                                            font.pixelSize: 8
-                                        }
-                                    }
+                                Text {
+                                    required property int index
+                                    readonly property bool filled: index < formDialog.rating
+                                    height: Theme.controlHeight
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: filled ? "\u2605" : "\u2606"
+                                    color: filled ? Theme.statusPlanned : Theme.textSecondary
+                                    font.pixelSize: 24
 
                                     MouseArea {
-                                        id: genrePickerMouse
                                         anchors.fill: parent
-                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: genrePopup.open()
-                                    }
-
-                                    Popup {
-                                        id: genrePopup
-                                        y: parent.height + 2
-                                        width: Math.max(parent.width, 300)
-                                        height: Math.min(genrePopupCol.implicitHeight + 16, 300)
-                                        padding: 6
-                                        modal: false
-                                        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-                                        onOpened: genreFilterInput.forceActiveFocus()
-
-                                        background: Rectangle {
-                                            radius: Theme.radiusMedium
-                                            color: Theme.surface
-                                            border.width: 1
-                                            border.color: Theme.divider
-                                        }
-
-                                        Flickable {
-                                            anchors.fill: parent
-                                            contentHeight: genrePopupCol.implicitHeight
-                                            clip: true
-                                            flickableDirection: Flickable.VerticalFlick
-                                            boundsBehavior: Flickable.StopAtBounds
-
-                                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
-                                            ColumnLayout {
-                                                id: genrePopupCol
-                                                width: parent.width
-                                                spacing: 4
-
-                                                TextField {
-                                                    id: genreFilterInput
-                                                    Layout.fillWidth: true
-                                                    Layout.preferredHeight: 30
-                                                    topPadding: 4
-                                                    bottomPadding: 4
-                                                    placeholderText: Theme.tr("Search or add genre...")
-                                                    font.pixelSize: Theme.fontSizeSmall
-                                                    Material.accent: Theme.primary
-                                                    onAccepted: {
-                                                        if (text.trim() !== "") {
-                                                            for (var i = 0; i < genreTagModel.count; i++)
-                                                                genreTagModel.setProperty(i, "selected", false);
-                                                            // Check if exists first
-                                                            var found = false;
-                                                            for (var j = 0; j < genreTagModel.count; j++) {
-                                                                if (genreTagModel.get(j).name.toLowerCase() === text.trim().toLowerCase()) {
-                                                                    genreTagModel.setProperty(j, "selected", true);
-                                                                    found = true;
-                                                                    break;
-                                                                }
-                                                            }
-                                                            if (!found)
-                                                                genreTagModel.append({ name: text.trim(), selected: true });
-                                                            text = "";
-                                                            genrePopup.close();
-                                                        }
-                                                    }
-                                                }
-
-                                                Flow {
-                                                    Layout.fillWidth: true
-                                                    spacing: 4
-
-                                                    Repeater {
-                                                        model: genreTagModel
-
-                                                        Rectangle {
-                                                            required property int index
-                                                            required property string name
-                                                            required property bool selected
-
-                                                            visible: {
-                                                                var filter = genreFilterInput.text.trim().toLowerCase();
-                                                                return filter.length === 0 || name.toLowerCase().indexOf(filter) >= 0;
-                                                            }
-
-                                                            width: visible ? gpChipLabel.implicitWidth + 16 : 0
-                                                            height: visible ? 26 : 0
-                                                            radius: 13
-                                                            color: selected ? Theme.primary : "transparent"
-                                                            border.width: 1
-                                                            border.color: selected ? "transparent" : Theme.divider
-
-                                                            Text {
-                                                                id: gpChipLabel
-                                                                anchors.centerIn: parent
-                                                                text: name
-                                                                color: selected ? "#000000" : Theme.textSecondary
-                                                                font.pixelSize: Theme.fontSizeSmall
-                                                            }
-
-                                                            MouseArea {
-                                                                anchors.fill: parent
-                                                                cursorShape: Qt.PointingHandCursor
-                                                                onClicked: {
-                                                                    for (var i = 0; i < genreTagModel.count; i++)
-                                                                        genreTagModel.setProperty(i, "selected", false);
-                                                                    if (!selected)
-                                                                        genreTagModel.setProperty(index, "selected", true);
-                                                                    genreFilterInput.text = "";
-                                                                    genrePopup.close();
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
+                                        // The star already chosen clears the rating.
+                                        onClicked: formDialog.rating = formDialog.rating === parent.index + 1
+                                                                       ? 0 : parent.index + 1
                                     }
                                 }
                             }
+                        }
+                    }
+                    FormField {
+                        visible: !formDialog.isRead
+                        label: Theme.tr("Current page")
 
-                            ComboBox {
-                                id: languageCombo
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: fieldHeight
-                                model: ["English", "Polish", "German", "French", "Spanish", "Italian", "Russian", "Japanese", "Chinese", "Korean", "Other"]
-                                font.pixelSize: Theme.fontSizeSmall
-                                Material.accent: Theme.primary
-                            }
+                        FormInput {
+                            id: currentPageField
+                            objectName: "currentPage"
+                            rightPadding: percent.visible ? percent.width + 16 : 10
+                            validator: IntValidator { bottom: 0; top: 99999 }
 
-                            // Series with autocomplete (spans both columns)
-                            Text { text: Theme.tr("Series"); color: Theme.textSecondary; font.pixelSize: Theme.fontSizeSmall; Layout.columnSpan: 2 }
-
-                            Item {
-                                Layout.fillWidth: true
-                                Layout.columnSpan: 2
-                                Layout.preferredHeight: fieldHeight
-
-                                TextField {
-                                    id: seriesField
-                                    anchors.fill: parent
-                                    topPadding: fieldTopPad
-                                    bottomPadding: fieldBotPad
-                                    placeholderText: Theme.tr("Series name...")
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    Material.accent: Theme.primary
-                                    onTextChanged: {
-                                        formDialog.refreshSeriesSuggestions();
-                                        if (seriesSuggestModel.count > 0 && activeFocus)
-                                            seriesPopup.open();
-                                        else
-                                            seriesPopup.close();
-                                    }
-                                    onActiveFocusChanged: {
-                                        if (!activeFocus)
-                                            seriesCloseTimer.start();
-                                    }
-                                }
-
-                                Timer {
-                                    id: seriesCloseTimer
-                                    interval: 150
-                                    onTriggered: seriesPopup.close()
-                                }
-
-                                Popup {
-                                    id: seriesPopup
-                                    y: parent.height + 2
-                                    width: parent.width
-                                    height: Math.min(seriesSuggestList.contentHeight + 12, 160)
-                                    padding: 6
-                                    modal: false
-                                    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-
-                                    background: Rectangle {
-                                        radius: Theme.radiusMedium
-                                        color: Theme.surface
-                                        border.width: 1
-                                        border.color: Theme.divider
-                                    }
-
-                                    ListView {
-                                        id: seriesSuggestList
-                                        anchors.fill: parent
-                                        model: seriesSuggestModel
-                                        clip: true
-
-                                        delegate: Rectangle {
-                                            required property int index
-                                            required property string name
-
-                                            width: seriesSuggestList.width
-                                            height: Theme.chipHeight
-                                            color: seriesSuggestMouse.containsMouse ? Theme.surfaceVariant : "transparent"
-                                            radius: Theme.radiusSmall
-
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                anchors.left: parent.left
-                                                anchors.leftMargin: 8
-                                                text: name
-                                                color: Theme.textOnSurface
-                                                font.pixelSize: Theme.fontSizeSmall
-                                            }
-
-                                            MouseArea {
-                                                id: seriesSuggestMouse
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    seriesField.text = name;
-                                                    seriesPopup.close();
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Row 2: Pages + Publication date
-                            Text { text: Theme.tr("Pages"); color: Theme.textSecondary; font.pixelSize: Theme.fontSizeSmall }
-                            Text { text: Theme.tr("Published Year"); color: Theme.textSecondary; font.pixelSize: Theme.fontSizeSmall }
-
-                            SpinBox {
-                                id: pageCountField
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: fieldHeight
-                                from: 0; to: 99999
-                                editable: true
-                                Material.accent: Theme.primary
-                                font.pixelSize: Theme.fontSizeSmall
-                            }
-
-                            SpinBox {
-                                id: pubYearField
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: fieldHeight
-                                from: 1000; to: 2100
-                                value: 2024
-                                editable: true
-                                Material.accent: Theme.primary
-                                font.pixelSize: Theme.fontSizeSmall
-                            }
-
-                            // Row 2b: Current page (only when reading)
                             Text {
-                                text: Theme.tr("Current page")
+                                id: percent
+                                readonly property int total: Form.toNumber(pagesField.text)
+                                objectName: "percent"
+                                anchors.right: parent.right
+                                anchors.rightMargin: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: total > 0
+                                text: total > 0
+                                      ? "/ " + total + " \u00B7 " + Math.min(100, Math.round(
+                                            100 * Form.toNumber(currentPageField.text) / total)) + "%"
+                                      : ""
                                 color: Theme.textSecondary
                                 font.pixelSize: Theme.fontSizeSmall
-                                visible: statusCombo.currentIndex === 0
-                            }
-                            Item { visible: statusCombo.currentIndex === 0 }
-
-                            SpinBox {
-                                id: currentPageField
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: fieldHeight
-                                from: 0; to: 99999
-                                editable: true
-                                Material.accent: Theme.primary
-                                font.pixelSize: Theme.fontSizeSmall
-                                visible: statusCombo.currentIndex === 0
-                            }
-                            Item { visible: statusCombo.currentIndex === 0 }
-
-                            // Row 3: ISBN + Publisher (with autocomplete)
-                            Text { text: Theme.tr("ISBN"); color: Theme.textSecondary; font.pixelSize: Theme.fontSizeSmall }
-                            Text { text: Theme.tr("Publisher"); color: Theme.textSecondary; font.pixelSize: Theme.fontSizeSmall }
-
-                            TextField {
-                                id: isbnField
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: fieldHeight
-                                topPadding: fieldTopPad
-                                bottomPadding: fieldBotPad
-                                placeholderText: "978-..."
-                                font.pixelSize: Theme.fontSizeSmall
-                                Material.accent: Theme.primary
-                            }
-
-                            // Publisher with autocomplete
-                            Item {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: fieldHeight
-
-                                TextField {
-                                    id: publisherField
-                                    anchors.fill: parent
-                                    topPadding: fieldTopPad
-                                    bottomPadding: fieldBotPad
-                                    placeholderText: Theme.tr("Publisher name")
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    Material.accent: Theme.primary
-                                    onTextChanged: {
-                                        formDialog.refreshPublisherSuggestions();
-                                        if (publisherSuggestModel.count > 0 && activeFocus)
-                                            publisherPopup.open();
-                                        else
-                                            publisherPopup.close();
-                                    }
-                                    onActiveFocusChanged: {
-                                        if (!activeFocus)
-                                            publisherCloseTimer.start();
-                                    }
-                                }
-
-                                Timer {
-                                    id: publisherCloseTimer
-                                    interval: 150
-                                    onTriggered: publisherPopup.close()
-                                }
-
-                                Popup {
-                                    id: publisherPopup
-                                    y: parent.height + 2
-                                    width: parent.width
-                                    height: Math.min(publisherSuggestList.contentHeight + 12, 140)
-                                    padding: 6
-                                    modal: false
-                                    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-
-                                    background: Rectangle {
-                                        radius: Theme.radiusMedium
-                                        color: Theme.surface
-                                        border.width: 1
-                                        border.color: Theme.divider
-                                    }
-
-                                    ListView {
-                                        id: publisherSuggestList
-                                        anchors.fill: parent
-                                        model: publisherSuggestModel
-                                        clip: true
-
-                                        delegate: Rectangle {
-                                            required property int index
-                                            required property string name
-
-                                            width: publisherSuggestList.width
-                                            height: Theme.chipHeight
-                                            color: pubSuggestMouse.containsMouse ? Theme.surfaceVariant : "transparent"
-                                            radius: Theme.radiusSmall
-
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                anchors.left: parent.left
-                                                anchors.leftMargin: 8
-                                                text: name
-                                                color: Theme.textOnSurface
-                                                font.pixelSize: Theme.fontSizeSmall
-                                            }
-
-                                            MouseArea {
-                                                id: pubSuggestMouse
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    publisherField.text = name;
-                                                    publisherPopup.close();
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
                             }
                         }
+                    }
+                    DateField { id: startedField; label: Theme.tr("Started"); name: "started" }
+                    DateField { id: finishedField; label: Theme.tr("Finished"); name: "finished" }
+                }
 
+                // ── Details ──
+                Section { text: Theme.tr("Details") }
+
+                Columns {
+                    FormField {
+                        label: Theme.tr("Pages")
+                        FormInput {
+                            id: pagesField
+                            objectName: "pages"
+                            validator: IntValidator { bottom: 0; top: 99999 }
+                        }
+                    }
+                    FormField {
+                        label: Theme.tr("Published Year")
+                        FormInput {
+                            id: yearField
+                            objectName: "year"
+                            validator: IntValidator { bottom: 0; top: 2100 }
+                        }
+                    }
+                    FormField {
+                        label: Theme.tr("Language")
+                        FormSelect {
+                            id: languageSelect
+                            objectName: "language"
+                            options: ["Polish", "English", "German", "French", "Spanish", "Italian",
+                                      "Russian", "Japanese", "Chinese", "Korean", "Other"]
+                                .map(name => ({ value: name, label: Theme.tr(name) }))
+                        }
                     }
                 }
 
-                // ═══════════════════════════════════
-                // Reading Dates
-                // ═══════════════════════════════════
-                Rectangle {
+                Columns {
+                    FormField {
+                        label: Theme.tr("Series name")
+                        SuggestInput {
+                            id: seriesField
+                            objectName: "series"
+                            // With an author given, only that author's series.
+                            source: () => authorField.text.trim() !== ""
+                                          ? bookController.getSeriesForAuthor(authorField.text.trim())
+                                          : bookController.getAllSeries()
+                        }
+                    }
+                    FormField {
+                        label: Theme.tr("Publisher")
+                        SuggestInput {
+                            id: publisherField
+                            objectName: "publisher"
+                            source: () => bookController.getAllPublishers()
+                        }
+                    }
+                    FormField {
+                        label: Theme.tr("ISBN")
+                        FormInput { id: isbnField; objectName: "isbn" }
+                    }
+                }
+
+                FormField {
+                    label: Theme.tr("Genres")
+                    GenrePicker {
+                        id: genrePicker
+                        objectName: "genres"
+                        Layout.fillWidth: true
+                    }
+                }
+
+                // ── Notes ──
+                Section { text: Theme.tr("Notes") }
+
+                Basic.TextArea {
+                    id: notesField
                     Layout.fillWidth: true
-                    Layout.leftMargin: Theme.spacingLarge
-                    Layout.rightMargin: Theme.spacingLarge
-                    implicitHeight: datesCol.implicitHeight + Theme.cardPadding * 2
-                    radius: Theme.radiusMedium
-                    color: Theme.surfaceVariant
-
-                    ColumnLayout {
-                        id: datesCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: Theme.cardPadding
-                        spacing: Theme.spacingMedium
-
-                        Text {
-                            text: Theme.tr("READING DATES")
-                            color: Theme.primary
-                            font.pixelSize: Theme.fontSizeSmall
-                            font.bold: true
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.spacingLarge
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-
-                                Text {
-                                    text: Theme.tr("Started")
-                                    color: Theme.textSecondary
-                                    font.pixelSize: Theme.fontSizeSmall
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 4
-
-                                    TextField {
-                                        id: startDateField
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: fieldHeight
-                                        topPadding: fieldTopPad
-                                        bottomPadding: fieldBotPad
-                                        placeholderText: "DD-MM-YYYY"
-                                        font.pixelSize: Theme.fontSizeSmall
-                                        Material.accent: Theme.primary
-                                        validator: RegularExpressionValidator { regularExpression: /[0-9\-]*/ }
-                                        maximumLength: 10
-                                    }
-
-                                    ToolButton {
-                                        width: 28; height: 28
-                                        icon.source: "qrc:/qt/qml/BookWorm/src/img/icons/calendar.svg"
-                                        icon.width: 16; icon.height: 16
-                                        icon.color: Theme.textSecondary
-                                        ToolTip.visible: hovered
-                                        ToolTip.text: Theme.tr("Set today")
-                                        onClicked: startDateField.text = formDialog.todayDisplay()
-                                    }
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-
-                                Text {
-                                    text: Theme.tr("Finished")
-                                    color: Theme.textSecondary
-                                    font.pixelSize: Theme.fontSizeSmall
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 4
-
-                                    TextField {
-                                        id: endDateField
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: fieldHeight
-                                        topPadding: fieldTopPad
-                                        bottomPadding: fieldBotPad
-                                        placeholderText: "DD-MM-YYYY"
-                                        font.pixelSize: Theme.fontSizeSmall
-                                        Material.accent: Theme.primary
-                                        validator: RegularExpressionValidator { regularExpression: /[0-9\-]*/ }
-                                        maximumLength: 10
-                                    }
-
-                                    ToolButton {
-                                        width: 28; height: 28
-                                        icon.source: "qrc:/qt/qml/BookWorm/src/img/icons/calendar.svg"
-                                        icon.width: 16; icon.height: 16
-                                        icon.color: Theme.textSecondary
-                                        ToolTip.visible: hovered
-                                        ToolTip.text: Theme.tr("Set today")
-                                        onClicked: endDateField.text = formDialog.todayDisplay()
-                                    }
-                                }
-                            }
-                        }
+                    Layout.minimumHeight: 80
+                    padding: 10
+                    wrapMode: TextEdit.Wrap
+                    selectByMouse: true
+                    font.family: Qt.application.font.family
+                    font.weight: Font.Normal
+                    font.pixelSize: Theme.fontSizeMedium
+                    color: Theme.textOnSurface
+                    background: Rectangle {
+                        radius: Theme.radiusControl
+                        color: Theme.hover
+                        border.width: 1
+                        border.color: notesField.activeFocus ? Theme.primary : Theme.divider
                     }
                 }
-
-                // ═══════════════════════════════════
-                // Notes
-                // ═══════════════════════════════════
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: Theme.spacingLarge
-                    Layout.rightMargin: Theme.spacingLarge
-                    implicitHeight: notesCol.implicitHeight + Theme.cardPadding * 2
-                    radius: Theme.radiusMedium
-                    color: Theme.surfaceVariant
-
-                    ColumnLayout {
-                        id: notesCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: Theme.cardPadding
-                        spacing: Theme.spacingMedium
-
-                        Text {
-                            text: Theme.tr("NOTES")
-                            color: Theme.primary
-                            font.pixelSize: Theme.fontSizeSmall
-                            font.bold: true
-                        }
-
-                        TextArea {
-                            id: notesField
-                            Layout.fillWidth: true
-                            Layout.minimumHeight: 70
-                            placeholderText: Theme.tr("Your thoughts about the book...")
-                            wrapMode: TextArea.Wrap
-                            font.pixelSize: Theme.fontSizeSmall
-                            Material.accent: Theme.primary
-                        }
-                    }
-                }
-
-                Item { Layout.preferredHeight: Theme.spacingMedium }
             }
         }
 
-        // ── Footer ──
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 52
-            color: "transparent"
+        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
 
-            Rectangle {
-                anchors.top: parent.top
-                width: parent.width; height: 1
-                color: Theme.divider
+        // ── Footer ──
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 60
+            Layout.leftMargin: Theme.spacingXL
+            Layout.rightMargin: Theme.spacingXL
+            spacing: Theme.spacingMedium
+
+            Text {
+                Layout.fillWidth: true
+                text: formDialog.problem
+                color: Theme.error
+                font.pixelSize: Theme.fontSizeSmall
+                elide: Text.ElideRight
             }
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: Theme.spacingXL
-                anchors.rightMargin: Theme.spacingXL
-                spacing: Theme.spacingMedium
+            AppButton {
+                variant: "ghost"
+                text: Theme.tr("Cancel")
+                onClicked: formDialog.reject()
+            }
 
-                Text {
-                    Layout.fillWidth: true
-                    text: {
-                        if (titleField.text.trim() === "") return Theme.tr("Title is required");
-                        if (authorField.text.trim() === "") return Theme.tr("Author is required");
-                        return "";
-                    }
-                    color: Theme.error
-                    font.pixelSize: Theme.fontSizeSmall
-                    font.italic: true
-                    opacity: text !== "" ? 0.8 : 0
+            AppButton {
+                objectName: "save"
+                text: mode === "add" ? Theme.tr("Add Book") : Theme.tr("Save")
+                enabledState: formDialog.problem === ""
+                onClicked: {
+                    formDialog.collectData();
+                    formDialog.accepted();
+                    formDialog.close();
                 }
+            }
+        }
+    }
 
-                Button {
-                    text: Theme.tr("Cancel")
-                    flat: true
-                    Material.foreground: Theme.textSecondary
-                    onClicked: formDialog.reject()
-                }
+    component Section: SectionLabel {
+        Layout.topMargin: Theme.spacingMedium
+        accent: Theme.primary
+    }
 
-                Button {
-                    text: mode === "add" ? Theme.tr("Add Book") : Theme.tr("Save")
-                    enabled: titleField.text.trim() !== "" && authorField.text.trim() !== ""
-                    Material.background: enabled ? Theme.primary : Theme.surfaceVariant
-                    Material.foreground: enabled ? Theme.textOnPrimary : Theme.textSecondary
-                    onClicked: {
-                        // Force-commit editable SpinBox text before collecting
-                        pageCountField.value = pageCountField.valueFromText(pageCountField.contentItem.text, pageCountField.locale);
-                        currentPageField.value = currentPageField.valueFromText(currentPageField.contentItem.text, currentPageField.locale);
-                        pubYearField.value = pubYearField.valueFromText(pubYearField.contentItem.text, pubYearField.locale);
-                        formDialog.collectData();
-                        formDialog.accepted();
-                        formDialog.close();
-                    }
-                }
+    // A row of equal cells, whatever their contents would like to be.
+    component Columns: RowLayout {
+        Layout.fillWidth: true
+        spacing: Theme.spacingLarge
+        uniformCellSizes: true
+    }
+
+    component FormCheck: CheckBox {
+        Layout.fillWidth: true
+        leftPadding: 0
+        topPadding: 0
+        bottomPadding: 0
+        implicitHeight: 28
+        font.family: Qt.application.font.family
+        font.weight: Font.Normal
+        font.pixelSize: Theme.fontSizeMedium
+        Material.foreground: Theme.textOnSurface
+    }
+
+    component DateField: FormField {
+        id: dateField
+        property string name
+        property alias text: input.text
+        readonly property bool valid: Form.toIso(input.text) !== null
+
+        FormInput {
+            id: input
+            objectName: dateField.name
+            rightPadding: 34
+            placeholderText: "DD-MM-YYYY"
+            maximumLength: 10
+            validator: RegularExpressionValidator { regularExpression: /[0-9.\/\-]*/ }
+            // Not while it is still being typed.
+            valid: activeFocus || dateField.valid
+
+            IconButton {
+                anchors.right: parent.right
+                anchors.rightMargin: 3
+                anchors.verticalCenter: parent.verticalCenter
+                width: 28
+                height: 28
+                border.width: 0
+                color: "transparent"
+                iconSize: 16
+                iconSource: "qrc:/qt/qml/BookWorm/src/img/icons/calendar.svg"
+                tooltip: Theme.tr("Set today")
+                onClicked: input.text = Qt.formatDate(new Date(), "dd-MM-yyyy")
             }
         }
     }
