@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Shapes
 import QtCharts
 import BookWorm
 import "../logic/statistics.js" as Stats
@@ -473,6 +474,33 @@ Item {
                             labelsFont.pixelSize: 11
                             gridLineColor: Theme.divider
                             lineVisible: false
+                        }
+
+                        // Faint dashed lines between the months. Drawn here because the
+                        // axis' own grid lines cannot be dashed from QML.
+                        Repeater {
+                            model: 11
+
+                            Shape {
+                                id: monthDivider
+                                required property int index
+                                x: Math.round(monthlyChartView.plotArea.x
+                                              + monthlyChartView.plotArea.width * (index + 1) / 12)
+                                y: monthlyChartView.plotArea.y
+                                width: 1
+                                height: monthlyChartView.plotArea.height
+
+                                ShapePath {
+                                    strokeColor: Theme.divider
+                                    strokeWidth: 1
+                                    strokeStyle: ShapePath.DashLine
+                                    dashPattern: [3, 5]
+                                    fillColor: "transparent"
+                                    startX: 0.5
+                                    startY: 0
+                                    PathLine { x: 0.5; y: monthDivider.height }
+                                }
+                            }
                         }
 
                         BarSeries {
