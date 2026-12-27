@@ -437,20 +437,61 @@ private slots:
         QVERIFY(QFile::exists(path));
     }
 
+    // Another run, or another book, may be counting on it.
+    void discardKeepsAFileThatWasThereBefore()
+    {
+        Fixture f;
+        const QByteArray png = picture("PNG");
+        const QString path = QDir(f.coverDir).filePath(hashName(png, "png"));
+        QVERIFY(QDir().mkpath(f.coverDir));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(png);
+        file.close();
+
+        QCOMPARE(f.cover(png), path);
+        f.client.discardCover(path);
+        QVERIFY(QFile::exists(path));
+    }
+
+    void discardDeletesItsOwnCoverFetchedTwice()
+    {
+        Fixture f;
+        const QByteArray png = picture("PNG");
+        const QString path = f.cover(png);
+        QCOMPARE(f.cover(png), path);
+        f.client.discardCover(path);
+        QVERIFY(!QFile::exists(path));
+    }
+
+    // Once deleted, a file that comes back under the name is somebody else's.
+    void discardForgetsWhatItDeleted()
+    {
+        Fixture f;
+        const QString path = f.cover(picture("PNG"));
+        f.client.discardCover(path);
+        QVERIFY(!QFile::exists(path));
+        write(path);
+        f.client.discardCover(path);
+        QVERIFY(QFile::exists(path));
+    }
+
     void discardIgnoresFilesElsewhere()
     {
         Fixture f;
-        QVERIFY(!f.cover(picture("PNG")).isEmpty());
-        const QString outside = f.dir.filePath(QStringLiteral("outside.png"));
+        // Under the name of a cover of its own, so only the place tells them apart.
+        const QString name = QFileInfo(f.cover(picture("PNG"))).fileName();
+        QVERIFY(!name.isEmpty());
+        const QString outside = f.dir.filePath(name);
         const QString link = f.coverDir + QStringLiteral("/link.png");
         QVERIFY(QDir(f.coverDir).mkdir(QStringLiteral("sub")));
-        const QString nested = f.coverDir + QStringLiteral("/sub/nested.png");
+        const QString nested = f.coverDir + QStringLiteral("/sub/") + name;
         write(outside);
         write(nested);
         QVERIFY(QFile::link(outside, link));
 
         f.client.discardCover(outside);
-        f.client.discardCover(f.coverDir + QStringLiteral("/../outside.png"));
+        f.client.discardCover(f.coverDir + QStringLiteral("/../") + name);
         f.client.discardCover(link);
         f.client.discardCover(nested);
         f.client.discardCover(f.coverDir);

@@ -158,7 +158,7 @@ void CatalogClient::finish(int id, bool ok)
 }
 
 /** @returns the saved file, or "" when @p data is not a usable picture. */
-QString CatalogClient::saveCover(const QByteArray &data) const
+QString CatalogClient::saveCover(const QByteArray &data)
 {
     QBuffer buffer;
     buffer.setData(data);
@@ -187,6 +187,7 @@ QString CatalogClient::saveCover(const QByteArray &data) const
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
         return {};
+    m_saved.insert(QFileInfo(path).fileName());
     return path;
 }
 
@@ -195,10 +196,11 @@ void CatalogClient::discardCover(const QString &path)
     // Resolved, so neither ".." nor a link can lead the deletion elsewhere.
     const QFileInfo file(QFileInfo(path).canonicalFilePath());
     if (path.isEmpty() || !file.isFile()
-        || file.absolutePath() != QDir(m_coverDir).canonicalPath())
+        || file.absolutePath() != QDir(m_coverDir).canonicalPath()
+        || !m_saved.contains(file.fileName()))
         return;
 
     // Asked about the path as fetchCover gave it, which is what a book stores.
-    if (!m_inUse(QDir(m_coverDir).filePath(file.fileName())))
-        QFile::remove(file.filePath());
+    if (!m_inUse(QDir(m_coverDir).filePath(file.fileName())) && QFile::remove(file.filePath()))
+        m_saved.remove(file.fileName());
 }

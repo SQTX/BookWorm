@@ -4,6 +4,7 @@
 #include <QJSValue>
 #include <QNetworkAccessManager>
 #include <QObject>
+#include <QSet>
 #include <functional>
 
 /**
@@ -46,7 +47,7 @@ public:
     /** The callback of @p id is never called afterwards. */
     Q_INVOKABLE void cancel(int id);
 
-    /** Delete a downloaded cover, unless a book uses it or it lies elsewhere. */
+    /** Delete a cover this client has saved, unless a book uses it. */
     Q_INVOKABLE void discardCover(const QString &path);
 
 private:
@@ -61,11 +62,13 @@ private:
     bool allowed(const QUrl &url, bool cover) const;
     void read(int id);
     void finish(int id, bool ok);
-    QString saveCover(const QByteArray &data) const;
+    QString saveCover(const QByteArray &data);
 
     QNetworkAccessManager m_network;
     QHash<int, Request> m_requests;
     QString m_coverDir;
+    /** Names of the files written here; any other file may belong to a book. */
+    QSet<QString> m_saved;
     std::function<bool(const QString &)> m_inUse;
     int m_lastId = 0;
     int m_timeout = TIMEOUT_MS;
