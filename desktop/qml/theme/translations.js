@@ -91,8 +91,6 @@ var _pl = {
     "New challenge": "Nowe wyzwanie",
     "Set a target — books, pages, or pages per day — and a deadline, and track how you are doing against it.":
         "Ustaw cel — książki, strony lub strony dziennie — oraz termin, i śledź swoje postępy.",
-    "active": "aktywne",
-    "completed": "ukończone",
 
     // ── Navigation ──
     "Library": "Biblioteczka",
@@ -265,6 +263,33 @@ var _pl = {
     "Change": "Zmień",
     "Select Cover Image": "Wybierz okładkę",
 
+    // ── Challenges and series ──
+    "Active": "Aktywne",
+    "Still to go": "Zostało",
+    "Target reached": "Cel osiągnięty",
+    "Time left": "Do końca",
+    "Last day": "Ostatni dzień",
+    "Time is up": "Termin minął",
+    "Pace needed": "Potrzebne tempo",
+    "every": "co",
+    "a day": "dziennie",
+    "Against the plan": "Względem planu",
+    "On plan": "Zgodnie z planem",
+    "ahead": "do przodu",
+    "behind": "do tyłu",
+    "The line marks where an even pace would be today.": "Kreska pokazuje, gdzie byłoby dziś równe tempo.",
+    "Finished in this time": "Ukończone w tym czasie",
+    "Past challenges": "Zakończone wyzwania",
+    "Delete challenge": "Usuń wyzwanie",
+    "What counts": "Co liczymy",
+    "For how long": "Na jak długo",
+    "Unit": "Jednostka",
+    "This date has already passed": "Ta data już minęła",
+    "read to the end": "przeczytane w całości",
+    "Read to the end": "Przeczytana w całości",
+    "Now reading": "Teraz czytasz",
+    "Waiting": "Czeka",
+
     // ── BookDetails ──
     "About the book": "O książce",
     "Reading history": "Czytanie",
@@ -272,7 +297,6 @@ var _pl = {
     "Days with reading": "Dni z czytaniem",
     "Finish at this pace": "Koniec w tym tempie",
     "Times read": "Ile razy przeczytana",
-    "day": "dzień",
     "Quotes": "Cytaty",
     "Highlights": "Fragmenty",
     "Book summary": "Podsumowanie",
@@ -363,20 +387,15 @@ var _pl = {
     "No reading sessions yet": "Brak sesji czytania",
     "Sessions are recorded when you add pages": "Sesje są zapisywane, gdy dodajesz strony",
     "All tags": "Wszystkie tagi",
-    "Challenge type": "Typ wyzwania",
     "Books read": "Przeczytane książki",
     "Number of pages": "Liczba stron",
-    "Target pages per day": "Cel stron dziennie",
     "Timeframe": "Okres",
     "Period": "Przedział",
     "End date": "Data końcowa",
     "years": "lata",
     "To go:": "Zostało:",
-    "target": "cel",
     "now": "teraz",
-    "left": "zostało",
     "Series": "Serie",
-    "series": "serii",
     "No series yet": "Brak serii",
     "Undo": "Cofnij",
     "Deleted": "Usunięto",
@@ -402,20 +421,12 @@ var _pl = {
     // ── ChallengesView ──
     "Completed": "Ukończone",
     "Expired": "Wygasłe",
-    "Due:": "Termin:",
-    "Elapsed:": "Upłynęło:",
-    "Remaining:": "Pozostało:",
-    "< 1 day": "< 1 dzień",
     "1 day": "1 dzień",
     "days": "dni",
-    "1 month": "1 miesiąc",
     "months": "miesięcy",
-    "expired": "wygasłe",
     "Avg pages/day to finish:": "Śr. stron/dzień do ukończenia:",
     "done!": "ukończone!",
     "pages/day": "stron/dzień",
-    "Hide books": "Ukryj książki",
-    "Show books": "Pokaż książki",
     "No challenges yet. Click + to create one!": "Brak wyzwań. Kliknij + aby utworzyć!",
     "New Challenge": "Nowe wyzwanie",
     "Challenge name": "Nazwa wyzwania",
@@ -632,14 +643,31 @@ function typeLabel(typeKey, lang) {
     return label;
 }
 
-// A page count with its noun: 1 strona, 2 strony, 5 stron, 12 stron, 22 strony.
-function pages(n, lang) {
+// A number with its noun. Polish has three forms: 1 strona, 2 strony, 5 stron
+// (and 12 stron, 22 strony).
+function _counted(n, lang, en, pl) {
     if (lang !== "pl")
-        return n + (n === 1 ? " page" : " pages");
+        return n + " " + en[n === 1 ? 0 : 1];
     if (n === 1)
-        return n + " strona";
+        return n + " " + pl[0];
     var few = n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14);
-    return n + (few ? " strony" : " stron");
+    return n + " " + pl[few ? 1 : 2];
+}
+
+function pages(n, lang) {
+    return _counted(n, lang, ["page", "pages"], ["strona", "strony", "stron"]);
+}
+
+function books(n, lang) {
+    return _counted(n, lang, ["book", "books"], ["książka", "książki", "książek"]);
+}
+
+function days(n, lang) {
+    return _counted(n, lang, ["day", "days"], ["dzień", "dni", "dni"]);
+}
+
+function seriesCount(n, lang) {
+    return _counted(n, lang, ["series", "series"], ["seria", "serie", "serii"]);
 }
 
 // Month labels

@@ -30,6 +30,12 @@ Kept from v1.5.0 onward; earlier releases are described in their
   history: dates, pace, expected finish and the last reading days as a chart.
   Quotes, highlights, notes, summary and review share one panel with tabs, and
   what you type there is saved when you leave it.
+- **A challenge says whether you are keeping up.** A line on the progress bar marks
+  where an even pace would be today, and four figures give what is left, the time,
+  the pace it takes and how far ahead or behind you are. The books finished along
+  the way are shown by their covers. Ended challenges have their own section.
+- **Series are shown as shelves.** Every book of a series is there by its cover,
+  the unread ones faded, with the average rating and what you are reading now.
 - In Polish the library is now called "Biblioteczka".
 - **Statistics open with this year against the last one**, in books and pages. The
   monthly chart puts the two years side by side instead of drawing one as a line.
@@ -48,6 +54,8 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ### Fixed
 
+- Deleting a challenge asks first.
+- A challenge no longer shows as expired on its last day.
 - Editing a book no longer resets how many times it has been read.
 - A new book no longer gets 2024 as its year of publication unless you say so.
 - A date that does not exist is pointed out in the book form instead of being

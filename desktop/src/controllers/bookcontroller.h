@@ -85,7 +85,7 @@ public:
 
     Q_INVOKABLE QVariantMap getTypeDistribution();
     // Books grouped by their series field (books with no series are omitted). Each
-    // entry: { name, total, read, books:[{id,title,author,status,rating,coverImagePath}] }.
+    // entry: { name, total, read, books:[{id,title,author,status,rating,endDate,coverImagePath}] }.
     Q_INVOKABLE QVariantList getSeriesList();
 
     // Challenges

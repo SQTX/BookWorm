@@ -26,6 +26,18 @@ QtObject {
         return Translations.pages(count, language);
     }
 
+    function books(count) {
+        return Translations.books(count, language);
+    }
+
+    function days(count) {
+        return Translations.days(count, language);
+    }
+
+    function seriesCount(count) {
+        return Translations.seriesCount(count, language);
+    }
+
     function getMonthLabels() {
         return Translations.monthLabels(language);
     }

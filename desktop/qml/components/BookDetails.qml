@@ -44,7 +44,7 @@ Item {
         return known([
             { label: Theme.tr("Started"), value: Form.toDisplay(bookData.startDate) },
             { label: Theme.tr("Finished"), value: Form.toDisplay(bookData.endDate) },
-            { label: Theme.tr("Reading time"), value: span > 0 ? daysText(span) : "" },
+            { label: Theme.tr("Reading time"), value: span > 0 ? Theme.days(span) : "" },
             { label: Theme.tr("Days with reading"), value: stats.days },
             { label: Theme.tr("Pages per day"), value: stats.pace > 0 ? Math.round(stats.pace) : "" },
             { label: Theme.tr("Finish at this pace"), value: Form.toDisplay(stats.finish) },
@@ -56,7 +56,7 @@ Item {
         label: (l.direction === "lent" ? Theme.tr("With") : Theme.tr("Borrowed from")) + " " + l.counterparty,
         value: Form.toDisplay(l.loanedOn)
                + (l.returnedOn ? " \u2192 " + Form.toDisplay(l.returnedOn) : "")
-               + "  \u00B7  " + daysText(l.days)
+               + "  \u00B7  " + Theme.days(l.days)
                + (l.note ? "  \u00B7  " + l.note : "")
     }))
 
@@ -66,10 +66,6 @@ Item {
     // Rows with something to say; an unknown year is 0.
     function known(rows) {
         return rows.filter(row => row.value).map(row => ({ label: row.label, value: String(row.value) }));
-    }
-
-    function daysText(count) {
-        return count + " " + (count === 1 ? Theme.tr("day") : Theme.tr("days"));
     }
 
     Component.onCompleted: loadData()

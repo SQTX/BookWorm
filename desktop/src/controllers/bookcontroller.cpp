@@ -345,6 +345,7 @@ QVariantList BookController::getSeriesList()
         b["author"]         = book.author;
         b["status"]         = book.status;
         b["rating"]         = book.rating;
+        b["endDate"]        = book.endDate.toString(Qt::ISODate);
         b["coverImagePath"] = book.coverImagePath;
         booksBySeries[series].append(b);
 

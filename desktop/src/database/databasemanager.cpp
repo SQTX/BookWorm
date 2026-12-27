@@ -871,7 +871,7 @@ QVariantList DatabaseManager::fetchBooksForChallenge(int challengeId)
 
     QSqlQuery booksQ(m_db);
     booksQ.prepare(
-        "SELECT id, title, author, end_date FROM books "
+        "SELECT id, title, author, end_date, cover_image_path FROM books "
         "WHERE status = 'read' AND end_date IS NOT NULL "
         "AND end_date >= :start AND end_date <= :deadline "
         "ORDER BY end_date"
@@ -886,6 +886,7 @@ QVariantList DatabaseManager::fetchBooksForChallenge(int challengeId)
             entry["title"]   = booksQ.value("title").toString();
             entry["author"]  = booksQ.value("author").toString();
             entry["endDate"] = booksQ.value("end_date").toDate().toString(Qt::ISODate);
+            entry["coverImagePath"] = booksQ.value("cover_image_path").toString();
             result.append(entry);
         }
     }
