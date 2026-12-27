@@ -18,9 +18,9 @@ MouseArea {
     property real step: 120
     readonly property bool moving: glide.running
 
-    y: flickable.contentY
-    width: flickable.width
-    height: flickable.height
+    y: flickable ? flickable.contentY : 0
+    width: flickable ? flickable.width : 0
+    height: flickable ? flickable.height : 0
     z: -1
     acceptedButtons: Qt.NoButton
 

@@ -101,6 +101,7 @@ Item {
 
         // Challenge list
         Flickable {
+            id: scroller
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentWidth: width
@@ -109,7 +110,7 @@ Item {
             flickableDirection: Flickable.VerticalFlick
             boundsBehavior: Flickable.StopAtBounds
 
-            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollBar.vertical: PageScrollBar { page: challengesPage; flickable: scroller }
             WheelScroll {}
 
             ColumnLayout {

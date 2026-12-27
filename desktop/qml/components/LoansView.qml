@@ -58,7 +58,7 @@ Item {
         contentHeight: column.height
         clip: true
 
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: PageScrollBar { page: root; flickable: page }
         WheelScroll {}
 
         ColumnLayout {

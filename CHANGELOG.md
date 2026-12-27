@@ -33,6 +33,8 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ### Fixed
 
+- The scroll bar stands in the margin instead of lying over section counts and the
+  last column.
 - The name of whoever has a book no longer pushes icons over the status on its card.
 - On the Lending page, who has each book now lines up in one column.
 - Settings and the About dialog show the real version. Both had said 1.0.0 since

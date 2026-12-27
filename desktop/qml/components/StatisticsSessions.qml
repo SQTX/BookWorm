@@ -132,6 +132,7 @@ Item {
     }
 
     Flickable {
+        id: scroller
         anchors.fill: parent
         contentWidth: width
         contentHeight: mainColumn.implicitHeight
@@ -139,7 +140,7 @@ Item {
         flickableDirection: Flickable.VerticalFlick
         boundsBehavior: Flickable.StopAtBounds
 
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: PageScrollBar { flickable: scroller }
         WheelScroll {}
 
         ColumnLayout {

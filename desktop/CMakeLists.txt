@@ -87,6 +87,7 @@ qt_add_qml_module(BookWorm
         qml/components/AchievementsView.qml
         qml/components/LoansView.qml
         qml/components/LoanDialog.qml
+        qml/components/common/PageScrollBar.qml
         qml/components/common/Panel.qml
         qml/components/common/WheelScroll.qml
         qml/components/common/SectionLabel.qml

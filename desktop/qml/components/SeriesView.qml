@@ -46,6 +46,7 @@ Item {
 
         // Series list
         Flickable {
+            id: scroller
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -54,7 +55,7 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             visible: seriesPage.seriesData.length > 0
 
-            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollBar.vertical: PageScrollBar { page: seriesPage; flickable: scroller }
             WheelScroll {}
 
             Column {

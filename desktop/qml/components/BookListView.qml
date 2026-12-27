@@ -416,7 +416,7 @@ Item {
             contentHeight: gridColumn.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
 
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: PageScrollBar { page: bookListPage; flickable: gridFlickable }
             WheelScroll {}
 
             Column {

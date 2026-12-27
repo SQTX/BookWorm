@@ -296,7 +296,7 @@ Dialog {
                 contentHeight: pageStack.implicitHeight + Theme.spacingXXL * 2
                 boundsBehavior: Flickable.StopAtBounds
 
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                ScrollBar.vertical: PageScrollBar { flickable: contentFlick }
                 WheelScroll {}
 
                 // Category pages cross-fade; a hard cut between two dense panes

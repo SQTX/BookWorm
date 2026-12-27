@@ -334,6 +334,7 @@ Dialog {
 
         // ── Scrollable content ──
         Flickable {
+            id: scroller
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentWidth: width
@@ -342,7 +343,7 @@ Dialog {
             flickableDirection: Flickable.VerticalFlick
             boundsBehavior: Flickable.StopAtBounds
 
-            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollBar.vertical: PageScrollBar { flickable: scroller }
             WheelScroll {}
 
             ColumnLayout {

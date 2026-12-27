@@ -138,7 +138,7 @@ Item {
             cellWidth: width / columns
             cellHeight: 116
 
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: PageScrollBar { page: root; flickable: grid }
             WheelScroll {}
 
             delegate: Item {
