@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtCharts
 import BookWorm
+import "../logic/statistics.js" as Stats
 
 Item {
     id: statsPage
@@ -23,6 +24,11 @@ Item {
     ]
 
     readonly property var monthLabels: Theme.getMonthLabels()
+
+    // The year the comparisons are about: the filter, or this year without one.
+    readonly property int shownYear: statsProvider.selectedYear > 0 ? statsProvider.selectedYear
+                                                                    : new Date().getFullYear()
+    readonly property var genres: Stats.genres(statsProvider.genreDistribution)
 
     // Genre chart display mode: "bars" (default), "pie", or "treemap".
     property string genreChartMode: "bars"
@@ -111,6 +117,10 @@ Item {
         return out;
     }
 
+    function monthCount(months, index) {
+        return (months && months[index]) ? months[index].count : 0;
+    }
+
     function updateCharts() {
         // ── Update Pie Chart ──
         libraryPie.clear();
@@ -148,28 +158,22 @@ Item {
         }
 
         // ── Update Monthly Bar Chart ──
-        currentYearBarSet.values = [];
-        prevYearLine.clear();
-
-        var curData = statsProvider.booksPerMonthCurrentYear;
-        var prevData = statsProvider.booksPerMonthPreviousYear;
-        var maxVal = 1;
-        var curValues = [];
-
+        var current = [], previous = [], most = 0;
         for (var i = 0; i < 12; i++) {
-            var cv = (curData && curData[i]) ? curData[i].count : 0;
-            var pv = (prevData && prevData[i]) ? prevData[i].count : 0;
-            curValues.push(cv);
-            prevYearLine.append(i, pv);
-            if (cv > maxVal) maxVal = cv;
-            if (pv > maxVal) maxVal = pv;
+            current.push(statsPage.monthCount(statsProvider.booksPerMonthCurrentYear, i));
+            previous.push(statsPage.monthCount(statsProvider.booksPerMonthPreviousYear, i));
+            most = Math.max(most, current[i], previous[i]);
         }
-        currentYearBarSet.values = curValues;
-        monthlyCountAxis.max = maxVal + 1;
+        currentYearBarSet.values = current;
+        previousYearBarSet.values = previous;
+        var axis = Stats.countAxis(most);
+        monthlyCountAxis.max = axis.max;
+        monthlyCountAxis.tickCount = axis.ticks;
 
         // ── Update Genre Pie ──
         genrePie.clear();
-        var gd = statsProvider.genreDistribution;
+        // Not statsPage.genres: this handler may run before that binding updates.
+        var gd = Stats.genres(statsProvider.genreDistribution);
         for (var g = 0; g < gd.length; g++) {
             var slice = genrePie.append(gd[g].genre + " (" + gd[g].count + ")", gd[g].count);
             slice.color = statsPage.chartColors[g % statsPage.chartColors.length];
@@ -198,14 +202,22 @@ Item {
             width: parent.width
             spacing: Theme.spacingLarge
 
+            YearSummary {
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.pageMargin
+                Layout.rightMargin: Theme.pageMargin
+                Layout.topMargin: Theme.spacingLarge
+                year: statsPage.shownYear
+                booksPerYear: statsProvider.booksPerYear
+            }
+
             // ═══════════════════════════════════
-            // Section 1: Summary Cards (5 cards)
+            // Section 1: Summary Cards
             // ═══════════════════════════════════
             RowLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.pageMargin
                 Layout.rightMargin: Theme.pageMargin
-                Layout.topMargin: Theme.spacingLarge
                 spacing: Theme.spacingMedium
 
                 StatCard {
@@ -236,15 +248,6 @@ Item {
                            : "\u2014"
                     label: Theme.tr("Avg Pages/Book")
                     accent: Theme.statusReading
-                }
-
-                StatCard {
-                    Layout.fillWidth: true
-                    value: statsProvider.averageCompletionPercent > 0
-                           ? statsProvider.averageCompletionPercent.toFixed(1) + "%"
-                           : "\u2014"
-                    label: Theme.tr("Avg Completion")
-                    accent: Theme.statusPlanned
                 }
             }
 
@@ -382,58 +385,19 @@ Item {
                             }
 
                             Text {
-                                text: {
-                                    var gd = statsProvider.genreDistribution;
-                                    if (gd.length > 0) return gd[0].genre;
-                                    return "\u2014";
-                                }
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: Stats.leadingGenres(statsPage.genres) || "\u2014"
                                 color: Theme.primary
                                 font.pixelSize: Theme.fontSizeLarge
                                 font.bold: true
                             }
 
                             Text {
-                                visible: statsProvider.genreDistribution.length > 0
-                                text: {
-                                    var gd = statsProvider.genreDistribution;
-                                    if (gd.length > 0) return gd[0].count + " " + Theme.tr("books");
-                                    return "";
-                                }
+                                visible: statsPage.genres.length > 0
+                                text: visible ? statsPage.genres[0].count + " " + Theme.tr("books") : ""
                                 color: Theme.textSecondary
                                 font.pixelSize: Theme.fontSizeMedium
-                            }
-                        }
-
-                        // Divider
-                        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.divider }
-
-                        // Books read percentage
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.spacingSmall
-
-                            Text {
-                                text: Theme.tr("Read Rate")
-                                color: Theme.textSecondary
-                                font.pixelSize: Theme.fontSizeMedium
-                                font.bold: true
-                            }
-
-                            Text {
-                                text: {
-                                    if (statsProvider.totalBooks === 0) return "\u2014";
-                                    var pct = (statsProvider.totalBooksRead / statsProvider.totalBooks * 100).toFixed(1);
-                                    return pct + "%";
-                                }
-                                color: Theme.statusRead
-                                font.pixelSize: Theme.fontSizeLarge
-                                font.bold: true
-                            }
-
-                            Text {
-                                text: statsProvider.totalBooksRead + " " + Theme.tr("of") + " " + statsProvider.totalBooks + " " + Theme.tr("books")
-                                color: Theme.textSecondary
-                                font.pixelSize: Theme.fontSizeSmall
                             }
                         }
 
@@ -459,10 +423,13 @@ Item {
                     spacing: Theme.spacingSmall
 
                     Text {
-                        text: {
-                            var yr = statsProvider.selectedYear > 0 ? statsProvider.selectedYear : new Date().getFullYear();
-                            return Theme.tr("Monthly Books Read") + " (" + yr + " vs " + (yr - 1) + ")";
-                        }
+                        text: Theme.tr("Monthly Books Read") + " (" + statsPage.shownYear
+                              + " vs " + (statsPage.shownYear - 1) + ")"
+                              + (monthlyBars.hoveredMonth < 0 ? "" : "  \u00B7  "
+                                 + statsPage.monthLabels[monthlyBars.hoveredMonth] + ": "
+                                 + statsPage.monthCount(statsProvider.booksPerMonthCurrentYear, monthlyBars.hoveredMonth)
+                                 + " vs "
+                                 + statsPage.monthCount(statsProvider.booksPerMonthPreviousYear, monthlyBars.hoveredMonth))
                         color: Theme.textSecondary
                         font.pixelSize: Theme.fontSizeMedium
                         font.bold: true
@@ -509,39 +476,28 @@ Item {
                         }
 
                         BarSeries {
-                            id: currentYearBars
-                            name: String(statsProvider.selectedYear > 0 ? statsProvider.selectedYear : new Date().getFullYear())
+                            id: monthlyBars
+                            property int hoveredMonth: -1
                             axisX: monthCategoryAxis
                             axisY: monthlyCountAxis
-                            barWidth: 0.6
+                            barWidth: 0.7
+                            onHovered: (status, index) => hoveredMonth = status ? index : -1
 
                             BarSet {
+                                id: previousYearBarSet
+                                label: String(statsPage.shownYear - 1)
+                                color: Theme.textSecondary
+                                // Surface-coloured, so neighbouring bars keep a gap.
+                                borderColor: Theme.surface
+                                borderWidth: 2
+                            }
+                            BarSet {
                                 id: currentYearBarSet
-                                label: String(statsProvider.selectedYear > 0 ? statsProvider.selectedYear : new Date().getFullYear())
+                                label: String(statsPage.shownYear)
                                 color: Theme.primary
-                                borderColor: "transparent"
+                                borderColor: Theme.surface
+                                borderWidth: 2
                             }
-                        }
-
-                        // Hidden ValueAxis for LineSeries X (0-11)
-                        ValueAxis {
-                            id: lineXAxis
-                            min: -0.5
-                            max: 11.5
-                            visible: false
-                        }
-
-                        LineSeries {
-                            id: prevYearLine
-                            name: {
-                                var yr = statsProvider.selectedYear > 0 ? statsProvider.selectedYear : new Date().getFullYear();
-                                return String(yr - 1);
-                            }
-                            axisX: lineXAxis
-                            axisY: monthlyCountAxis
-                            color: Theme.statusPlanned
-                            width: 2.5
-                            style: Qt.DashLine
                         }
                     }
 
@@ -700,6 +656,38 @@ Item {
                 }
             }
 
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.pageMargin
+                Layout.rightMargin: Theme.pageMargin
+                spacing: Theme.spacingMedium
+
+                RankedBars {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: 3
+                    title: Theme.tr("Favourite authors")
+                    emptyText: Theme.tr("No author with two finished books yet")
+                    rows: statsProvider.topAuthors.map(a => ({
+                        label: a.author, count: a.count,
+                        note: a.avgRating > 0 ? a.avgRating.toFixed(1) + " \u2605" : ""
+                    }))
+                }
+
+                RankedBars {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: 2
+                    title: Theme.tr("Ratings")
+                    emptyText: Theme.tr("No ratings yet")
+                    accent: Theme.statusPlanned
+                    labelWidth: 32
+                    rows: statsProvider.ratingDistribution.map(r => ({
+                        label: r.rating + " \u2605", count: r.count
+                    }))
+                }
+            }
+
             // ═══════════════════════════════════
             // Section 5: Genre Distribution (bars / pie / treemap)
             // ═══════════════════════════════════
@@ -775,10 +763,10 @@ Item {
                         Layout.fillWidth: true
                         spacing: Theme.spacingMedium
                         visible: statsPage.genreChartMode === "bars"
-                                 && statsProvider.genreDistribution.length > 0
+                                 && statsPage.genres.length > 0
 
                         Repeater {
-                            model: statsProvider.genreDistribution
+                            model: statsPage.genres
 
                             RowLayout {
                                 required property var modelData
@@ -806,7 +794,7 @@ Item {
                                         readonly property color baseColor: statsPage.chartColors[index % statsPage.chartColors.length]
                                         width: {
                                             var maxCount = 1;
-                                            var data = statsProvider.genreDistribution;
+                                            var data = statsPage.genres;
                                             for (var i = 0; i < data.length; i++)
                                                 if (data[i].count > maxCount) maxCount = data[i].count;
                                             return Math.max(4, parent.width * (modelData.count / maxCount));
@@ -844,7 +832,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 400
                         visible: statsPage.genreChartMode === "pie"
-                                 && statsProvider.genreDistribution.length > 0
+                                 && statsPage.genres.length > 0
                         antialiasing: true
                         backgroundColor: "transparent"
                         legend.visible: false
@@ -870,10 +858,10 @@ Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 460
                         visible: statsPage.genreChartMode === "treemap"
-                                 && statsProvider.genreDistribution.length > 0
+                                 && statsPage.genres.length > 0
 
                         Repeater {
-                            model: statsPage.squarifyTreemap(statsProvider.genreDistribution,
+                            model: statsPage.squarifyTreemap(statsPage.genres,
                                                              treemapView.width, treemapView.height)
 
                             Rectangle {
@@ -940,7 +928,7 @@ Item {
 
                     // Empty state (shared by every mode)
                     Text {
-                        visible: statsProvider.genreDistribution.length === 0
+                        visible: statsPage.genres.length === 0
                         text: Theme.tr("No genre data yet")
                         color: Theme.textSecondary
                         font.italic: true

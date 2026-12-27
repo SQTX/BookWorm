@@ -21,6 +21,11 @@ Kept from v1.5.0 onward; earlier releases are described in their
 - **A book lent to somebody looks lent.** Its card is greyed out with a ribbon
   across the cover. A book borrowed from somebody stays clear, since it is here.
 - In Polish the library is now called "Biblioteczka".
+- **Statistics open with this year against the last one**, in books and pages. The
+  monthly chart puts the two years side by side instead of drawing one as a line.
+  New sections show the authors you read most and how your ratings spread. Average
+  completion and read rate are gone: the first counted every finished book as
+  100%, the second repeated the chart beside it.
 - **The right-click menu says which book it is about.** It opens with the title
   and, for a book being read, the page, the percentage and a progress bar. The
   likely action comes first and stands out, every entry has an icon, and Delete
@@ -33,6 +38,9 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ### Fixed
 
+- Statistics count every genre of a book by itself. "Adventurous, Fantasy" used to
+  be a genre of its own. "Sci-fi" and "Science Fiction" count together.
+- The monthly chart's axis shows whole numbers, each once.
 - The scroll bar stands in the margin instead of lying over section counts and the
   last column.
 - The name of whoever has a book no longer pushes icons over the status on its card.

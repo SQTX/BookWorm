@@ -109,7 +109,8 @@ public:
     // Statistics (extended)
     int totalBooks(int year = 0);
     double averagePagesPerBook(int year = 0);
-    double averageCompletionPercent(int year = 0);
+    QVariantList topAuthors(int year = 0);
+    QVariantList ratingDistribution(int year = 0);
     QVariantList booksPerYear();
     QVariantList booksPerMonthForYear(int year);
     QVariantMap statusDistribution(int year = 0);

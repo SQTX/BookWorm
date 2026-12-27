@@ -24,7 +24,8 @@ class StatisticsProvider : public QObject
     // Extended
     Q_PROPERTY(int totalBooks READ totalBooks NOTIFY dataChanged)
     Q_PROPERTY(double averagePagesPerBook READ averagePagesPerBook NOTIFY dataChanged)
-    Q_PROPERTY(double averageCompletionPercent READ averageCompletionPercent NOTIFY dataChanged)
+    Q_PROPERTY(QVariantList topAuthors READ topAuthors NOTIFY dataChanged)
+    Q_PROPERTY(QVariantList ratingDistribution READ ratingDistribution NOTIFY dataChanged)
     Q_PROPERTY(QVariantList booksPerYear READ booksPerYear NOTIFY dataChanged)
     Q_PROPERTY(QVariantList booksPerMonthCurrentYear READ booksPerMonthCurrentYear NOTIFY dataChanged)
     Q_PROPERTY(QVariantList booksPerMonthPreviousYear READ booksPerMonthPreviousYear NOTIFY dataChanged)
@@ -60,7 +61,8 @@ public:
     // Extended
     int totalBooks() const;
     double averagePagesPerBook() const;
-    double averageCompletionPercent() const;
+    QVariantList topAuthors() const;
+    QVariantList ratingDistribution() const;
     QVariantList booksPerYear() const;
     QVariantList booksPerMonthCurrentYear() const;
     QVariantList booksPerMonthPreviousYear() const;
@@ -103,7 +105,8 @@ private:
     // Extended
     int m_totalBooks = 0;
     double m_averagePagesPerBook = 0.0;
-    double m_averageCompletionPercent = 0.0;
+    QVariantList m_topAuthors;
+    QVariantList m_ratingDistribution;
     QVariantList m_booksPerYear;
     QVariantList m_booksPerMonthCurrentYear;
     QVariantList m_booksPerMonthPreviousYear;

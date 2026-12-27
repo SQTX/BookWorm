@@ -1417,27 +1417,65 @@ double DatabaseManager::averagePagesPerBook(int year)
     return 0.0;
 }
 
-double DatabaseManager::averageCompletionPercent(int year)
+// Authors of at least two finished books: one book is not a preference.
+QVariantList DatabaseManager::topAuthors(int year)
 {
+    QVariantList result;
     QSqlQuery q(m_db);
-    QString sql =
-        "SELECT COALESCE(AVG("
-        "  CASE "
-        "    WHEN status = 'read' THEN 100.0 "
-        "    WHEN status = 'reading' AND page_count > 0 THEN (current_page::FLOAT / page_count) * 100.0 "
-        "    ELSE NULL "
-        "  END"
-        "), 0) FROM books WHERE status IN ('read', 'reading')";
-    if (year > 0) {
-        sql += " AND EXTRACT(YEAR FROM COALESCE(end_date, start_date)) = :year";
-        q.prepare(sql);
-        q.bindValue(":year", year);
-    } else {
-        q.prepare(sql);
+    q.prepare(
+        "SELECT author, COUNT(*) AS count, COALESCE(AVG(NULLIF(rating, 0)), 0) AS avg_rating "
+        "FROM books "
+        "WHERE status = 'read' AND author <> '' "
+        "  AND (:allYears OR EXTRACT(YEAR FROM end_date) = :year) "
+        "GROUP BY author HAVING COUNT(*) >= 2 "
+        "ORDER BY count DESC, avg_rating DESC, author LIMIT 6"
+    );
+    q.bindValue(":allYears", year <= 0);
+    q.bindValue(":year", year);
+
+    if (!q.exec()) {
+        qWarning() << "topAuthors error:" << q.lastError().text();
+        return result;
     }
-    if (q.exec() && q.next())
-        return q.value(0).toDouble();
-    return 0.0;
+    while (q.next()) {
+        QVariantMap entry;
+        entry["author"]    = q.value("author").toString();
+        entry["count"]     = q.value("count").toInt();
+        entry["avgRating"] = q.value("avg_rating").toDouble();
+        result.append(entry);
+    }
+    return result;
+}
+
+// Every rating from 6 down to 1, including those never given; empty when nothing
+// has been rated.
+QVariantList DatabaseManager::ratingDistribution(int year)
+{
+    QVariantList result;
+    QSqlQuery q(m_db);
+    q.prepare(
+        "SELECT r.rating, COUNT(b.id) AS count "
+        "FROM generate_series(1, 6) AS r(rating) "
+        "LEFT JOIN books b ON b.rating = r.rating AND b.status = 'read' "
+        "  AND (:allYears OR EXTRACT(YEAR FROM b.end_date) = :year) "
+        "GROUP BY r.rating ORDER BY r.rating DESC"
+    );
+    q.bindValue(":allYears", year <= 0);
+    q.bindValue(":year", year);
+
+    if (!q.exec()) {
+        qWarning() << "ratingDistribution error:" << q.lastError().text();
+        return result;
+    }
+    int rated = 0;
+    while (q.next()) {
+        QVariantMap entry;
+        entry["rating"] = q.value("rating").toInt();
+        entry["count"]  = q.value("count").toInt();
+        rated += entry["count"].toInt();
+        result.append(entry);
+    }
+    return rated > 0 ? result : QVariantList();
 }
 
 QVariantList DatabaseManager::booksPerYear()

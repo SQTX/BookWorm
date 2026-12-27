@@ -69,6 +69,7 @@ qt_add_qml_module(BookWorm
         qml/theme/translations.js
         qml/logic/readingprogress.js
         qml/logic/backupreminder.js
+        qml/logic/statistics.js
         qml/components/BookCard.qml
         qml/components/BookContextMenu.qml
         qml/components/BackupReminder.qml
@@ -79,6 +80,8 @@ qt_add_qml_module(BookWorm
         qml/components/BookTableView.qml
         qml/components/StatisticsView.qml
         qml/components/StatisticsOverview.qml
+        qml/components/YearSummary.qml
+        qml/components/RankedBars.qml
         qml/components/StatisticsSessions.qml
         qml/components/ChallengesView.qml
         qml/components/SeriesView.qml
