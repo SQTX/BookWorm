@@ -697,15 +697,17 @@ bool BookController::addChallenge(const QString &name, const QString &metric, in
 }
 
 bool BookController::updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
-                                     const QString &isoDeadline)
+                                     const QString &isoStart, const QString &isoDeadline)
 {
+    const QDate start = QDate::fromString(isoStart, Qt::ISODate);
     const QDate deadline = QDate::fromString(isoDeadline, Qt::ISODate);
-    if (name.trimmed().isEmpty() || !deadline.isValid() || targetValue < 1) {
+    if (name.trimmed().isEmpty() || !start.isValid() || !deadline.isValid() || deadline < start
+        || targetValue < 1) {
         emit errorOccurred("Invalid challenge data");
         return false;
     }
     return DatabaseManager::instance().updateChallenge(id, name.trimmed(), knownMetric(metric),
-                                                       targetValue, deadline);
+                                                       targetValue, start, deadline);
 }
 
 bool BookController::deleteChallenge(int id)

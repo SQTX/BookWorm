@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import BookWorm
 import "../logic/bookform.js" as Form
+import "../logic/bookpage.js" as BookPage
 
 // Sets up a challenge, or changes one: what to count, how much, until when.
 Dialog {
@@ -30,9 +31,10 @@ Dialog {
             d.setFullYear(d.getFullYear() + count);
         return Qt.formatDate(d, "yyyy-MM-dd");
     }
-    // An ended challenge may keep its date, so it can still be renamed.
-    readonly property bool dateValid: deadline !== "" && (deadline >= today
-                                      || (original !== null && deadline === original.deadline))
+    // Only an existing challenge has a start to change; a new one starts today.
+    readonly property string start: original ? Form.toIso(startField.text) || "" : today
+    // An existing one may lie in the past: the books finished then still count.
+    readonly property bool dateValid: start !== "" && deadline !== "" && deadline >= start
     readonly property bool valid: nameField.text.trim() !== "" && Form.toNumber(targetField.text) > 0
                                   && dateValid
 
@@ -68,6 +70,7 @@ Dialog {
         byPeriod = !original;
         countField.text = "3";
         unitSelect.value = "month";
+        startField.text = original ? Form.toDisplay(original.createdAt) : "";
         dateField.text = original ? Form.toDisplay(original.deadline) : "";
     }
     onOpened: nameField.forceActiveFocus()
@@ -156,8 +159,20 @@ Dialog {
                 }
             }
             FormField {
+                visible: dialog.original !== null
+                label: Theme.tr("From")
+                FormInput {
+                    id: startField
+                    objectName: "start"
+                    placeholderText: "DD-MM-YYYY"
+                    maximumLength: 10
+                    validator: RegularExpressionValidator { regularExpression: /[0-9.\/\-]*/ }
+                    valid: activeFocus || dialog.start !== ""
+                }
+            }
+            FormField {
                 visible: !dialog.byPeriod
-                label: Theme.tr("End date")
+                label: dialog.original ? Theme.tr("To") : Theme.tr("End date")
                 FormInput {
                     id: dateField
                     objectName: "date"
@@ -176,10 +191,12 @@ Dialog {
 
             Text {
                 Layout.fillWidth: true
-                text: dialog.deadline === "" ? ""
-                    : !dialog.dateValid ? Theme.tr("This date has already passed")
+                text: dialog.deadline === "" || dialog.start === "" ? ""
+                    : !dialog.dateValid ? (dialog.original ? Theme.tr("The end is before the start")
+                                                           : Theme.tr("This date has already passed"))
+                    : dialog.original ? Theme.tr("Length") + ": " + Theme.days(BookPage.daysBetween(dialog.start, dialog.deadline))
                     : Theme.tr("Deadline:") + " " + Form.toDisplay(dialog.deadline)
-                color: dialog.deadline !== "" && !dialog.dateValid ? Theme.error : Theme.textSecondary
+                color: dialog.start !== "" && dialog.deadline !== "" && !dialog.dateValid ? Theme.error : Theme.textSecondary
                 font.pixelSize: Theme.fontSizeMedium
                 elide: Text.ElideRight
             }
@@ -196,7 +213,8 @@ Dialog {
                     var name = nameField.text.trim();
                     var target = Form.toNumber(targetField.text);
                     var ok = dialog.original
-                        ? bookController.updateChallenge(dialog.original.id, name, dialog.metric, target, dialog.deadline)
+                        ? bookController.updateChallenge(dialog.original.id, name, dialog.metric, target,
+                                                         dialog.start, dialog.deadline)
                         : bookController.addChallenge(name, dialog.metric, target,
                         dialog.byPeriod ? "" : dialog.deadline,
                         dialog.byPeriod ? unitSelect.value : "custom",

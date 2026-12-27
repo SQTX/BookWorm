@@ -276,6 +276,11 @@ var _pl = {
     "Delete from history": "Usuń z historii",
 
     // ── Challenges and series ──
+    "From": "Od",
+    "To": "Do",
+    "Length": "Długość",
+    "The end is before the start": "Koniec jest przed początkiem",
+    "Until it starts": "Do startu",
     "New series": "Nowa seria",
     "Name of the series": "Nazwa serii",
     "Edit series": "Edytuj serię",

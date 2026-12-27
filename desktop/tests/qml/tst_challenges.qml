@@ -18,8 +18,8 @@ Item {
             return [{ id: 4, title: "Diuna", author: "Herbert", endDate: "2026-03-01", coverImagePath: "" }];
         }
         function deleteChallenge(id) { page.calls.push("delete " + id); page.list = []; }
-        function updateChallenge(id, name, metric, target, date) {
-            page.calls.push(["update", id, name, metric, target, date].join("|"));
+        function updateChallenge(id, name, metric, target, start, date) {
+            page.calls.push(["update", id, name, metric, target, start, date].join("|"));
             return true;
         }
         function addChallenge(name, metric, target, date, unit, count) {
@@ -149,25 +149,46 @@ Item {
             verify(findChild(form.contentItem, "metric-pages").selected);
             verify(!findChild(form.contentItem, "count").visible);
             mouseClick(findChild(form.contentItem, "create"));
-            compare(page.calls, ["update|5|2026|pages|900|" + page.iso(100)]);
+            compare(page.calls, ["update|5|2026|pages|900|" + page.iso(-100) + "|" + page.iso(100)]);
         }
-        function test_edit_changes_target_and_date() {
+        function test_edit_changes_target_and_dates() {
             var form = edit(make());
+            findChild(form.contentItem, "start").text = "01-01-2026";
             findChild(form.contentItem, "target").text = "12";
             findChild(form.contentItem, "date").text = "31-12-2099";
             mouseClick(findChild(form.contentItem, "create"));
-            compare(page.calls, ["update|5|2026|books|12|2099-12-31"]);
+            compare(page.calls, ["update|5|2026|books|12|2026-01-01|2099-12-31"]);
         }
-        function test_ended_challenge_can_be_renamed_but_not_moved_to_the_past() {
-            page.list = [page.challenge({ deadline: page.iso(-3) })];
+        function test_edit_needs_the_start_before_the_end() {
             var form = edit(make());
-            findChild(form.contentItem, "date").text = "01-01-2020";
+            var start = findChild(form.contentItem, "start"), end = findChild(form.contentItem, "date");
+            for (var pair of [["02-01-2020", "01-01-2020"], ["", "01-01-2020"], ["31-02-2020", "01-05-2020"]]) {
+                start.text = pair[0];
+                end.text = pair[1];
+                mouseClick(findChild(form.contentItem, "create"));
+                compare(page.calls, [], pair.join(" "));
+            }
+            // A window that is already over is fine: the books in it still count.
+            start.text = "01-01-2020";
             mouseClick(findChild(form.contentItem, "create"));
-            compare(page.calls, []);
-            findChild(form.contentItem, "date").text = page.iso(-3).split("-").reverse().join("-");
-            findChild(form.contentItem, "name").text = "Lato";
-            mouseClick(findChild(form.contentItem, "create"));
-            compare(page.calls, ["update|5|Lato|books|11|" + page.iso(-3)]);
+            compare(page.calls, ["update|5|2026|books|11|2020-01-01|2020-05-01"]);
+        }
+        function test_edit_fields_are_equal() {
+            var form = edit(make());
+            waitForRendering(form.contentItem);
+            var width = findChild(form.contentItem, "target").width;
+            fuzzyCompare(findChild(form.contentItem, "start").width, width, 1);
+            fuzzyCompare(findChild(form.contentItem, "date").width, width, 1);
+        }
+        function test_future_start_is_not_behind() {
+            var i = info({ currentValue: 0, progress: 0 }, "2026-09-28");
+            compare(i.state, "upcoming");
+            compare(i.daysToStart, 3);
+            compare(i.expected, 0);
+            compare(i.ahead, 0);
+            compare(i.perDay, 1);   // ten books over the ten days of the challenge
+            page.list = [page.challenge({ createdAt: page.iso(3), currentValue: 0, progress: 0 })];
+            compare(make().running.length, 1);
         }
         function test_new_after_edit_starts_empty() {
             var v = make();
