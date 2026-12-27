@@ -22,6 +22,12 @@ QtObject {
         return Translations.typeLabel(typeKey, language);
     }
 
+    // A number the way the interface language writes it: 19 809 and 4,7 in Polish.
+    function number(value, decimals) {
+        return Number(value).toLocaleString(Qt.locale(language === "pl" ? "pl_PL" : "en_US"),
+                                            "f", decimals || 0);
+    }
+
     function pages(count) {
         return Translations.pages(count, language);
     }

@@ -16,11 +16,17 @@ TestCase {
     function test_summary_shows_both_years() {
         var s = createTemporaryObject(summary, this, { year: 2026,
             booksPerYear: [{ year: 2026, count: 9, totalPages: 3180 }, { year: 2025, count: 10, totalPages: 4276 }] });
-        compare(findChild(s, "year").text, "2026");
+        compare(findChild(s, "booksTitle").text, "Książki w 2026");
         compare(findChild(s, "books").text, "9");
-        compare(findChild(s, "pages").text, "3180");
-        compare(findChild(s, "previousBooks").text, "Książki · 2025: 10");
-        compare(findChild(s, "previousPages").text, "Strony · 2025: 4276");
+        compare(findChild(s, "previousBooks").text, "10");
+        compare(findChild(s, "pagesTitle").text, "Strony w 2026");
+        compare(findChild(s, "pages").text.replace(/\s/g, ""), "3180");
+        compare(findChild(s, "previousPages").text.replace(/\s/g, ""), "4276");
+        // Bars share one scale: the larger year fills its track.
+        waitForRendering(s);
+        var now = findChild(s, "booksBar"), before = findChild(s, "previousBooksBar");
+        fuzzyCompare(before.width, before.parent.width, 1);
+        fuzzyCompare(now.width, now.parent.width * 0.9, 1);
         verify(s.implicitHeight > 0);
     }
 

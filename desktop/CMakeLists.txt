@@ -93,6 +93,9 @@ qt_add_qml_module(BookWorm
         qml/components/StatisticsView.qml
         qml/components/StatisticsOverview.qml
         qml/components/YearSummary.qml
+        qml/components/LibraryShares.qml
+        qml/components/StatisticsSummary.qml
+        qml/components/StatisticsLists.qml
         qml/components/RankedBars.qml
         qml/components/StatisticsSessions.qml
         qml/components/ChallengesView.qml

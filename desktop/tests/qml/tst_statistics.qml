@@ -33,6 +33,26 @@ TestCase {
         compare(Stats.leadingGenres([]), "");
     }
 
+    function test_shares_data() {
+        return [
+            { tag: "in reading order, empty ones left out", counts: { planned: 1, read: 3, reading: 0 },
+              out: "read:3:75|planned:1:25" },
+            { tag: "percents add up to a hundred", counts: { read: 1, reading: 1, planned: 1 },
+              out: "read:1:34|reading:1:33|planned:1:33" },
+            { tag: "abandoned books count too", counts: { read: 1, abandoned: 1 }, out: "read:1:50|abandoned:1:50" },
+            { tag: "nothing", counts: { read: 0 }, out: "" }
+        ];
+    }
+    function test_shares(d) {
+        compare(Stats.shares(d.counts).map(s => [s.status, s.count, s.percent].join(":")).join("|"), d.out);
+    }
+    function test_shares_make_a_full_circle() {
+        var s = Stats.shares({ read: 59, reading: 17, planned: 29 });
+        compare(s[0].from, 0);
+        fuzzyCompare(s[1].from, s[0].sweep, 0.001);
+        fuzzyCompare(s[2].from + s[2].sweep, 360, 0.001);
+    }
+
     function test_year_against_the_one_before() {
         var rows = [{ year: 2026, count: 9, totalPages: 3180 }, { year: 2025, count: 10, totalPages: 4276 }];
         var y = Stats.yearComparison(rows, 2026);
