@@ -158,7 +158,9 @@ done
 [[ -n "$started" ]] && sleep 3
 if [[ -n "$started" ]] && kill -0 "$PID" 2>/dev/null; then
     ok "starts with Homebrew unreadable"
-    if vmmap -w "$PID" > "$OUT/maps" 2>/dev/null && grep -q "$APP/Contents/Frameworks" "$OUT/maps"; then
+    # Matched from the bundle's name on: vmmap shortens /private/tmp to /tmp.
+    if vmmap -w "$PID" > "$OUT/maps" 2>/dev/null \
+            && grep -q "/$(basename "$APP")/Contents/Frameworks/" "$OUT/maps"; then
         grep -oE '/opt/homebrew/.*' "$OUT/maps" | sort -u > "$OUT/loaded"
         report "nothing from Homebrew is in the running process" "$OUT/loaded"
     else
