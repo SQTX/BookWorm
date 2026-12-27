@@ -22,6 +22,10 @@ QtObject {
         return Translations.typeLabel(typeKey, language);
     }
 
+    function pages(count) {
+        return Translations.pages(count, language);
+    }
+
     function getMonthLabels() {
         return Translations.monthLabels(language);
     }

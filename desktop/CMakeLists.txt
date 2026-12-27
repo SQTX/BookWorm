@@ -63,7 +63,10 @@ qt_add_qml_module(BookWorm
         qml/Main.qml
         qml/theme/Theme.qml
         qml/theme/translations.js
+        qml/logic/readingprogress.js
         qml/components/BookCard.qml
+        qml/components/BookContextMenu.qml
+        qml/components/UpdatePageDialog.qml
         qml/components/BookForm.qml
         qml/components/BookDetails.qml
         qml/components/BookListView.qml
@@ -111,6 +114,8 @@ qt_add_qml_module(BookWorm
         src/img/icons/status-abondoned.svg
         src/img/icons/achievements.svg
         src/img/icons/lending.svg
+        src/img/icons/edit.svg
+        src/img/icons/delete.svg
         # Achievement artwork and its sound. A file sitting on disk but missing
         # from this list is not in the qrc, and fails silently at runtime — so
         # every new achievement icon has to be added here as well as dropped in
