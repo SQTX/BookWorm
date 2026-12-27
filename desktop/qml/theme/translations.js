@@ -1,13 +1,13 @@
 .pragma library
 
 var _pl = {
-    "Which library should win?": "Która biblioteka ma wygrać?",
+    "Which library should win?": "Która biblioteczka ma wygrać?",
     "The server already has %1 book(s) and this computer has %2. They cannot be matched automatically — books added on different machines get different identities, so uploading would create duplicates rather than merge.": "Serwer ma już %1 książek, a ten komputer %2. Nie da się ich dopasować automatycznie — książki dodane na różnych urządzeniach mają różne tożsamości, więc wysłanie utworzyłoby duplikaty zamiast scalić.",
     "Download from server": "Pobierz z serwera",
     "Upload from here": "Wyślij stąd",
     "Cancel": "Anuluj",
 
-    "Disconnected. Your library on this computer is unchanged.": "Rozłączono. Biblioteka na tym komputerze bez zmian.",
+    "Disconnected. Your library on this computer is unchanged.": "Rozłączono. Biblioteczka na tym komputerze bez zmian.",
     "Cancelled. Nothing was changed.": "Anulowano. Nic nie zostało zmienione.",
     "Connected. Nothing to synchronise yet.": "Połączono. Nie ma jeszcze czego synchronizować.",
     "Synchronised.": "Zsynchronizowano.",
@@ -21,10 +21,10 @@ var _pl = {
     "Sync now": "Synchronizuj",
     "Disconnect": "Rozłącz",
     "Waiting to be sent: %1": "Oczekuje na wysłanie: %1",
-    "BookWorm works entirely on this computer. Connect a server only if you want the same library on another device.": "BookWorm działa w całości na tym komputerze. Podłącz serwer tylko wtedy, gdy chcesz mieć tę samą bibliotekę na innym urządzeniu.",
+    "BookWorm works entirely on this computer. Connect a server only if you want the same library on another device.": "BookWorm działa w całości na tym komputerze. Podłącz serwer tylko wtedy, gdy chcesz mieć tę samą biblioteczkę na innym urządzeniu.",
     "Signing in…": "Logowanie…",
     "Checking the server…": "Sprawdzanie serwera…",
-    "Uploading your library…": "Wysyłanie biblioteki…",
+    "Uploading your library…": "Wysyłanie biblioteczki…",
     "Downloading…": "Pobieranie…",
     "Synchronising…": "Synchronizacja…",
     "Synchronise now": "Synchronizuj teraz",
@@ -46,7 +46,7 @@ var _pl = {
     "Language": "Język",
     "The interface language changes immediately — no restart needed.":
         "Język interfejsu zmienia się od razu — restart nie jest potrzebny.",
-    "Library layout": "Układ biblioteki",
+    "Library layout": "Układ biblioteczki",
     "Fitted to the window width": "Dopasowane do szerokości okna",
     "Fixed number of columns": "Stała liczba kolumn",
     "Flagged books get their own section on top":
@@ -61,7 +61,7 @@ var _pl = {
     "A backup is a ZIP with the full database, every cover image and a manifest. CSV export is not a backup.":
         "Kopia zapasowa to ZIP z pełną bazą danych, wszystkimi okładkami i manifestem. Eksport CSV to nie jest kopia zapasowa.",
     "Restoring replaces your entire library with the contents of an archive. A safety backup is taken first.":
-        "Przywracanie zastępuje całą bibliotekę zawartością archiwum. Najpierw tworzona jest kopia bezpieczeństwa.",
+        "Przywracanie zastępuje całą biblioteczkę zawartością archiwum. Najpierw tworzona jest kopia bezpieczeństwa.",
     "Import and export": "Import i eksport",
     "Danger zone": "Strefa ryzyka",
     "Import": "Importuj",
@@ -71,31 +71,27 @@ var _pl = {
     "Add books from a CSV file. Existing books are kept.":
         "Dodaje książki z pliku CSV. Istniejące książki zostają zachowane.",
     "Quotes, highlights, summaries and reviews for the whole library in one file.":
-        "Cytaty, zaznaczenia, streszczenia i recenzje z całej biblioteki w jednym pliku.",
+        "Cytaty, zaznaczenia, streszczenia i recenzje z całej biblioteczki w jednym pliku.",
     "Deletes every book, tag, quote, challenge and reading session. This cannot be undone.":
         "Usuwa każdą książkę, tag, cytat, wyzwanie i sesję czytania. Operacja jest nieodwracalna.",
     "Reset": "Wyczyść",
     "Changes are saved as you make them": "Zmiany zapisują się na bieżąco",
 
     // ── Empty states ──
-    "Your library is empty": "Twoja biblioteka jest pusta",
+    "Your library is empty": "Twoja biblioteczka jest pusta",
     "Add your first book to start tracking what you read.":
         "Dodaj pierwszą książkę, aby zacząć śledzić swoje czytanie.",
     "Try a different search term, or clear the filters.":
         "Spróbuj innej frazy albo wyczyść filtry.",
     "Clear filters": "Wyczyść filtry",
     "Add Book": "Dodaj książkę",
-    "Fill in the Series field on a book and it will show up here, grouped with the rest of its cycle.":
-        "Uzupełnij pole Seria przy książce, a pojawi się tutaj razem z resztą cyklu.",
     "No challenges yet": "Brak wyzwań",
     "New challenge": "Nowe wyzwanie",
     "Set a target — books, pages, or pages per day — and a deadline, and track how you are doing against it.":
         "Ustaw cel — książki, strony lub strony dziennie — oraz termin, i śledź swoje postępy.",
-    "active": "aktywne",
-    "completed": "ukończone",
 
     // ── Navigation ──
-    "Library": "Biblioteka",
+    "Library": "Biblioteczka",
     "Table": "Tabela",
     "Statistics": "Statystyki",
     "Challenges": "Wyzwania",
@@ -129,7 +125,7 @@ var _pl = {
     "psql not found — restore unavailable": "Nie znaleziono psql — przywracanie niedostępne",
     "Restore replaces everything": "Przywracanie zastąpi wszystko",
     "Every book currently in your library will be permanently replaced by the contents of this archive. This action cannot be undone.":
-        "Każda książka w Twojej bibliotece zostanie trwale zastąpiona zawartością tej kopii. Ta operacja jest nieodwracalna.",
+        "Każda książka w Twojej biblioteczce zostanie trwale zastąpiona zawartością tej kopii. Ta operacja jest nieodwracalna.",
     "Books now": "Książek teraz",
     "Books in archive": "Książek w kopii",
     "Safety backup will be written to": "Kopia bezpieczeństwa trafi do",
@@ -216,8 +212,8 @@ var _pl = {
     "Edit Book": "Edytuj książkę",
     "Title *": "Tytuł *",
     "Author *": "Autor *",
-    "Type:": "Typ:",
-    "Technical book / Textbook": "Książka techniczna / Podręcznik",
+    "Technical": "Techniczna",
+    "Format": "Forma",
     "Priority": "Priorytet",
     "Set Priority": "Ustaw priorytet",
     "Remove Priority": "Usuń priorytet",
@@ -231,23 +227,32 @@ var _pl = {
     "Very good": "Bardzo dobra",
     "Excellent": "Wybitna",
     "Not rated": "Bez oceny",
-    "DETAILS": "SZCZEGÓŁY",
+    "Details": "Szczegóły",
+    "Genres": "Gatunki",
+    "Write dates as DD-MM-YYYY": "Wpisz datę jako DD-MM-YYYY",
+    "Polish": "Polski",
+    "English": "Angielski",
+    "German": "Niemiecki",
+    "French": "Francuski",
+    "Spanish": "Hiszpański",
+    "Italian": "Włoski",
+    "Russian": "Rosyjski",
+    "Japanese": "Japoński",
+    "Chinese": "Chiński",
+    "Korean": "Koreański",
     "Language": "Język",
     "Series": "Seria",
-    "Series name...": "Nazwa serii...",
+    "Series name": "Seria",
     "Published Year": "Rok wydania",
     "Current page": "Aktualna strona",
     "ISBN": "ISBN",
     "Publisher": "Wydawca",
-    "Publisher name": "Nazwa wydawcy",
-    "Select genre...": "Wybierz gatunek...",
     "Search or add genre...": "Szukaj lub dodaj gatunek...",
-    "READING DATES": "DATY CZYTANIA",
     "Started": "Rozpoczęto",
     "Finished": "Zakończono",
     "Set today": "Ustaw dziś",
+    "Notes": "Notatki",
     "NOTES": "NOTATKI",
-    "Your thoughts about the book...": "Twoje przemyślenia o książce...",
     "Title is required": "Tytuł jest wymagany",
     "Author is required": "Autor jest wymagany",
     "Add Book": "Dodaj książkę",
@@ -256,7 +261,76 @@ var _pl = {
     "Change": "Zmień",
     "Select Cover Image": "Wybierz okładkę",
 
+    // ── Challenges, achievements, lending ──
+    "Edit challenge": "Edytuj wyzwanie",
+    "Almost there": "Najbliżej zdobycia",
+    "Your library": "Twoja biblioteka",
+    "Books read this year": "Przeczytane w tym roku",
+    "Whole series": "Całe serie",
+    "Days in a row": "Dni z rzędu",
+    "Read again": "Przeczytane ponownie",
+    "Rated books": "Ocenione książki",
+    "Quotes and highlights": "Cytaty i zakreślenia",
+    "It is back": "Wróciła",
+    "Given back": "Oddana",
+    "Delete from history": "Usuń z historii",
+
+    // ── Challenges and series ──
+    "New series": "Nowa seria",
+    "Name of the series": "Nazwa serii",
+    "Edit series": "Edytuj serię",
+    "Find a book": "Znajdź książkę",
+    "Title, author or series": "Tytuł, autor lub seria",
+    "No books found": "Nie znaleziono książek",
+    "A series with this name already exists": "Seria o tej nazwie już istnieje",
+    "With no books the series will disappear. The books stay.": "Bez książek seria zniknie z listy. Książki zostaną.",
+    "Selected": "Zaznaczone",
+    "moved from another series": "przeniesione z innej serii",
+    "Give a series a name and mark the books that belong to it.": "Nadaj serii nazwę i zaznacz książki, które do niej należą.",
+    "Active": "Aktywne",
+    "Still to go": "Zostało",
+    "Target reached": "Cel osiągnięty",
+    "Time left": "Do końca",
+    "Last day": "Ostatni dzień",
+    "Time is up": "Termin minął",
+    "Pace needed": "Potrzebne tempo",
+    "every": "co",
+    "a day": "dziennie",
+    "Against the plan": "Względem planu",
+    "On plan": "Zgodnie z planem",
+    "ahead": "do przodu",
+    "behind": "do tyłu",
+    "The line marks where an even pace would be today.": "Kreska pokazuje, gdzie byłoby dziś równe tempo.",
+    "Finished in this time": "Ukończone w tym czasie",
+    "Past challenges": "Zakończone wyzwania",
+    "Delete challenge": "Usuń wyzwanie",
+    "What counts": "Co liczymy",
+    "For how long": "Na jak długo",
+    "Unit": "Jednostka",
+    "This date has already passed": "Ta data już minęła",
+    "read to the end": "przeczytane w całości",
+    "Read to the end": "Przeczytana w całości",
+    "Now reading": "Teraz czytasz",
+    "Waiting": "Czeka",
+
     // ── BookDetails ──
+    "About the book": "O książce",
+    "Reading history": "Czytanie",
+    "Reading time": "Czas czytania",
+    "Days with reading": "Dni z czytaniem",
+    "Finish at this pace": "Koniec w tym tempie",
+    "Times read": "Ile razy przeczytana",
+    "Quotes": "Cytaty",
+    "Highlights": "Fragmenty",
+    "Book summary": "Podsumowanie",
+    "Page": "Strona",
+    "Not started yet": "Jeszcze nie zaczęta",
+    "No dates or sessions yet": "Brak dat i sesji czytania",
+    "Dates, pace and every reading day will show up here.": "Tu pojawią się daty, tempo i każdy dzień czytania.",
+    "Pages on the last reading days": "Strony w ostatnich dniach czytania",
+    "Keep the sentences worth coming back to.": "Zachowaj zdania, do których warto wracać.",
+    "Mark a place in the book and what you want to remember from it.": "Zaznacz miejsce w książce i to, co chcesz z niego zapamiętać.",
+    "Anything worth writing down...": "Wszystko, co warto zapisać...",
     "Back": "Wróć",
     "Edit": "Edytuj",
     "Delete": "Usuń",
@@ -297,13 +371,15 @@ var _pl = {
     "Books Read": "Przeczytane",
     "Pages Read": "Przeczytane strony",
     "Avg Pages/Book": "Śr. stron/książkę",
-    "Avg Completion": "Śr. ukończenie",
-    "Library Composition": "Skład biblioteki",
-    "No books in library yet": "Brak książek w bibliotece",
+    "Library Composition": "Skład biblioteczki",
+    "No books in library yet": "Brak książek w biblioteczce",
     "Average Rating": "Średnia ocena",
     "Top Genre": "Najczęstszy gatunek",
     "books": "książek",
-    "Read Rate": "Wskaźnik przeczytania",
+    "Favourite authors": "Ulubieni autorzy",
+    "No author with two finished books yet": "Żaden autor nie ma jeszcze dwóch przeczytanych książek",
+    "Ratings": "Oceny",
+    "No ratings yet": "Brak ocen",
     "of": "z",
     "Monthly Books Read": "Miesięczna liczba przeczytanych",
     "No monthly data yet": "Brak danych miesięcznych",
@@ -334,20 +410,15 @@ var _pl = {
     "No reading sessions yet": "Brak sesji czytania",
     "Sessions are recorded when you add pages": "Sesje są zapisywane, gdy dodajesz strony",
     "All tags": "Wszystkie tagi",
-    "Challenge type": "Typ wyzwania",
     "Books read": "Przeczytane książki",
     "Number of pages": "Liczba stron",
-    "Target pages per day": "Cel stron dziennie",
     "Timeframe": "Okres",
     "Period": "Przedział",
     "End date": "Data końcowa",
     "years": "lata",
     "To go:": "Zostało:",
-    "target": "cel",
     "now": "teraz",
-    "left": "zostało",
     "Series": "Serie",
-    "series": "serii",
     "No series yet": "Brak serii",
     "Undo": "Cofnij",
     "Deleted": "Usunięto",
@@ -373,20 +444,11 @@ var _pl = {
     // ── ChallengesView ──
     "Completed": "Ukończone",
     "Expired": "Wygasłe",
-    "Due:": "Termin:",
-    "Elapsed:": "Upłynęło:",
-    "Remaining:": "Pozostało:",
-    "< 1 day": "< 1 dzień",
-    "1 day": "1 dzień",
     "days": "dni",
-    "1 month": "1 miesiąc",
     "months": "miesięcy",
-    "expired": "wygasłe",
     "Avg pages/day to finish:": "Śr. stron/dzień do ukończenia:",
     "done!": "ukończone!",
     "pages/day": "stron/dzień",
-    "Hide books": "Ukryj książki",
-    "Show books": "Pokaż książki",
     "No challenges yet. Click + to create one!": "Brak wyzwań. Kliknij + aby utworzyć!",
     "New Challenge": "Nowe wyzwanie",
     "Challenge name": "Nazwa wyzwania",
@@ -436,11 +498,8 @@ var _pl = {
     // ── Lending ──
     "Lending": "Wypożyczenia",
     "Lent out": "Wypożyczone",
-    "lent out": "wypożyczonych",
     "Borrowed": "Pożyczone",
-    "borrowed": "pożyczonych",
     "Returned": "Zwrócone",
-    "Direction": "Kierunek",
     "I lent it out": "Pożyczyłem komuś",
     "I borrowed it": "Pożyczyłem od kogoś",
     "Who has it": "Kto ma",
@@ -450,6 +509,7 @@ var _pl = {
     "optional": "opcjonalne",
     "Lend or borrow…": "Pożycz…",
     "Mark as returned": "Oznacz jako zwróconą",
+    "On loan": "Wypożyczona",
     "Already on loan": "Już wypożyczona",
     "This book is already recorded as being with somebody.":
         "Ta książka jest już zapisana jako będąca u kogoś.",
@@ -459,16 +519,14 @@ var _pl = {
     "Nothing is out on loan": "Nic nie jest wypożyczone",
     "Right-click a book, or open it, to record that it changed hands.":
         "Kliknij książkę prawym przyciskiem albo otwórz ją, by zapisać, że zmieniła właściciela.",
-    "Nothing here": "Nic tutaj",
     "Show history": "Pokaż historię",
     "Hide history": "Ukryj historię",
     "This book has never left the shelf.": "Ta książka nigdy nie opuściła półki.",
     "With": "U",
-    "with": "u",
-    "from": "od",
+    "with": "u:",
+    "from": "od:",
     "Borrowed from": "Pożyczona od",
     "since": "od",
-    // "days" is already defined above, for the challenge countdown.
 
     // ── Achievements ──
     //
@@ -478,11 +536,9 @@ var _pl = {
     // English rather than breaking, which is the intended failure.
     "Achievements": "Osiągnięcia",
     "Achievement unlocked": "Osiągnięcie zdobyte",
-    "unlocked": "zdobytych",
     "Unlocked": "Zdobyte",
     "Locked": "Zablokowane",
     "NEW": "NOWE",
-    "shown": "pokazane",
     // "All" is already defined above, for the statistics year filter.
     "Nothing unlocked yet": "Nic jeszcze nie zdobyte",
     "Everything is unlocked": "Wszystko zdobyte",
@@ -490,19 +546,19 @@ var _pl = {
     "There is nothing left to earn": "Nie ma już czego zdobywać",
 
     "A Shelf Begins": "Półka się zaczyna",
-    "Ten books in your library": "Dziesięć książek w bibliotece",
+    "Ten books in your library": "Dziesięć książek w biblioteczce",
     "Filling Out": "Zapełnia się",
-    "Twenty-five books in your library": "Dwadzieścia pięć książek w bibliotece",
+    "Twenty-five books in your library": "Dwadzieścia pięć książek w biblioteczce",
     "A Proper Collection": "Prawdziwa kolekcja",
-    "Fifty books in your library": "Pięćdziesiąt książek w bibliotece",
+    "Fifty books in your library": "Pięćdziesiąt książek w biblioteczce",
     "Private Library": "Biblioteka domowa",
-    "A hundred books in your library": "Sto książek w bibliotece",
+    "A hundred books in your library": "Sto książek w biblioteczce",
     "Wall to Wall": "Od ściany do ściany",
-    "Two hundred and fifty books in your library": "Dwieście pięćdziesiąt książek w bibliotece",
+    "Two hundred and fifty books in your library": "Dwieście pięćdziesiąt książek w biblioteczce",
     "You Need Another Room": "Potrzebujesz kolejnego pokoju",
-    "Five hundred books in your library": "Pięćset książek w bibliotece",
+    "Five hundred books in your library": "Pięćset książek w biblioteczce",
     "Load-Bearing": "Ściana nośna",
-    "A thousand books in your library": "Tysiąc książek w bibliotece",
+    "A thousand books in your library": "Tysiąc książek w biblioteczce",
 
     "The First One": "Pierwsza",
     "Finish your first book": "Skończ pierwszą książkę",
@@ -567,7 +623,7 @@ var _pl = {
     "Worth Another Look": "Warto wrócić",
     "Read a book for the second time": "Przeczytaj książkę po raz drugi",
     "Old Friends": "Starzy znajomi",
-    "Reread five times over your library": "Przeczytaj ponownie pięć razy w całej bibliotece",
+    "Reread five times over your library": "Przeczytaj ponownie pięć razy w całej biblioteczce",
 
     "An Opinion on Everything": "Opinia o wszystkim",
     "Rate twenty-five books you have finished": "Oceń dwadzieścia pięć skończonych książek",
@@ -602,14 +658,31 @@ function typeLabel(typeKey, lang) {
     return label;
 }
 
-// A page count with its noun: 1 strona, 2 strony, 5 stron, 12 stron, 22 strony.
-function pages(n, lang) {
+// A number with its noun. Polish has three forms: 1 strona, 2 strony, 5 stron
+// (and 12 stron, 22 strony).
+function _counted(n, lang, en, pl) {
     if (lang !== "pl")
-        return n + (n === 1 ? " page" : " pages");
+        return n + " " + en[n === 1 ? 0 : 1];
     if (n === 1)
-        return n + " strona";
+        return n + " " + pl[0];
     var few = n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14);
-    return n + (few ? " strony" : " stron");
+    return n + " " + pl[few ? 1 : 2];
+}
+
+function pages(n, lang) {
+    return _counted(n, lang, ["page", "pages"], ["strona", "strony", "stron"]);
+}
+
+function books(n, lang) {
+    return _counted(n, lang, ["book", "books"], ["książka", "książki", "książek"]);
+}
+
+function days(n, lang) {
+    return _counted(n, lang, ["day", "days"], ["dzień", "dni", "dni"]);
+}
+
+function seriesCount(n, lang) {
+    return _counted(n, lang, ["series", "series"], ["seria", "serie", "serii"]);
 }
 
 // Month labels

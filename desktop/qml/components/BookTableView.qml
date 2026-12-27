@@ -235,7 +235,8 @@ Item {
             model: bookController.model
             boundsBehavior: Flickable.StopAtBounds
 
-            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollBar.vertical: PageScrollBar { flickable: tableList }
+            WheelScroll {}
 
             delegate: Rectangle {
                 id: rowDelegate

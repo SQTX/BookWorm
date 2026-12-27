@@ -58,13 +58,13 @@ Owning, not reading — these fire on acquisition, so they are the first thing a
 
 | Filename | Title | Tytuł | Description | Opis | Target |
 | --- | --- | --- | --- | --- | ---: |
-| `library_10.png` | A Shelf Begins | Półka się zaczyna | Ten books in your library | Dziesięć książek w bibliotece | 10 |
-| `library_25.png` | Filling Out | Zapełnia się | Twenty-five books in your library | Dwadzieścia pięć książek w bibliotece | 25 |
-| `library_50.png` | A Proper Collection | Prawdziwa kolekcja | Fifty books in your library | Pięćdziesiąt książek w bibliotece | 50 |
-| `library_100.png` | Private Library | Biblioteka domowa | A hundred books in your library | Sto książek w bibliotece | 100 |
-| `library_250.png` | Wall to Wall | Od ściany do ściany | Two hundred and fifty books in your library | Dwieście pięćdziesiąt książek w bibliotece | 250 |
-| `library_500.png` | You Need Another Room | Potrzebujesz kolejnego pokoju | Five hundred books in your library | Pięćset książek w bibliotece | 500 |
-| `library_1000.png` | Load-Bearing | Ściana nośna | A thousand books in your library | Tysiąc książek w bibliotece | 1,000 |
+| `library_10.png` | A Shelf Begins | Półka się zaczyna | Ten books in your library | Dziesięć książek w biblioteczce | 10 |
+| `library_25.png` | Filling Out | Zapełnia się | Twenty-five books in your library | Dwadzieścia pięć książek w biblioteczce | 25 |
+| `library_50.png` | A Proper Collection | Prawdziwa kolekcja | Fifty books in your library | Pięćdziesiąt książek w biblioteczce | 50 |
+| `library_100.png` | Private Library | Biblioteka domowa | A hundred books in your library | Sto książek w biblioteczce | 100 |
+| `library_250.png` | Wall to Wall | Od ściany do ściany | Two hundred and fifty books in your library | Dwieście pięćdziesiąt książek w biblioteczce | 250 |
+| `library_500.png` | You Need Another Room | Potrzebujesz kolejnego pokoju | Five hundred books in your library | Pięćset książek w biblioteczce | 500 |
+| `library_1000.png` | Load-Bearing | Ściana nośna | A thousand books in your library | Tysiąc książek w biblioteczce | 1,000 |
 
 ## Books finished
 
@@ -156,7 +156,7 @@ Rereads. The rarest family in an ordinary library.
 | Filename | Title | Tytuł | Description | Opis | Target |
 | --- | --- | --- | --- | --- | ---: |
 | `reread_1.png` | Worth Another Look | Warto wrócić | Read a book for the second time | Przeczytaj książkę po raz drugi | 1 |
-| `reread_5.png` | Old Friends | Starzy znajomi | Reread five times over your library | Przeczytaj ponownie pięć razy w całej bibliotece | 5 |
+| `reread_5.png` | Old Friends | Starzy znajomi | Reread five times over your library | Przeczytaj ponownie pięć razy w całej biblioteczce | 5 |
 
 ## Keeping records
 

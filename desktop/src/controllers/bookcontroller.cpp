@@ -195,6 +195,19 @@ QVariantMap BookController::getBookDetails(int id)
     return book->toVariantMap();
 }
 
+QVariantList BookController::getSessionsForBook(int bookId)
+{
+    QVariantList sessions = DatabaseManager::instance().fetchSessionsForBookRaw(bookId);
+    // As text: a QDate becomes a JavaScript Date at midnight UTC, which is the
+    // previous day west of Greenwich.
+    for (QVariant &entry : sessions) {
+        QVariantMap session = entry.toMap();
+        session["date"] = session["date"].toDate().toString(Qt::ISODate);
+        entry = session;
+    }
+    return sessions;
+}
+
 bool BookController::updateReadingProgress(int bookId, int newCurrentPage)
 {
     auto existing = DatabaseManager::instance().fetchBookById(bookId);
@@ -308,6 +321,34 @@ QVariantMap BookController::getTypeDistribution()
     return dist;
 }
 
+QVariantList BookController::getBooksWithSeries()
+{
+    QVariantList result;
+    for (const Book &book : m_allBooks) {
+        result.append(QVariantMap{
+            { "id", book.id }, { "title", book.title }, { "author", book.author },
+            { "series", book.series.trimmed() }, { "coverImagePath", book.coverImagePath }
+        });
+    }
+    return result;
+}
+
+bool BookController::setSeriesBooks(const QString &oldName, const QString &name, const QVariantList &bookIds)
+{
+    QList<int> ids;
+    for (const QVariant &id : bookIds)
+        ids.append(id.toInt());
+
+    if (name.trimmed().isEmpty()
+        || !DatabaseManager::instance().setSeriesBooks(oldName.trimmed(), name.trimmed(), ids)) {
+        emit errorOccurred("Failed to update the series");
+        return false;
+    }
+    loadBooks();
+    emit booksChanged();
+    return true;
+}
+
 QVariantList BookController::getSeriesList()
 {
     // Group books by series name, preserving first-seen order via a parallel list.
@@ -332,6 +373,7 @@ QVariantList BookController::getSeriesList()
         b["author"]         = book.author;
         b["status"]         = book.status;
         b["rating"]         = book.rating;
+        b["endDate"]        = book.endDate.toString(Qt::ISODate);
         b["coverImagePath"] = book.coverImagePath;
         booksBySeries[series].append(b);
 
@@ -616,13 +658,18 @@ QVariantList BookController::getChallenges()
     return DatabaseManager::instance().fetchAllChallenges();
 }
 
+static QString knownMetric(const QString &metric)
+{
+    static const QSet<QString> valid = {
+        QStringLiteral("books"), QStringLiteral("pages"), QStringLiteral("pages_per_day")
+    };
+    return valid.contains(metric) ? metric : QStringLiteral("books");
+}
+
 bool BookController::addChallenge(const QString &name, const QString &metric, int targetValue,
                                   const QString &isoDeadline, const QString &periodUnit, int periodCount)
 {
-    static const QSet<QString> validMetrics = {
-        QStringLiteral("books"), QStringLiteral("pages"), QStringLiteral("pages_per_day")
-    };
-    const QString m = validMetrics.contains(metric) ? metric : QStringLiteral("books");
+    const QString m = knownMetric(metric);
 
     // Two ways to set the deadline: a period from today, or an explicit end date.
     QDate deadline;
@@ -647,6 +694,18 @@ bool BookController::addChallenge(const QString &name, const QString &metric, in
     int id = DatabaseManager::instance().insertChallenge(name.trimmed(), m, targetValue,
                                                          deadline, unit, periodCount);
     return id > 0;
+}
+
+bool BookController::updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
+                                     const QString &isoDeadline)
+{
+    const QDate deadline = QDate::fromString(isoDeadline, Qt::ISODate);
+    if (name.trimmed().isEmpty() || !deadline.isValid() || targetValue < 1) {
+        emit errorOccurred("Invalid challenge data");
+        return false;
+    }
+    return DatabaseManager::instance().updateChallenge(id, name.trimmed(), knownMetric(metric),
+                                                       targetValue, deadline);
 }
 
 bool BookController::deleteChallenge(int id)

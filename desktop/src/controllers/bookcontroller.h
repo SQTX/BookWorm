@@ -48,6 +48,8 @@ public:
     // reading sessions) from an in-memory snapshot. Returns false if nothing is held.
     Q_INVOKABLE bool undoDelete();
     Q_INVOKABLE QVariantMap getBookDetails(int id);
+    // Oldest first: { date (ISO), pageStart, pageEnd, source }.
+    Q_INVOKABLE QVariantList getSessionsForBook(int bookId);
     // Sets the current page to an absolute value; it does not add a delta.
     Q_INVOKABLE bool updateReadingProgress(int bookId, int newCurrentPage);
     Q_INVOKABLE bool markAsRead(int bookId, int rating, const QString &review);
@@ -83,8 +85,13 @@ public:
 
     Q_INVOKABLE QVariantMap getTypeDistribution();
     // Books grouped by their series field (books with no series are omitted). Each
-    // entry: { name, total, read, books:[{id,title,author,status,rating,coverImagePath}] }.
+    // entry: { name, total, read, books:[{id,title,author,status,rating,endDate,coverImagePath}] }.
     Q_INVOKABLE QVariantList getSeriesList();
+    // Every book with the series it is in: {id,title,author,series,coverImagePath}.
+    Q_INVOKABLE QVariantList getBooksWithSeries();
+    // Makes `bookIds` the books of `name`. Books of `oldName` left out lose their
+    // series; an empty `oldName` starts a new one.
+    Q_INVOKABLE bool setSeriesBooks(const QString &oldName, const QString &name, const QVariantList &bookIds);
 
     // Challenges
     Q_INVOKABLE QVariantList getChallenges();
@@ -93,6 +100,9 @@ public:
     // isoDeadline string (an explicit end date) is used and periodUnit is "custom".
     Q_INVOKABLE bool addChallenge(const QString &name, const QString &metric, int targetValue,
                                   const QString &isoDeadline, const QString &periodUnit, int periodCount);
+    // The start day stays; only what is asked for and until when can change.
+    Q_INVOKABLE bool updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
+                                     const QString &isoDeadline);
     Q_INVOKABLE bool deleteChallenge(int id);
     Q_INVOKABLE QVariantList getBooksForChallenge(int challengeId);
 

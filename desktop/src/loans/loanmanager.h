@@ -84,6 +84,12 @@ public:
     /** True when this book is out on loan in either direction. */
     Q_INVOKABLE bool isOnLoan(int bookId) const { return m_open.contains(bookId); }
 
+    /** True when somebody else has it — not when it is theirs and you have it. */
+    Q_INVOKABLE bool isLentOut(int bookId) const
+    {
+        return m_open.value(bookId).direction == QLatin1String("lent");
+    }
+
     /** Names already used, for completing the field rather than retyping. */
     Q_INVOKABLE QStringList people() const;
 

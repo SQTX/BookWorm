@@ -54,10 +54,15 @@ public:
     bool addHighlight(int bookId, const QString &title, int page, const QString &note);
     bool removeHighlight(int highlightId);
 
+    // Series
+    bool setSeriesBooks(const QString &oldName, const QString &name, const QList<int> &bookIds);
+
     // Challenges
     QVariantList fetchAllChallenges();
     int insertChallenge(const QString &name, const QString &metric, int targetValue,
                         const QDate &deadline, const QString &periodUnit, int periodCount);
+    bool updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
+                         const QDate &deadline);
     bool deleteChallenge(int id);
     QVariantList fetchBooksForChallenge(int challengeId);
 
@@ -109,7 +114,8 @@ public:
     // Statistics (extended)
     int totalBooks(int year = 0);
     double averagePagesPerBook(int year = 0);
-    double averageCompletionPercent(int year = 0);
+    QVariantList topAuthors(int year = 0);
+    QVariantList ratingDistribution(int year = 0);
     QVariantList booksPerYear();
     QVariantList booksPerMonthForYear(int year);
     QVariantMap statusDistribution(int year = 0);

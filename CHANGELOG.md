@@ -13,6 +13,45 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ### Changed
 
+- **The mouse wheel moves pages at a useful speed.** Every notch now counts the
+  same however fast the wheel turns: eight quick ones used to move the library by
+  less than one row, and now move it by about three. Trackpads are unchanged.
+- The library opens faster: covers load in the background instead of one after
+  another before anything is shown.
+- **A book lent to somebody looks lent.** Its card is greyed out with a ribbon
+  across the cover. A book borrowed from somebody stays clear, since it is here.
+- **The book form is laid out on one grid.** Every field has the same width, a
+  label above it and the same border. Status, page, rating and dates sit together
+  near the top, genres are separate tags to remove or add, and the page and year
+  can be left empty. A new book starts in the language of the interface.
+- **The page of a book shows the book, not five empty boxes.** The top carries the
+  cover, progress or rating, and the next step: start, update the page, finish,
+  lend. Below it, side by side, are the facts about the book and its reading
+  history: dates, pace, expected finish and the last reading days as a chart.
+  Quotes, highlights, notes, summary and review share one panel with tabs, and
+  what you type there is saved when you leave it.
+- **A challenge says whether you are keeping up.** A line on the progress bar marks
+  where an even pace would be today, and four figures give what is left, the time,
+  the pace it takes and how far ahead or behind you are. The books finished along
+  the way are shown by their covers. Ended challenges have their own section.
+- **Series are shown as shelves.** Every book of a series is there by its cover,
+  the unread ones faded, with the average rating and what you are reading now.
+- **A series is put together on the Series page.** "New series" or the pencil on a
+  series opens all books by their covers: mark the ones that belong, unmark the
+  rest, rename it if needed. Marking a book of another series moves it.
+- **A challenge can be edited**: its name, what it counts, the target and the end
+  date. The day it started stays.
+- **Achievements are grouped by what they reward**, each group with its count, and
+  the three closest to being earned come first.
+- **Lending shows a card for every book**, with its cover, who has it and for how
+  long. The cover opens the book. The lending window uses the same fields as the
+  book form and suggests names already used.
+- In Polish the library is now called "Biblioteczka".
+- **Statistics open with this year against the last one**, in books and pages. The
+  monthly chart puts the two years side by side instead of drawing one as a line.
+  New sections show the authors you read most and how your ratings spread. Average
+  completion and read rate are gone: the first counted every finished book as
+  100%, the second repeated the chart beside it.
 - **The right-click menu says which book it is about.** It opens with the title
   and, for a book being read, the page, the percentage and a progress bar. The
   likely action comes first and stands out, every entry has an icon, and Delete
@@ -25,6 +64,23 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ### Fixed
 
+- Deleting an entry from the lending history asks first.
+- The lending window no longer offers yesterday's date just after midnight, and
+  a date that is wrong or still ahead cannot be saved.
+- Buttons and covers can be found and pressed with VoiceOver.
+- Deleting a challenge asks first.
+- A challenge no longer shows as expired on its last day.
+- Editing a book no longer resets how many times it has been read.
+- A new book no longer gets 2024 as its year of publication unless you say so.
+- A date that does not exist is pointed out in the book form instead of being
+  dropped without a word on saving.
+- Statistics count every genre of a book by itself. "Adventurous, Fantasy" used to
+  be a genre of its own. "Sci-fi" and "Science Fiction" count together.
+- The monthly chart's axis shows whole numbers, each once.
+- The scroll bar stands in the margin instead of lying over section counts and the
+  last column.
+- The name of whoever has a book no longer pushes icons over the status on its card.
+- On the Lending page, who has each book now lines up in one column.
 - Settings and the About dialog show the real version. Both had said 1.0.0 since
   the first release.
 - Finishing a book that has no page count no longer resets its progress to zero.

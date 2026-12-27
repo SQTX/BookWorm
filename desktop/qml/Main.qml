@@ -642,7 +642,11 @@ ApplicationWindow {
 
     Component {
         id: challengesComponent
-        ChallengesView {}
+        ChallengesView {
+            onBookSelected: function(bookId) {
+                stackView.push(bookDetailsComponent, { bookId: bookId });
+            }
+        }
     }
 
     Component {
@@ -661,7 +665,11 @@ ApplicationWindow {
 
     Component {
         id: loansComponent
-        LoansView {}
+        LoansView {
+            onBookSelected: function(bookId) {
+                stackView.push(bookDetailsComponent, { bookId: bookId });
+            }
+        }
     }
 
     // ── Settings ──

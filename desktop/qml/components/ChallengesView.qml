@@ -3,70 +3,37 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import BookWorm
+import "../logic/challenges.js" as Challenges
 
 Item {
     id: challengesPage
 
+    signal bookSelected(int bookId)
+
     property var challenges: []
-    property int expandedId: -1
 
-    Component.onCompleted: loadChallenges()
+    readonly property var running: challenges.filter(c => _state(c) === "active")
+    // The one that ended last comes first.
+    readonly property var past: challenges.filter(c => _state(c) !== "active").reverse()
 
-    Connections {
-        target: bookController
-        function onBooksChanged() { loadChallenges() }
+    function _state(challenge) {
+        return Challenges.info(challenge, Qt.formatDate(new Date(), "yyyy-MM-dd")).state;
     }
 
     function loadChallenges() {
         challenges = bookController.getChallenges();
     }
 
-    // Unit shown next to a challenge's numbers, per metric.
-    function metricUnit(metric) {
-        if (metric === "pages") return Theme.tr("pages");
-        if (metric === "pages_per_day") return Theme.tr("pg/day");
-        return Theme.tr("books");
+    Component.onCompleted: loadChallenges()
+
+    Connections {
+        target: bookController
+        function onBooksChanged() { challengesPage.loadChallenges(); }
     }
 
-    // Current value formatted for display (the per-day average is rounded).
-    function fmtCurrent(md) {
-        return md.metric === "pages_per_day" ? Math.round(md.currentValue) : md.currentValue;
-    }
-
-    // Human label for a metric, used in the card and the create dialog.
-    function metricLabel(metric) {
-        if (metric === "pages") return Theme.tr("Pages read");
-        if (metric === "pages_per_day") return Theme.tr("Pages per day");
-        return Theme.tr("Books read");
-    }
-
-    // Human-readable span, used for both "elapsed" (pass a start, no end) and
-    // "remaining" (pass no start, an end). Months are approximated at 30 days,
-    // which is what the card showed before and is accurate enough for a progress
-    // line.
-    function humanSpan(fromIso, toIso) {
-        var from = fromIso !== "" ? new Date(fromIso) : new Date();
-        var to   = toIso   !== "" ? new Date(toIso)   : new Date();
-        var diffMs = to - from;
-        if (diffMs <= 0)
-            return toIso !== "" ? Theme.tr("expired") : Theme.tr("< 1 day");
-
-        var days = toIso !== "" ? Math.ceil(diffMs / 86400000)
-                                : Math.floor(diffMs / 86400000);
-        if (days < 1)   return Theme.tr("< 1 day");
-        if (days === 1) return Theme.tr("1 day");
-        if (days < 30)  return days + " " + Theme.tr("days");
-
-        var months = Math.floor(days / 30);
-        var remDays = days % 30;
-        var tail = remDays > 0 ? ", " + remDays + "d" : "";
-        return months === 1 ? Theme.tr("1 month") + tail
-                            : months + " " + Theme.tr("months") + tail;
-    }
-
-    // Timer to refresh elapsed time every minute
+    // The figures depend on the date; a window left open must not keep yesterday's.
     Timer {
-        interval: 60000
+        interval: 600000
         running: true
         repeat: true
         onTriggered: challengesPage.loadChallenges()
@@ -77,316 +44,52 @@ Item {
         anchors.margins: Theme.pageMargin
         spacing: Theme.sectionGap
 
-        // Header
         PageHeader {
             Layout.fillWidth: true
             title: Theme.tr("Challenges")
             subtitle: {
                 if (challengesPage.challenges.length === 0)
                     return "";
-                var done = 0;
-                for (var i = 0; i < challengesPage.challenges.length; i++)
-                    if (challengesPage.challenges[i].progress >= 1.0)
-                        done++;
-                return challengesPage.challenges.length + " " + Theme.tr("active")
-                       + "  ·  " + done + " " + Theme.tr("completed");
+                var done = challengesPage.challenges.filter(c => c.progress >= 1).length;
+                return Theme.tr("Active") + ": " + challengesPage.running.length
+                       + "  \u00B7  " + Theme.tr("Completed") + ": " + done;
             }
 
             AppButton {
                 variant: "primary"
                 text: Theme.tr("New challenge")
-                onClicked: addChallengeDialog.open()
+                onClicked: challengeDialog.openNew()
             }
         }
 
-        // Challenge list
         Flickable {
+            id: scroller
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentWidth: width
-            contentHeight: challengeColumn.implicitHeight
+            contentHeight: column.implicitHeight
             clip: true
             flickableDirection: Flickable.VerticalFlick
             boundsBehavior: Flickable.StopAtBounds
 
-            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollBar.vertical: PageScrollBar { page: challengesPage; flickable: scroller }
+            WheelScroll {}
 
             ColumnLayout {
-                id: challengeColumn
+                id: column
                 width: parent.width
-                spacing: Theme.spacingMedium
+                spacing: Theme.spacingLarge
 
-                Repeater {
-                    model: challengesPage.challenges
+                Cards { model: challengesPage.running }
 
-                    Panel {
-                        required property var modelData
-                        required property int index
-
-                        Layout.fillWidth: true
-                        implicitHeight: cardContent.implicitHeight + Theme.cardPadding * 2
-                        interactive: true
-                        accent: modelData.progress >= 1.0 ? Theme.statusRead : Theme.primary
-
-                        Behavior on implicitHeight {
-                            NumberAnimation { duration: Theme.durationMedium; easing.type: Theme.easeOut }
-                        }
-
-                        ColumnLayout {
-                            id: cardContent
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.margins: Theme.cardPadding
-                            spacing: Theme.spacingMedium
-
-                            // Top row: name + metric + deadline + delete
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: Theme.spacingMedium
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.name
-                                    color: Theme.textOnSurface
-                                    font.pixelSize: Theme.fontSizeLarge
-                                    font.bold: true
-                                    elide: Text.ElideRight
-                                }
-
-                                // What is being counted. A label, not a control.
-                                Chip {
-                                    text: challengesPage.metricLabel(modelData.metric)
-                                    interactive: false
-                                }
-
-                                // Deadline badge
-                                Rectangle {
-                                    readonly property bool isDone: modelData.progress >= 1.0
-                                    readonly property bool isLate: new Date(modelData.deadline) < new Date()
-
-                                    implicitWidth: deadlineText.implicitWidth + Theme.spacingLarge
-                                    implicitHeight: Theme.chipHeight
-                                    radius: height / 2
-                                    color: isDone ? Theme.statusRead
-                                                  : (isLate ? Theme.error : Theme.surfaceVariant)
-                                    border.width: 1
-                                    border.color: isDone || isLate ? "transparent" : Theme.outline
-
-                                    Text {
-                                        id: deadlineText
-                                        anchors.centerIn: parent
-                                        text: {
-                                            if (parent.isDone) return "✔ " + Theme.tr("Completed");
-                                            if (parent.isLate) return Theme.tr("Expired");
-                                            return Theme.tr("Due:") + " " + modelData.deadline;
-                                        }
-                                        color: parent.isDone ? Theme.textOnPrimary
-                                                             : (parent.isLate ? "#FFFFFF" : Theme.textSecondary)
-                                        font.pixelSize: Theme.fontSizeSmall
-                                        font.bold: true
-                                    }
-                                }
-
-                                ToolButton {
-                                    implicitWidth: 26
-                                    implicitHeight: 26
-                                    text: "✕"
-                                    font.pixelSize: 11
-                                    Material.foreground: Theme.error
-                                    onClicked: {
-                                        bookController.deleteChallenge(modelData.id);
-                                        challengesPage.loadChallenges();
-                                    }
-                                }
-                            }
-
-                            // Counts + percentage, on one line with the bar below it
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: Theme.spacingMedium
-
-                                Text {
-                                    text: challengesPage.fmtCurrent(modelData) + " / " + modelData.targetValue
-                                          + " " + challengesPage.metricUnit(modelData.metric)
-                                    color: Theme.textOnSurface
-                                    font.pixelSize: Theme.fontSizeMedium
-                                }
-
-                                // How much is still missing. The label used to be
-                                // "To go:" followed by a value that already ended in
-                                // "left", which read as "8 books left left" in PL.
-                                Text {
-                                    Layout.fillWidth: true
-                                    visible: modelData.progress < 1.0
-                                    text: {
-                                        if (modelData.metric === "pages_per_day") {
-                                            return "· " + Theme.tr("target") + " " + modelData.targetValue
-                                                   + " " + Theme.tr("pg/day");
-                                        }
-                                        var left = Math.max(0, modelData.targetValue - modelData.currentValue);
-                                        return "· " + left + " " + challengesPage.metricUnit(modelData.metric)
-                                               + " " + Theme.tr("left");
-                                    }
-                                    color: Theme.textSecondary
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    elide: Text.ElideRight
-                                }
-
-                                Item { Layout.fillWidth: true; visible: modelData.progress >= 1.0 }
-
-                                Text {
-                                    text: Math.round(modelData.progress * 100) + "%"
-                                    color: modelData.progress >= 1.0 ? Theme.statusRead : Theme.primary
-                                    font.pixelSize: Theme.fontSizeLarge
-                                    font.bold: true
-                                }
-                            }
-
-                            // Progress bar
-                            Rectangle {
-                                Layout.fillWidth: true
-                                height: 6
-                                radius: 3
-                                color: Theme.surfaceVariant
-
-                                Rectangle {
-                                    width: parent.width * Math.min(modelData.progress, 1.0)
-                                    height: parent.height
-                                    radius: 3
-                                    color: modelData.progress >= 1.0 ? Theme.statusRead : Theme.primary
-
-                                    Behavior on width { NumberAnimation { duration: Theme.durationSlow; easing.type: Theme.easeOut } }
-                                }
-                            }
-
-                            // ── Meta line ──
-                            // Elapsed, remaining, the date range and the expander all
-                            // on one row. This was a boxed two-row panel whose two
-                            // columns sat at opposite edges of a very wide card with
-                            // nothing in between.
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Layout.topMargin: Theme.spacingXS
-                                spacing: Theme.spacingMedium
-
-                                Text {
-                                    text: Theme.tr("Elapsed:") + " " + challengesPage.humanSpan(modelData.createdAt, "")
-                                    color: Theme.textSecondary
-                                    font.pixelSize: Theme.fontSizeSmall
-                                }
-
-                                Text {
-                                    text: "·"
-                                    color: Theme.outline
-                                    font.pixelSize: Theme.fontSizeSmall
-                                }
-
-                                Text {
-                                    text: Theme.tr("Remaining:") + " " + challengesPage.humanSpan("", modelData.deadline)
-                                    color: {
-                                        var days = (new Date(modelData.deadline) - new Date()) / 86400000;
-                                        return days <= 7 ? Theme.error : Theme.textSecondary;
-                                    }
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    font.bold: {
-                                        var days = (new Date(modelData.deadline) - new Date()) / 86400000;
-                                        return days <= 7;
-                                    }
-                                }
-
-                                Text {
-                                    text: "·"
-                                    color: Theme.outline
-                                    font.pixelSize: Theme.fontSizeSmall
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.createdAt + " → " + modelData.deadline
-                                    color: Theme.textSecondary
-                                    opacity: 0.7
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    elide: Text.ElideRight
-                                }
-
-                                // Expand/collapse books
-                                Text {
-                                    readonly property bool isOpen: challengesPage.expandedId === modelData.id
-
-                                    text: (isOpen ? "▴ " : "▾ ")
-                                          + (isOpen ? Theme.tr("Hide books") : Theme.tr("Show books"))
-                                    color: expandBtn.containsMouse ? Theme.primary : Theme.textSecondary
-                                    font.pixelSize: Theme.fontSizeSmall
-
-                                    Behavior on color { ColorAnimation { duration: Theme.durationFast } }
-
-                                    MouseArea {
-                                        id: expandBtn
-                                        anchors.fill: parent
-                                        anchors.margins: -Theme.spacingSmall
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            challengesPage.expandedId =
-                                                challengesPage.expandedId === modelData.id ? -1 : modelData.id;
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Books list (expanded)
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-                                visible: challengesPage.expandedId === modelData.id
-
-                                Repeater {
-                                    model: challengesPage.expandedId === modelData.id
-                                           ? bookController.getBooksForChallenge(modelData.id) : []
-
-                                    Rectangle {
-                                        required property var modelData
-                                        Layout.fillWidth: true
-                                        implicitHeight: 32
-                                        radius: Theme.radiusSmall
-                                        color: Theme.surfaceVariant
-
-                                        RowLayout {
-                                            anchors.fill: parent
-                                            anchors.leftMargin: Theme.spacingMedium
-                                            anchors.rightMargin: Theme.spacingMedium
-                                            spacing: Theme.spacingMedium
-
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: modelData.title
-                                                color: Theme.textOnSurface
-                                                font.pixelSize: Theme.fontSizeMedium
-                                                elide: Text.ElideRight
-                                            }
-
-                                            Text {
-                                                text: modelData.author
-                                                color: Theme.textSecondary
-                                                font.pixelSize: Theme.fontSizeSmall
-                                                elide: Text.ElideRight
-                                            }
-
-                                            Text {
-                                                text: modelData.endDate
-                                                color: Theme.textSecondary
-                                                font.pixelSize: Theme.fontSizeSmall
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                SectionLabel {
+                    Layout.topMargin: challengesPage.running.length > 0 ? Theme.spacingMedium : 0
+                    visible: challengesPage.past.length > 0
+                    text: Theme.tr("Past challenges")
+                    accent: Theme.primary
                 }
+                Cards { model: challengesPage.past }
 
-                // Empty state
                 EmptyState {
                     Layout.fillWidth: true
                     Layout.topMargin: Theme.spacingXXL
@@ -395,290 +98,57 @@ Item {
                     title: Theme.tr("No challenges yet")
                     hint: Theme.tr("Set a target — books, pages, or pages per day — and a deadline, and track how you are doing against it.")
                     actionText: Theme.tr("New challenge")
-                    onActionClicked: addChallengeDialog.open()
+                    onActionClicked: challengeDialog.openNew()
                 }
             }
         }
     }
 
-    // ── Add challenge dialog ──
-    Dialog {
-        id: addChallengeDialog
-        title: ""
-        modal: true
-        standardButtons: Dialog.NoButton
-        anchors.centerIn: parent
-        width: Math.min(500, parent.width - 48)
-        padding: 0
-
-        // Two ways to set the deadline: a period from today, or an explicit date.
-        property bool periodMode: true
-
-        // Deadline the current inputs would produce, as a yyyy-MM-dd string.
-        function previewDeadline() {
-            if (!periodMode)
-                return dateField.text;
-            var d = new Date();
-            var c = countSpin.value;
-            var u = unitCombo.currentValue;
-            if (u === "day")        d.setDate(d.getDate() + c);
-            else if (u === "month") d.setMonth(d.getMonth() + c);
-            else                    d.setFullYear(d.getFullYear() + c);
-            return Qt.formatDate(d, "yyyy-MM-dd");
+    component Cards: Repeater {
+        ChallengeCard {
+            required property var modelData
+            Layout.fillWidth: true
+            challenge: modelData
+            books: bookController.getBooksForChallenge(modelData.id)
+            onBookSelected: id => challengesPage.bookSelected(id)
+            onEditRequested: challengeDialog.openFor(modelData)
+            onDeleteRequested: {
+                deleteConfirm.challenge = modelData;
+                deleteConfirm.open();
+            }
         }
+    }
 
+    ChallengeDialog {
+        id: challengeDialog
+        onSaved: challengesPage.loadChallenges()
+    }
+
+    Dialog {
+        id: deleteConfirm
+        objectName: "deleteConfirm"
+        property var challenge: ({})
+
+        title: Theme.tr("Delete challenge")
+        modal: true
+        width: 360
+        anchors.centerIn: parent
+        standardButtons: Dialog.Cancel | Dialog.Yes
         Material.theme: Theme.isDark ? Material.Dark : Material.Light
         Material.accent: Theme.primary
+        background: Panel { elevated: true }
 
-        background: Rectangle {
-            radius: Theme.radiusLarge
-            color: Theme.surface
-            border.width: 1
-            border.color: Theme.divider
+        Text {
+            width: parent.width
+            text: Theme.tr("Are you sure you want to delete") + " \"" + (deleteConfirm.challenge.name || "") + "\"?"
+            color: Theme.textOnSurface
+            font.pixelSize: Theme.fontSizeMedium
+            wrapMode: Text.Wrap
         }
 
-        onOpened: {
-            challengeNameField.text = "";
-            metricCombo.currentIndex = 0;
-            targetSpin.value = 5;
-            periodMode = true;
-            unitCombo.currentIndex = 1;   // months
-            countSpin.value = 3;
-            var d = new Date();
-            d.setMonth(d.getMonth() + 3);
-            dateField.text = Qt.formatDate(d, "yyyy-MM-dd");
-        }
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 0
-
-            // Header
-            Text {
-                Layout.topMargin: Theme.spacingLarge
-                Layout.leftMargin: Theme.spacingXL
-                text: Theme.tr("New Challenge")
-                color: Theme.textOnSurface
-                font.pixelSize: Theme.fontSizeTitle
-                font.bold: true
-            }
-
-            Rectangle { Layout.fillWidth: true; Layout.topMargin: Theme.spacingMedium; height: 1; color: Theme.divider }
-
-            // Content
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingXL
-                spacing: Theme.spacingLarge
-
-                // Name
-                Text {
-                    text: Theme.tr("Challenge name")
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-
-                TextField {
-                    id: challengeNameField
-                    Layout.fillWidth: true
-                    placeholderText: Theme.tr("e.g. Summer Reading")
-                    font.pixelSize: Theme.fontSizeMedium
-                    Material.accent: Theme.primary
-                }
-
-                // Metric type
-                Text {
-                    text: Theme.tr("Challenge type")
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-
-                ComboBox {
-                    id: metricCombo
-                    Layout.fillWidth: true
-                    font.pixelSize: Theme.fontSizeMedium
-                    Material.accent: Theme.primary
-                    textRole: "key"
-                    valueRole: "value"
-                    model: ListModel {
-                        Component.onCompleted: {
-                            append({ key: Theme.tr("Books read"),   value: "books" });
-                            append({ key: Theme.tr("Pages read"),   value: "pages" });
-                            append({ key: Theme.tr("Pages per day"), value: "pages_per_day" });
-                        }
-                    }
-                }
-
-                // Target value
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text {
-                        Layout.fillWidth: true
-                        text: metricCombo.currentValue === "pages_per_day"
-                              ? Theme.tr("Target pages per day")
-                              : metricCombo.currentValue === "pages"
-                                ? Theme.tr("Number of pages")
-                                : Theme.tr("Number of books")
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontSizeSmall
-                    }
-                    SpinBox {
-                        id: targetSpin
-                        editable: true
-                        from: 1
-                        to: 1000000
-                        value: 5
-                        Material.accent: Theme.primary
-                    }
-                }
-
-                // Timeframe mode
-                Text {
-                    text: Theme.tr("Timeframe")
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-
-                Row {
-                    spacing: Theme.spacingSmall
-
-                    Repeater {
-                        model: [
-                            { key: "Period",   period: true },
-                            { key: "End date", period: false }
-                        ]
-                        Rectangle {
-                            required property var modelData
-                            readonly property bool sel: addChallengeDialog.periodMode === modelData.period
-                            width: modeChipText.implicitWidth + Theme.spacingLarge
-                            height: 30
-                            radius: 15
-                            color: sel ? Theme.primary : Theme.surfaceVariant
-                            border.width: 1
-                            border.color: sel ? "transparent" : Theme.divider
-
-                            Text {
-                                id: modeChipText
-                                anchors.centerIn: parent
-                                text: Theme.tr(parent.modelData.key)
-                                color: parent.sel ? Theme.textOnPrimary : Theme.textSecondary
-                                font.pixelSize: Theme.fontSizeSmall
-                                font.bold: parent.sel
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: addChallengeDialog.periodMode = parent.modelData.period
-                            }
-                        }
-                    }
-                }
-
-                // Period inputs (unit + count)
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.spacingMedium
-                    visible: addChallengeDialog.periodMode
-
-                    SpinBox {
-                        id: countSpin
-                        editable: true
-                        from: 1
-                        to: 999
-                        value: 3
-                        Material.accent: Theme.primary
-                    }
-
-                    ComboBox {
-                        id: unitCombo
-                        Layout.fillWidth: true
-                        font.pixelSize: Theme.fontSizeMedium
-                        Material.accent: Theme.primary
-                        textRole: "key"
-                        valueRole: "value"
-                        model: ListModel {
-                            Component.onCompleted: {
-                                append({ key: Theme.tr("days"),   value: "day" });
-                                append({ key: Theme.tr("months"), value: "month" });
-                                append({ key: Theme.tr("years"),  value: "year" });
-                            }
-                        }
-                    }
-                }
-
-                // Explicit end date
-                TextField {
-                    Layout.fillWidth: true
-                    id: dateField
-                    visible: !addChallengeDialog.periodMode
-                    placeholderText: "yyyy-MM-dd"
-                    inputMask: "9999-99-99;_"
-                    font.pixelSize: Theme.fontSizeMedium
-                    Material.accent: Theme.primary
-                }
-
-                // Preview: resulting deadline
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: previewText.implicitHeight + Theme.spacingMedium * 2
-                    radius: Theme.radiusSmall
-                    color: Theme.surfaceVariant
-
-                    Text {
-                        id: previewText
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.leftMargin: Theme.spacingMedium
-                        text: Theme.tr("Deadline:") + " " + addChallengeDialog.previewDeadline()
-                        color: Theme.textOnSurface
-                        font.pixelSize: Theme.fontSizeMedium
-                    }
-                }
-            }
-
-            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.divider }
-
-            // Footer
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingLarge
-                spacing: Theme.spacingMedium
-
-                Item { Layout.fillWidth: true }
-
-                Button {
-                    text: Theme.tr("Cancel")
-                    flat: true
-                    Material.foreground: Theme.textSecondary
-                    onClicked: addChallengeDialog.reject()
-                }
-
-                Button {
-                    text: Theme.tr("Create")
-                    enabled: challengeNameField.text.trim() !== ""
-                    Material.background: enabled ? Theme.primary : Theme.surfaceVariant
-                    Material.foreground: enabled ? Theme.textOnPrimary : Theme.textSecondary
-                    onClicked: {
-                        // Editable SpinBoxes don't commit typed text until focus-loss.
-                        targetSpin.value = targetSpin.valueFromText(targetSpin.contentItem.text, targetSpin.locale);
-                        countSpin.value = countSpin.valueFromText(countSpin.contentItem.text, countSpin.locale);
-
-                        var metric = metricCombo.currentValue;
-                        var target = targetSpin.value;
-                        var ok;
-                        if (addChallengeDialog.periodMode)
-                            ok = bookController.addChallenge(challengeNameField.text.trim(), metric,
-                                                             target, "", unitCombo.currentValue, countSpin.value);
-                        else
-                            ok = bookController.addChallenge(challengeNameField.text.trim(), metric,
-                                                             target, dateField.text, "custom", 0);
-                        if (ok) {
-                            challengesPage.loadChallenges();
-                            addChallengeDialog.close();
-                        }
-                    }
-                }
-            }
+        onAccepted: {
+            bookController.deleteChallenge(challenge.id);
+            challengesPage.loadChallenges();
         }
     }
 }
