@@ -841,6 +841,31 @@ int DatabaseManager::insertChallenge(const QString &name, const QString &metric,
     return q.value(0).toInt();
 }
 
+bool DatabaseManager::updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
+                                      const QDate &deadline)
+{
+    QSqlQuery q(m_db);
+    // A moved deadline is an explicit date, no longer the period it began as.
+    // client_updated_at is what makes sync pick the change up.
+    q.prepare("UPDATE challenges SET name = :name, metric = :metric, "
+              "  target_books = :target, target_value = :target, "
+              "  period_unit = CASE WHEN deadline = :deadline THEN period_unit ELSE 'custom' END, "
+              "  period_count = CASE WHEN deadline = :deadline THEN period_count ELSE 0 END, "
+              "  deadline = :deadline, client_updated_at = NOW() "
+              "WHERE id = :id");
+    q.bindValue(":name", name);
+    q.bindValue(":metric", metric);
+    q.bindValue(":target", targetValue);
+    q.bindValue(":deadline", deadline);
+    q.bindValue(":id", id);
+
+    if (!q.exec()) {
+        qWarning() << "updateChallenge error:" << q.lastError().text();
+        return false;
+    }
+    return q.numRowsAffected() == 1;
+}
+
 bool DatabaseManager::deleteChallenge(int id)
 {
     QSqlQuery q(m_db);

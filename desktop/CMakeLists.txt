@@ -74,6 +74,7 @@ qt_add_qml_module(BookWorm
         qml/logic/bookpage.js
         qml/logic/challenges.js
         qml/logic/series.js
+        qml/logic/achievements.js
         qml/components/BookCard.qml
         qml/components/BookContextMenu.qml
         qml/components/BackupReminder.qml
@@ -98,13 +99,15 @@ qt_add_qml_module(BookWorm
         qml/components/SeriesView.qml
         qml/components/SeriesCard.qml
         qml/components/ChallengeCard.qml
-        qml/components/NewChallengeDialog.qml
+        qml/components/ChallengeDialog.qml
         qml/components/CoverTile.qml
         qml/components/SettingsDialog.qml
         qml/components/AchievementToast.qml
         qml/components/AchievementsView.qml
         qml/components/LoansView.qml
         qml/components/LoanDialog.qml
+        qml/components/LoanCard.qml
+        qml/components/AchievementCard.qml
         qml/components/common/PageScrollBar.qml
         qml/components/common/Panel.qml
         qml/components/common/FormField.qml

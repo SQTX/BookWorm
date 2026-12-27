@@ -630,13 +630,18 @@ QVariantList BookController::getChallenges()
     return DatabaseManager::instance().fetchAllChallenges();
 }
 
+static QString knownMetric(const QString &metric)
+{
+    static const QSet<QString> valid = {
+        QStringLiteral("books"), QStringLiteral("pages"), QStringLiteral("pages_per_day")
+    };
+    return valid.contains(metric) ? metric : QStringLiteral("books");
+}
+
 bool BookController::addChallenge(const QString &name, const QString &metric, int targetValue,
                                   const QString &isoDeadline, const QString &periodUnit, int periodCount)
 {
-    static const QSet<QString> validMetrics = {
-        QStringLiteral("books"), QStringLiteral("pages"), QStringLiteral("pages_per_day")
-    };
-    const QString m = validMetrics.contains(metric) ? metric : QStringLiteral("books");
+    const QString m = knownMetric(metric);
 
     // Two ways to set the deadline: a period from today, or an explicit end date.
     QDate deadline;
@@ -661,6 +666,18 @@ bool BookController::addChallenge(const QString &name, const QString &metric, in
     int id = DatabaseManager::instance().insertChallenge(name.trimmed(), m, targetValue,
                                                          deadline, unit, periodCount);
     return id > 0;
+}
+
+bool BookController::updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
+                                     const QString &isoDeadline)
+{
+    const QDate deadline = QDate::fromString(isoDeadline, Qt::ISODate);
+    if (name.trimmed().isEmpty() || !deadline.isValid() || targetValue < 1) {
+        emit errorOccurred("Invalid challenge data");
+        return false;
+    }
+    return DatabaseManager::instance().updateChallenge(id, name.trimmed(), knownMetric(metric),
+                                                       targetValue, deadline);
 }
 
 bool BookController::deleteChallenge(int id)

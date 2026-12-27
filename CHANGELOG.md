@@ -36,6 +36,13 @@ Kept from v1.5.0 onward; earlier releases are described in their
   the way are shown by their covers. Ended challenges have their own section.
 - **Series are shown as shelves.** Every book of a series is there by its cover,
   the unread ones faded, with the average rating and what you are reading now.
+- **A challenge can be edited**: its name, what it counts, the target and the end
+  date. The day it started stays.
+- **Achievements are grouped by what they reward**, each group with its count, and
+  the three closest to being earned come first.
+- **Lending shows a card for every book**, with its cover, who has it and for how
+  long. The cover opens the book. The lending window uses the same fields as the
+  book form and suggests names already used.
 - In Polish the library is now called "Biblioteczka".
 - **Statistics open with this year against the last one**, in books and pages. The
   monthly chart puts the two years side by side instead of drawing one as a line.
@@ -54,6 +61,10 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ### Fixed
 
+- Deleting an entry from the lending history asks first.
+- The lending window no longer offers yesterday's date just after midnight, and
+  a date that is wrong or still ahead cannot be saved.
+- Icon buttons can be found and pressed with VoiceOver.
 - Deleting a challenge asks first.
 - A challenge no longer shows as expired on its last day.
 - Editing a book no longer resets how many times it has been read.

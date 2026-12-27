@@ -263,6 +263,20 @@ var _pl = {
     "Change": "Zmień",
     "Select Cover Image": "Wybierz okładkę",
 
+    // ── Challenges, achievements, lending ──
+    "Edit challenge": "Edytuj wyzwanie",
+    "Almost there": "Najbliżej zdobycia",
+    "Your library": "Twoja biblioteka",
+    "Books read this year": "Przeczytane w tym roku",
+    "Whole series": "Całe serie",
+    "Days in a row": "Dni z rzędu",
+    "Read again": "Przeczytane ponownie",
+    "Rated books": "Ocenione książki",
+    "Quotes and highlights": "Cytaty i zakreślenia",
+    "It is back": "Wróciła",
+    "Given back": "Oddana",
+    "Delete from history": "Usuń z historii",
+
     // ── Challenges and series ──
     "Active": "Aktywne",
     "Still to go": "Zostało",
@@ -421,7 +435,6 @@ var _pl = {
     // ── ChallengesView ──
     "Completed": "Ukończone",
     "Expired": "Wygasłe",
-    "1 day": "1 dzień",
     "days": "dni",
     "months": "miesięcy",
     "Avg pages/day to finish:": "Śr. stron/dzień do ukończenia:",
@@ -476,11 +489,8 @@ var _pl = {
     // ── Lending ──
     "Lending": "Wypożyczenia",
     "Lent out": "Wypożyczone",
-    "lent out": "wypożyczonych",
     "Borrowed": "Pożyczone",
-    "borrowed": "pożyczonych",
     "Returned": "Zwrócone",
-    "Direction": "Kierunek",
     "I lent it out": "Pożyczyłem komuś",
     "I borrowed it": "Pożyczyłem od kogoś",
     "Who has it": "Kto ma",
@@ -500,7 +510,6 @@ var _pl = {
     "Nothing is out on loan": "Nic nie jest wypożyczone",
     "Right-click a book, or open it, to record that it changed hands.":
         "Kliknij książkę prawym przyciskiem albo otwórz ją, by zapisać, że zmieniła właściciela.",
-    "Nothing here": "Nic tutaj",
     "Show history": "Pokaż historię",
     "Hide history": "Ukryj historię",
     "This book has never left the shelf.": "Ta książka nigdy nie opuściła półki.",
@@ -509,7 +518,6 @@ var _pl = {
     "from": "od:",
     "Borrowed from": "Pożyczona od",
     "since": "od",
-    // "days" is already defined above, for the challenge countdown.
 
     // ── Achievements ──
     //
@@ -519,11 +527,9 @@ var _pl = {
     // English rather than breaking, which is the intended failure.
     "Achievements": "Osiągnięcia",
     "Achievement unlocked": "Osiągnięcie zdobyte",
-    "unlocked": "zdobytych",
     "Unlocked": "Zdobyte",
     "Locked": "Zablokowane",
     "NEW": "NOWE",
-    "shown": "pokazane",
     // "All" is already defined above, for the statistics year filter.
     "Nothing unlocked yet": "Nic jeszcze nie zdobyte",
     "Everything is unlocked": "Wszystko zdobyte",

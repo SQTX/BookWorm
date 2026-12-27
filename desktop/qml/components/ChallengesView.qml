@@ -58,7 +58,7 @@ Item {
             AppButton {
                 variant: "primary"
                 text: Theme.tr("New challenge")
-                onClicked: newChallengeDialog.open()
+                onClicked: challengeDialog.openNew()
             }
         }
 
@@ -98,7 +98,7 @@ Item {
                     title: Theme.tr("No challenges yet")
                     hint: Theme.tr("Set a target — books, pages, or pages per day — and a deadline, and track how you are doing against it.")
                     actionText: Theme.tr("New challenge")
-                    onActionClicked: newChallengeDialog.open()
+                    onActionClicked: challengeDialog.openNew()
                 }
             }
         }
@@ -111,6 +111,7 @@ Item {
             challenge: modelData
             books: bookController.getBooksForChallenge(modelData.id)
             onBookSelected: id => challengesPage.bookSelected(id)
+            onEditRequested: challengeDialog.openFor(modelData)
             onDeleteRequested: {
                 deleteConfirm.challenge = modelData;
                 deleteConfirm.open();
@@ -118,9 +119,9 @@ Item {
         }
     }
 
-    NewChallengeDialog {
-        id: newChallengeDialog
-        onCreated: challengesPage.loadChallenges()
+    ChallengeDialog {
+        id: challengeDialog
+        onSaved: challengesPage.loadChallenges()
     }
 
     Dialog {

@@ -1,21 +1,12 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Material
 import QtQuick.Layouts
 import BookWorm
 
-/**
- * What is out of the house, what is in it that is not yours, and what has come
- * back.
- *
- * The two open sections come first and the history last, because the question
- * this page exists to answer is "where is my copy of X" — and a returned loan
- * cannot answer it. History is kept rather than deleted so the same name can be
- * recognised the next time, and so "I am sure I lent you this" has an answer.
- *
- * Open loans sort longest-out first. Without a due date there is nothing to be
- * overdue against, so age is the only signal available for "this one has
- * probably been forgotten" — and it is a good one.
- */
+// Who has your books, whose books you have, and what has come back. Open loans
+// come longest-out first: without due dates, age is the only sign of a
+// forgotten one.
 Item {
     id: root
 
@@ -23,275 +14,168 @@ Item {
     property var pastLoans: []
     property bool showHistory: false
 
+    signal bookSelected(int bookId)
+
+    readonly property var lent: openLoans.filter(l => l.direction === "lent")
+    readonly property var borrowed: openLoans.filter(l => l.direction === "borrowed")
+
+    readonly property int columns: scroller.width >= 760 ? 2 : 1
+    readonly property real cardWidth: (scroller.width - (columns - 1) * Theme.spacingLarge) / columns
+
     function reload() {
-        root.openLoans = loans.openLoans();
-        root.pastLoans = loans.history();
+        openLoans = loans.openLoans();
+        pastLoans = loans.history();
     }
 
-    function ofDirection(list, dir) {
-        return list.filter(function(l) { return l.direction === dir; });
-    }
-
-    function daysText(count) {
-        return count === 1 ? Theme.tr("1 day") : count + " " + Theme.tr("days");
-    }
-
-    Component.onCompleted: root.reload()
+    Component.onCompleted: reload()
 
     Connections {
         target: loans
         function onChanged() { root.reload(); }
     }
-
-    // A deleted book takes its loans with it (ON DELETE CASCADE), so the list
-    // has to be rebuilt when the library changes, not only when a loan does.
+    // Deleting a book deletes its loans.
     Connections {
         target: bookController
         function onBooksChanged() { root.reload(); }
     }
 
-    Flickable {
-        id: page
+    ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.pageMargin
-        contentWidth: width
-        contentHeight: column.height
-        clip: true
+        spacing: Theme.sectionGap
 
-        ScrollBar.vertical: PageScrollBar { page: root; flickable: page }
-        WheelScroll {}
+        PageHeader {
+            Layout.fillWidth: true
+            title: Theme.tr("Lending")
+            subtitle: Theme.tr("Lent out") + ": " + root.lent.length + "  \u00B7  "
+                      + Theme.tr("Borrowed") + ": " + root.borrowed.length
 
-        ColumnLayout {
-            id: column
-            width: page.width
-            spacing: Theme.sectionGap
+            AppButton {
+                visible: root.pastLoans.length > 0
+                variant: "outline"
+                text: (root.showHistory ? Theme.tr("Hide history") : Theme.tr("Show history"))
+                      + " (" + root.pastLoans.length + ")"
+                onClicked: root.showHistory = !root.showHistory
+            }
+        }
 
-            PageHeader {
-                Layout.fillWidth: true
-                title: Theme.tr("Lending")
-                subtitle: loans.lentOutCount + " " + Theme.tr("lent out") + "  ·  "
-                          + loans.borrowedCount + " " + Theme.tr("borrowed")
+        Flickable {
+            id: scroller
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            contentWidth: width
+            contentHeight: column.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
 
-                AppButton {
-                    text: root.showHistory ? Theme.tr("Hide history") : Theme.tr("Show history")
-                    variant: "outline"
-                    onClicked: root.showHistory = !root.showHistory
+            ScrollBar.vertical: PageScrollBar { page: root; flickable: scroller }
+            WheelScroll {}
+
+            Column {
+                id: column
+                width: parent.width
+                spacing: Theme.spacingXL
+
+                Section {
+                    title: Theme.tr("Lent out")
+                    hint: Theme.tr("Books somebody else has right now")
+                    rows: root.lent
+                    tone: Theme.statusReading
+                }
+                Section {
+                    title: Theme.tr("Borrowed")
+                    hint: Theme.tr("Books here that belong to somebody else")
+                    rows: root.borrowed
+                    tone: Theme.statusPlanned
+                }
+                EmptyState {
+                    width: parent.width
+                    height: 260
+                    visible: root.openLoans.length === 0
+                    icon: "qrc:/qt/qml/BookWorm/src/img/icons/lending.svg"
+                    title: Theme.tr("Nothing is out on loan")
+                    hint: Theme.tr("Right-click a book, or open it, to record that it changed hands.")
+                }
+                Section {
+                    visible: root.showHistory && rows.length > 0
+                    title: Theme.tr("Returned")
+                    hint: Theme.tr("Loans that have come back")
+                    rows: root.pastLoans
+                    tone: Theme.textSecondary
                 }
             }
-
-            LoanSection {
-                Layout.fillWidth: true
-                heading: Theme.tr("Lent out")
-                hint: Theme.tr("Books somebody else has right now")
-                rows: root.ofDirection(root.openLoans, "lent")
-                accent: Theme.statusReading
-            }
-
-            LoanSection {
-                Layout.fillWidth: true
-                heading: Theme.tr("Borrowed")
-                hint: Theme.tr("Books here that belong to somebody else")
-                rows: root.ofDirection(root.openLoans, "borrowed")
-                accent: Theme.statusPlanned
-            }
-
-            LoanSection {
-                Layout.fillWidth: true
-                visible: root.showHistory
-                heading: Theme.tr("Returned")
-                hint: Theme.tr("Loans that have come back")
-                rows: root.pastLoans
-                accent: Theme.textSecondary
-                closed: true
-            }
-
-            EmptyState {
-                Layout.fillWidth: true
-                Layout.topMargin: Theme.spacingXXL
-                visible: root.openLoans.length === 0 && !root.showHistory
-                title: Theme.tr("Nothing is out on loan")
-                hint: Theme.tr("Right-click a book, or open it, to record that it changed hands.")
-            }
-
-            Item { Layout.preferredHeight: Theme.spacingXXL }
         }
     }
 
-    /**
-     * One titled block of loan rows.
-     *
-     * An inline component rather than three near-identical copies: the three
-     * sections differ only in their heading, their accent and whether the rows
-     * are still open, and that is exactly the difference a component should
-     * carry.
-     */
-    component LoanSection: ColumnLayout {
+    component Section: Column {
         id: section
-
-        property string heading: ""
-        property string hint: ""
+        property string title
+        property string hint
         property var rows: []
-        property color accent: Theme.primary
-        /** Returned loans: no action, and the dates read differently. */
-        property bool closed: false
+        property color tone
 
-        spacing: Theme.spacingSmall
-        visible: rows.length > 0 || closed
+        width: column.width
+        visible: rows.length > 0
+        spacing: Theme.spacingMedium
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Theme.spacingSmall
+        Column {
+            spacing: Theme.spacingXS
 
-            SectionLabel { text: section.heading }
-
-            Rectangle {
-                Layout.preferredWidth: countLabel.width + 14
-                Layout.preferredHeight: 18
-                radius: Theme.radiusPill
-                color: Qt.alpha(section.accent, 0.18)
-
-                Text {
-                    id: countLabel
-                    anchors.centerIn: parent
-                    text: section.rows.length
-                    color: Theme.textOnSurface
-                    font.pixelSize: Theme.fontSizeSection
-                    font.bold: true
-                }
+            SectionLabel {
+                text: section.title + "  \u00B7  " + section.rows.length
+                accent: Theme.primary
             }
-
-            Item { Layout.fillWidth: true }
+            Text {
+                text: section.hint
+                color: Theme.textSecondary
+                font.pixelSize: Theme.fontSizeSmall
+            }
         }
+        Grid {
+            columns: root.columns
+            spacing: Theme.spacingLarge
 
-        Text {
-            Layout.fillWidth: true
-            text: section.hint
-            color: Theme.textSecondary
-            font.pixelSize: Theme.fontSizeSmall
-            visible: section.rows.length > 0
-        }
+            Repeater {
+                model: section.rows
 
-        Text {
-            Layout.fillWidth: true
-            Layout.bottomMargin: Theme.spacingSmall
-            text: Theme.tr("Nothing here")
-            color: Theme.textSecondary
-            font.pixelSize: Theme.fontSizeSmall
-            font.italic: true
-            visible: section.rows.length === 0
-        }
-
-        Repeater {
-            model: section.rows
-
-            Panel {
-                required property var modelData
-                Layout.fillWidth: true
-                Layout.preferredHeight: 76
-                interactive: true
-                accent: section.accent
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: Theme.cardPadding
-                    spacing: Theme.spacingMedium
-
-                    Rectangle {
-                        Layout.preferredWidth: 36
-                        Layout.preferredHeight: 52
-                        radius: 4
-                        color: Theme.background
-                        clip: true
-
-                        Image {
-                            anchors.fill: parent
-                            source: modelData.coverImagePath !== ""
-                                    ? "file://" + modelData.coverImagePath : ""
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                            visible: status === Image.Ready
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: modelData.title
-                            color: Theme.textOnSurface
-                            font.pixelSize: Theme.fontSizeMedium
-                            font.bold: true
-                            elide: Text.ElideRight
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: modelData.author
-                            color: Theme.textSecondary
-                            font.pixelSize: Theme.fontSizeSmall
-                            elide: Text.ElideRight
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            visible: modelData.note !== ""
-                            text: modelData.note
-                            color: Theme.textSecondary
-                            font.pixelSize: Theme.fontSizeSection
-                            font.italic: true
-                            elide: Text.ElideRight
-                        }
-                    }
-
-                    ColumnLayout {
-                        objectName: "person"
-                        // Fixed on both sides, or a longer title pushes it along.
-                        Layout.fillWidth: false
-                        Layout.minimumWidth: 220
-                        Layout.maximumWidth: 220
-                        spacing: 2
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: (modelData.direction === "lent"
-                                   ? Theme.tr("with") : Theme.tr("from")) + " " + modelData.counterparty
-                            color: section.accent
-                            font.pixelSize: Theme.fontSizeMedium
-                            font.bold: true
-                            elide: Text.ElideRight
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: section.closed
-                                  ? modelData.loanedOn + " → " + modelData.returnedOn
-                                    + "  (" + root.daysText(modelData.days) + ")"
-                                  : modelData.loanedOn + "  ·  " + root.daysText(modelData.days)
-                            color: Theme.textSecondary
-                            font.pixelSize: Theme.fontSizeSection
-                            elide: Text.ElideRight
-                        }
-                    }
-
-                    AppButton {
-                        visible: !section.closed
-                        Layout.preferredWidth: 96
-                        text: Theme.tr("Returned")
-                        variant: "outline"
-                        onClicked: loans.endLoan(modelData.id, "")
-                    }
-
-                    AppButton {
-                        visible: section.closed
-                        Layout.preferredWidth: 96
-                        text: Theme.tr("Delete")
-                        variant: "ghost"
-                        onClicked: loans.deleteLoan(modelData.id)
+                LoanCard {
+                    required property var modelData
+                    width: root.cardWidth
+                    loan: modelData
+                    tone: section.tone
+                    onBookSelected: root.bookSelected(modelData.bookId)
+                    onReturned: loans.endLoan(modelData.id, "")
+                    onDeleteRequested: {
+                        deleteConfirm.loan = modelData;
+                        deleteConfirm.open();
                     }
                 }
             }
         }
+    }
+
+    Dialog {
+        id: deleteConfirm
+        objectName: "deleteConfirm"
+        property var loan: ({})
+
+        title: Theme.tr("Delete from history")
+        modal: true
+        width: 360
+        anchors.centerIn: parent
+        standardButtons: Dialog.Cancel | Dialog.Yes
+        Material.theme: Theme.isDark ? Material.Dark : Material.Light
+        Material.accent: Theme.primary
+        background: Panel { elevated: true }
+
+        Text {
+            width: parent.width
+            text: Theme.tr("Are you sure you want to delete") + " \"" + (deleteConfirm.loan.title || "") + "\"?"
+            color: Theme.textOnSurface
+            font.pixelSize: Theme.fontSizeMedium
+            wrapMode: Text.Wrap
+        }
+
+        onAccepted: loans.deleteLoan(loan.id)
     }
 }

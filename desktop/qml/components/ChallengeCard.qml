@@ -12,6 +12,7 @@ Panel {
     property var challenge: ({})
     property var books: []
 
+    signal editRequested()
     signal deleteRequested()
     signal bookSelected(int bookId)
 
@@ -90,6 +91,18 @@ Panel {
                 accent: root.tone
                 selectedText: root.info.state === "done" ? "#1A1A1A" : Theme.surface
                 text: root.info.state === "done" ? Theme.tr("Completed") : Theme.tr("Expired")
+            }
+            IconButton {
+                objectName: "edit-" + root.challenge.id
+                Layout.alignment: Qt.AlignTop
+                implicitWidth: 28
+                implicitHeight: 28
+                border.width: 0
+                color: "transparent"
+                iconSize: 14
+                iconSource: "qrc:/qt/qml/BookWorm/src/img/icons/edit.svg"
+                tooltip: Theme.tr("Edit")
+                onClicked: root.editRequested()
             }
             IconButton {
                 objectName: "delete-" + root.challenge.id

@@ -4,15 +4,17 @@ import QtQuick.Layouts
 import BookWorm
 import "../logic/bookform.js" as Form
 
-// Sets up a challenge: what to count, how much of it, and until when.
+// Sets up a challenge, or changes one: what to count, how much, until when.
 Dialog {
     id: dialog
 
+    // The challenge being changed; null when setting up a new one.
+    property var original: null
     property string metric: "books"
     // The deadline is either a period from today or a date.
     property bool byPeriod: true
 
-    readonly property string today: Qt.formatDate(new Date(), "yyyy-MM-dd")
+    property string today: ""
     readonly property string deadline: {
         if (!byPeriod)
             return Form.toIso(dateField.text) || "";
@@ -28,12 +30,15 @@ Dialog {
             d.setFullYear(d.getFullYear() + count);
         return Qt.formatDate(d, "yyyy-MM-dd");
     }
+    // An ended challenge may keep its date, so it can still be renamed.
+    readonly property bool dateValid: deadline !== "" && (deadline >= today
+                                      || (original !== null && deadline === original.deadline))
     readonly property bool valid: nameField.text.trim() !== "" && Form.toNumber(targetField.text) > 0
-                                  && deadline !== "" && deadline >= today
+                                  && dateValid
 
-    signal created()
+    signal saved()
 
-    objectName: "newChallenge"
+    objectName: "challengeForm"
     modal: true
     anchors.centerIn: Overlay.overlay
     width: 520
@@ -45,14 +50,25 @@ Dialog {
 
     background: Panel { elevated: true }
 
+    function openNew() {
+        original = null;
+        open();
+    }
+    function openFor(challenge) {
+        original = challenge;
+        open();
+    }
+
     onAboutToShow: {
-        nameField.text = "";
-        metric = "books";
-        targetField.text = "5";
-        byPeriod = true;
+        today = Qt.formatDate(new Date(), "yyyy-MM-dd");
+        nameField.text = original ? original.name : "";
+        metric = original ? original.metric : "books";
+        targetField.text = original ? original.targetValue : "5";
+        // A period would count from today, not from the start of the challenge.
+        byPeriod = !original;
         countField.text = "3";
         unitSelect.value = "month";
-        dateField.text = "";
+        dateField.text = original ? Form.toDisplay(original.deadline) : "";
     }
     onOpened: nameField.forceActiveFocus()
 
@@ -60,7 +76,7 @@ Dialog {
         spacing: 14
 
         Text {
-            text: Theme.tr("New Challenge")
+            text: dialog.original ? Theme.tr("Edit challenge") : Theme.tr("New Challenge")
             color: Theme.textOnSurface
             font.pixelSize: Theme.fontSizeTitle
             font.bold: true
@@ -90,6 +106,7 @@ Dialog {
         }
 
         FormField {
+            visible: !dialog.original
             label: Theme.tr("Timeframe")
             Choices {
                 name: "mode"
@@ -147,7 +164,7 @@ Dialog {
                     placeholderText: "DD-MM-YYYY"
                     maximumLength: 10
                     validator: RegularExpressionValidator { regularExpression: /[0-9.\/\-]*/ }
-                    valid: activeFocus || text === "" || dialog.deadline >= dialog.today
+                    valid: activeFocus || text === "" || dialog.dateValid
                 }
             }
         }
@@ -160,9 +177,9 @@ Dialog {
             Text {
                 Layout.fillWidth: true
                 text: dialog.deadline === "" ? ""
-                    : dialog.deadline < dialog.today ? Theme.tr("This date has already passed")
+                    : !dialog.dateValid ? Theme.tr("This date has already passed")
                     : Theme.tr("Deadline:") + " " + Form.toDisplay(dialog.deadline)
-                color: dialog.deadline < dialog.today ? Theme.error : Theme.textSecondary
+                color: dialog.deadline !== "" && !dialog.dateValid ? Theme.error : Theme.textSecondary
                 font.pixelSize: Theme.fontSizeMedium
                 elide: Text.ElideRight
             }
@@ -173,16 +190,19 @@ Dialog {
             }
             AppButton {
                 objectName: "create"
-                text: Theme.tr("Create")
+                text: dialog.original ? Theme.tr("Save") : Theme.tr("Create")
                 enabledState: dialog.valid
                 onClicked: {
-                    var ok = bookController.addChallenge(
-                        nameField.text.trim(), dialog.metric, Form.toNumber(targetField.text),
+                    var name = nameField.text.trim();
+                    var target = Form.toNumber(targetField.text);
+                    var ok = dialog.original
+                        ? bookController.updateChallenge(dialog.original.id, name, dialog.metric, target, dialog.deadline)
+                        : bookController.addChallenge(name, dialog.metric, target,
                         dialog.byPeriod ? "" : dialog.deadline,
                         dialog.byPeriod ? unitSelect.value : "custom",
                         dialog.byPeriod ? Form.toNumber(countField.text) : 0);
                     if (ok) {
-                        dialog.created();
+                        dialog.saved();
                         dialog.close();
                     }
                 }

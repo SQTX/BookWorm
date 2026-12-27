@@ -665,7 +665,11 @@ ApplicationWindow {
 
     Component {
         id: loansComponent
-        LoansView {}
+        LoansView {
+            onBookSelected: function(bookId) {
+                stackView.push(bookDetailsComponent, { bookId: bookId });
+            }
+        }
     }
 
     // ── Settings ──

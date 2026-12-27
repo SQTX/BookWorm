@@ -18,6 +18,10 @@ Item {
             return [{ id: 4, title: "Diuna", author: "Herbert", endDate: "2026-03-01", coverImagePath: "" }];
         }
         function deleteChallenge(id) { page.calls.push("delete " + id); page.list = []; }
+        function updateChallenge(id, name, metric, target, date) {
+            page.calls.push(["update", id, name, metric, target, date].join("|"));
+            return true;
+        }
         function addChallenge(name, metric, target, date, unit, count) {
             page.calls.push([name, metric, target, date, unit, count].join("|"));
             return true;
@@ -105,8 +109,8 @@ Item {
         }
 
         function openForm(v) {
-            var form = part(v, "newChallenge");
-            form.open();
+            var form = part(v, "challengeForm");
+            form.openNew();
             tryCompare(form, "opened", true);
             return form;
         }
@@ -131,6 +135,50 @@ Item {
             mouseClick(findChild(form.contentItem, "create"));
             compare(page.calls, ["X|pages|5|2099-12-31|custom|0"]);
         }
+        function edit(v) {
+            mouseClick(part(v, "edit-5"));
+            var form = part(v, "challengeForm");
+            tryCompare(form, "opened", true);
+            return form;
+        }
+        function test_edit_starts_from_the_challenge() {
+            page.list = [page.challenge({ metric: "pages", targetValue: 900 })];
+            var form = edit(make());
+            compare(findChild(form.contentItem, "name").text, "2026");
+            compare(findChild(form.contentItem, "target").text, "900");
+            verify(findChild(form.contentItem, "metric-pages").selected);
+            verify(!findChild(form.contentItem, "count").visible);
+            mouseClick(findChild(form.contentItem, "create"));
+            compare(page.calls, ["update|5|2026|pages|900|" + page.iso(100)]);
+        }
+        function test_edit_changes_target_and_date() {
+            var form = edit(make());
+            findChild(form.contentItem, "target").text = "12";
+            findChild(form.contentItem, "date").text = "31-12-2099";
+            mouseClick(findChild(form.contentItem, "create"));
+            compare(page.calls, ["update|5|2026|books|12|2099-12-31"]);
+        }
+        function test_ended_challenge_can_be_renamed_but_not_moved_to_the_past() {
+            page.list = [page.challenge({ deadline: page.iso(-3) })];
+            var form = edit(make());
+            findChild(form.contentItem, "date").text = "01-01-2020";
+            mouseClick(findChild(form.contentItem, "create"));
+            compare(page.calls, []);
+            findChild(form.contentItem, "date").text = page.iso(-3).split("-").reverse().join("-");
+            findChild(form.contentItem, "name").text = "Lato";
+            mouseClick(findChild(form.contentItem, "create"));
+            compare(page.calls, ["update|5|Lato|books|11|" + page.iso(-3)]);
+        }
+        function test_new_after_edit_starts_empty() {
+            var v = make();
+            var form = edit(v);
+            form.reject();
+            tryCompare(form, "visible", false);
+            openForm(v);
+            compare(findChild(form.contentItem, "name").text, "");
+            verify(findChild(form.contentItem, "count").visible);
+        }
+
         function test_form_fields_are_equal() {
             var form = openForm(make());
             waitForRendering(form.contentItem);

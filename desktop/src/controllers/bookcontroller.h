@@ -95,6 +95,9 @@ public:
     // isoDeadline string (an explicit end date) is used and periodUnit is "custom".
     Q_INVOKABLE bool addChallenge(const QString &name, const QString &metric, int targetValue,
                                   const QString &isoDeadline, const QString &periodUnit, int periodCount);
+    // The start day stays; only what is asked for and until when can change.
+    Q_INVOKABLE bool updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
+                                     const QString &isoDeadline);
     Q_INVOKABLE bool deleteChallenge(int id);
     Q_INVOKABLE QVariantList getBooksForChallenge(int challengeId);
 
