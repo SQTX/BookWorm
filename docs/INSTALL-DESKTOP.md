@@ -220,6 +220,12 @@ version. BookWorm checks the whole archive first, shows the book count on both s
 and makes you type `RESTORE`. It saves a safety backup of the present library, then
 replaces it. When any of that fails, the library stays as it was.
 
+**With sync on, a restore does not take you back in time.** The next exchange brings
+back what the server knows: a book deleted after the backup was made can disappear
+again, and later edits return. Disconnect first, in Settings → Sync → **Disconnect**,
+then restore. The library stays as restored for as long as you do not connect again:
+the server still has the later state, and brings it with it.
+
 **CSV export is not a backup.** It omits quotes, highlights, summaries, reviews,
 challenges, tag colours and reading sessions.
 
@@ -259,6 +265,11 @@ causes them too, and a single cover that cannot be read stops a backup:
   failed its check" and others.
 - On a restore, in the window "Restore failed": "Could not make a safety backup". A
   restore never replaces a library that it could not save first, so it refuses.
+- On a restore or the first start: "Could not read the backup from version 1.9 or
+  earlier. Reason: …". This is about the ZIP, and your present library was not touched.
+  When the backup is cut short or its data ends early, copy the file again or take
+  another backup; with 1.9 still there, make a new one. Any other reason names the table
+  and the line in `database.sql`, inside the ZIP, where reading stopped.
 - At the start: "The library could not be opened.", with the path and the reason.
   BookWorm then closes.
 

@@ -56,6 +56,19 @@ books added there are then only in its safety backup. What to do in each case is
 
 ### Fixed
 
+- **Nothing is synchronised until you have answered "Which library should win?"**, also
+  after Cancel and after a restart. Until now the next automatic exchange mixed the two
+  libraries anyway. "Sync now" asks again. A library that already syncs goes on as before.
+- With sync on, the restore window says that the next exchange brings back what the server
+  knows, and how to avoid it.
+- A backup from version 1.9 or earlier that cannot be read says why, in a window that stays.
+- Settings do not open from the menu bar over an open window such as the book form, which
+  could then save into a library restored meanwhile.
+- "Start Reading" in the Library and the names of automatic backups use today's date, not
+  yesterday's, just after midnight.
+- The number of achievements earned was one too high.
+- The reminder to make a backup can appear right after the first book or a loaded backup,
+  not only at the next start.
 - An empty library shows its whole message. In a narrow window the filters take two lines
   instead of pushing "Add Book" out of the window.
 - The filters of the Library, Table and Statistics are in the chosen language, and
