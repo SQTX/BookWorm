@@ -179,6 +179,9 @@ int main(int argc, char *argv[])
     // where the notification for them is worth showing.
     QObject::connect(&bookController, &BookController::booksChanged,
                      &achievementManager, &AchievementManager::recheck);
+    // Except into an empty library: that is years of reading, not one book.
+    QObject::connect(&syncManager, &SyncManager::firstBooksArrived,
+                     &achievementManager, &AchievementManager::reload);
 
     // Rows that arrived from the server are in the database but not in the
     // model: the model was filled before the exchange finished, and nothing

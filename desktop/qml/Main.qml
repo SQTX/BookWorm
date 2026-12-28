@@ -1409,12 +1409,16 @@ ApplicationWindow {
         id: welcomeDialog
 
         property url archivePath
+        // A backup is in the library already, and only the choice is missing.
+        property bool loaded: false
 
         function choose() {
             if (firstStart.choose())
                 close();
             else
-                problem = Theme.tr("Your choice could not be saved. Try again.");
+                problem = loaded
+                    ? Theme.tr("The backup was loaded, and only your choice could not be saved. Press “Start a new library” to try again: the loaded books stay.")
+                    : Theme.tr("Your choice could not be saved. Try again.");
         }
 
         onNewLibrary: { problem = ""; choose(); }
@@ -1586,9 +1590,10 @@ ApplicationWindow {
             if (!firstStart.chosen) {
                 welcomeDialog.busy = false;
                 welcomeDialog.archiveName = "";
-                if (ok)
+                if (ok) {
+                    welcomeDialog.loaded = true;
                     welcomeDialog.choose();
-                else
+                } else
                     welcomeDialog.problem = Theme.backupMessage(message);
                 // Otherwise the window stays, and says why.
                 if (!firstStart.chosen)

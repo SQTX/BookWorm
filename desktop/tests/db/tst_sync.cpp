@@ -12,6 +12,7 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 
+#include "achievements/achievementmanager.h"
 #include "backup/backupmanager.h"
 #include "database/databasemanager.h"
 #include "database/library.h"
@@ -818,6 +819,114 @@ private slots:
         settle();
         QVERIFY(FakeKeychain::items.isEmpty());
         QCOMPARE(m_server->connections, 0);
+    }
+
+    void what_the_server_brings_into_an_empty_library_is_no_news_data()
+    {
+        QTest::addColumn<bool>("signingIn");
+        QTest::newRow("a new library") << false;
+        QTest::newRow("the first download") << true;
+    }
+
+    // Years of reading would come as thirty notifications in a row.
+    void what_the_server_brings_into_an_empty_library_is_no_news()
+    {
+        QFETCH(bool, signingIn);
+        QJsonArray books;
+        const auto read = [&](int from, int to) {
+            for (int n = from; n <= to; ++n)
+                books << remoteBook(QStringLiteral("Book %1").arg(n),
+                                    { { "uuid", QStringLiteral("c0000000-0000-4000-8000-%1").arg(n, 12, 10, QLatin1Char('0')) },
+                                      { "status", "read" }, { "endDate", "2020-05-05" } });
+        };
+        read(1, 12);
+        m_server->answers[signingIn ? PULL : SYNC] = syncAnswer(books);
+        if (!signingIn)
+            connected();
+
+        SyncManager sync;
+        hurry(sync);
+        AchievementManager achievements;
+        connect(&sync, &SyncManager::firstBooksArrived, &achievements, &AchievementManager::reload);   // As in main.cpp.
+        QSignalSpy unlocked(&achievements, &AchievementManager::unlocked);
+        QSignalSpy finished(&sync, &SyncManager::syncFinished);
+        const auto earned = [](const char *key) {
+            return value(QStringLiteral("SELECT count(shown_at) FROM achievements_unlocked WHERE key = '%1'")
+                             .arg(QLatin1String(key))).toInt() == 1;
+        };
+
+        if (signingIn)
+            sync.connectToServer(m_server->url(), EMAIL, QStringLiteral("made up"));
+        else
+            sync.syncOnStart();
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(db().totalBooks(), 12);
+        achievements.recheck();   // The next edit, or the next launch.
+        QCOMPARE(unlocked.size(), 0);
+        QVERIFY(earned("library_10") && earned("read_1") && earned("read_5") && earned("read_10"));
+        QVERIFY(!earned("library_25"));
+
+        // From now on it is news, wherever it was read.
+        read(13, 25);
+        m_server->answers[SYNC] = syncAnswer(books);
+        sync.syncNow();
+        QTRY_COMPARE(finished.size(), 2);
+        QCOMPARE(db().totalBooks(), 25);
+        achievements.recheck();
+        QStringList keys;
+        for (const auto &one : unlocked)
+            keys << one.at(0).toString();
+        QVERIFY2(keys.contains(QStringLiteral("library_25")), qPrintable(keys.join(QLatin1Char(' '))));
+        QVERIFY(!keys.contains(QStringLiteral("library_10")));
+    }
+
+    // Version 1.9 lost them. The view has to hear of it, though no row is new.
+    void tags_come_back_with_the_next_exchange()
+    {
+        connected();
+        SyncManager sync;
+        withSession(sync);
+        QJsonObject bare = remoteBook(QStringLiteral("Solaris"));
+        bare.remove(QStringLiteral("tags"));
+        QCOMPARE(SyncRepository(db().database()).applyChanges({ { "books", QJsonArray{ bare } } }), 1);
+        m_server->answers[SYNC] = syncAnswer({ remoteBook(QStringLiteral("Solaris")) });
+        QSignalSpy finished(&sync, &SyncManager::syncFinished);
+        QSignalSpy applied(&sync, &SyncManager::remoteChangesApplied);
+        sync.syncNow();
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(db().fetchTagsForBook(value(QStringLiteral("SELECT id FROM books")).toInt()), QStringList("sf"));
+        QCOMPARE(applied.size(), 1);
+        sync.syncNow();
+        QTRY_COMPARE(finished.size(), 2);
+        QCOMPARE(applied.size(), 1);   // Once is enough.
+    }
+
+    // The button says "Start a new library", but here it only stores the choice.
+    void choosing_again_after_a_load_deletes_nothing()
+    {
+        connected();
+        SyncManager sync;
+        FirstStart first(sync);
+        BackupManager backup;
+        pauseDuringRestores(backup, sync);
+        QVERIFY(backup.restoreFrom(OLD_ARCHIVE, false));
+        const auto held = [] {
+            return value(QStringLiteral("SELECT (SELECT group_concat(id || title || client_updated_at) FROM books) || ' ' "
+                                        "|| (SELECT count(*) FROM sync_tombstones) || ' ' || (SELECT count(*) FROM book_tags) || ' ' || (SELECT count(*) FROM reading_sessions)"))
+                .toString();
+        };
+        const QString before = held();
+        QVERIFY(db().totalBooks() > 0);
+
+        QSqlQuery(db().database()).exec(QStringLiteral("PRAGMA query_only = ON"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^setChosen error")));
+        const bool stored = first.choose();
+        QSqlQuery(db().database()).exec(QStringLiteral("PRAGMA query_only = OFF"));
+        QVERIFY(!stored);
+        QVERIFY(sync.paused());
+
+        QVERIFY(first.choose());
+        QCOMPARE(held(), before);
     }
 
     void a_restore_pauses_and_puts_back_data()

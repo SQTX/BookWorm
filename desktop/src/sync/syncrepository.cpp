@@ -515,15 +515,32 @@ bool SyncRepository::applyBooks(const QJsonArray &rows, int *written,
         const int before = *written;
         if (!applied(q, "applyBooks:", written))
             return false;
-        // A row that lost keeps its tags along with everything else.
-        if (*written > before && b.value("tags").isArray()) {
-            QStringList names;
-            for (const QJsonValue &name : b.value("tags").toArray())
-                names << name.toString().trimmed();
-            names.removeAll(QString());
-            names.removeDuplicates();
-            tags->insert(uuid, names);
+        if (!b.value("tags").isArray())
+            continue;
+        QStringList names;
+        for (const QJsonValue &name : b.value("tags").toArray())
+            names << name.toString().trimmed();
+        names.removeAll(QString());
+        names.removeDuplicates();
+
+        // A row that lost keeps its tags along with everything else, unless it
+        // is the same edit without any: version 1.9 lost them on the way here.
+        if (*written == before) {
+            if (names.isEmpty())
+                continue;
+            q.prepare("SELECT 1 FROM books WHERE uuid = :uuid AND client_updated_at = :updated "
+                      "   AND NOT EXISTS (SELECT 1 FROM book_tags WHERE book_id = books.id)");
+            q.bindValue(":uuid", uuid);
+            q.bindValue(":updated", instantFrom(b.value("updatedAt")));
+            if (!q.exec()) {
+                qWarning() << "applyBooks:" << q.lastError().text();
+                return false;
+            }
+            if (!q.next())
+                continue;
+            ++*written;   // The book shows something else now.
         }
+        tags->insert(uuid, names);
     }
     return true;
 }

@@ -104,6 +104,10 @@ add_executable(tst_sync
     tst_sync.cpp
     fakekeychain.h
     fakekeychain.cpp
+    ${SRC}/achievements/achievementcatalog.h
+    ${SRC}/achievements/achievementcatalog.cpp
+    ${SRC}/achievements/achievementmanager.h
+    ${SRC}/achievements/achievementmanager.cpp
     ${SRC}/backup/backupmanager.h
     ${SRC}/backup/backupmanager.cpp
     ${SRC}/backup/dumpimporter.h
@@ -117,7 +121,7 @@ add_executable(tst_sync
     ${SRC}/sync/syncrepository.cpp
     ${DATABASE}
 )
-target_include_directories(tst_sync PRIVATE ${SRC})
+target_include_directories(tst_sync PRIVATE ${SRC} ${SRC}/achievements)
 target_compile_definitions(tst_sync PRIVATE
     DESKTOP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 target_link_libraries(tst_sync PRIVATE Qt6::Core Qt6::Network Qt6::Qml Qt6::Sql Qt6::Test)

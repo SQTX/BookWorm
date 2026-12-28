@@ -377,11 +377,20 @@ void SyncManager::sendWholeLibrary()
     });
 }
 
+int SyncManager::applyFromServer(const QJsonObject &changes)
+{
+    const bool empty = m_repo->bookCount() == 0;
+    const int written = m_repo->applyChanges(changes);
+    if (empty && written > 0 && m_repo->bookCount() > 0)
+        emit firstBooksArrived();
+    return written;
+}
+
 void SyncManager::performDownload()
 {
     setStatus(tr("Downloading…"), true);
 
-    const int written = m_repo->applyChanges(g_pendingServerChanges);
+    const int written = applyFromServer(g_pendingServerChanges);
     g_pendingServerChanges = {};
     if (written < 0) {
         logSync(QStringLiteral("download: the changes could not be stored"));
@@ -662,7 +671,7 @@ void SyncManager::pushAndPull()
         logSync(QStringLiteral("push ok"));
         m_repo->clearTombstones(tombstones);
 
-        const int written = m_repo->applyChanges(res.body.value("changes").toObject());
+        const int written = applyFromServer(res.body.value("changes").toObject());
         if (written < 0) {
             logSync(QStringLiteral("the changes could not be stored; asking again next time"));
             setStatus(tr("The changes from the server could not be saved"));

@@ -372,6 +372,44 @@ private slots:
         QCOMPARE(linked(), QStringList());
     }
 
+    // Version 1.9 stored books from the server without their tags.
+    void lost_tags_come_back_at_the_same_edit_time()
+    {
+        const QString time = QStringLiteral("2025-01-02T10:00:00.500Z");
+        const auto book = [](int n, const QString &updatedAt, const QJsonArray &tags) {
+            QJsonObject row = remoteBook(n, QStringLiteral("Book %1").arg(n), updatedAt);
+            row["tags"] = tags;
+            return row;
+        };
+        const auto linked = [](int n) {
+            return db().fetchTagsForBook(
+                value(QStringLiteral("SELECT id FROM books WHERE uuid = '%1'").arg(UUID.arg(n))).toInt());
+        };
+        QCOMPARE(apply({ remoteBook(1, "Book 1", time), remoteBook(2, "Book 2", time), remoteBook(3, "Book 3", time),
+                         book(4, time, { "mine" }) }), 4);
+        const QString times = QStringLiteral("SELECT group_concat(client_updated_at || updated_at) FROM books");
+        const QString before = value(times).toString();
+
+        // At another time the row there is not the one that is here.
+        const QJsonArray rows{ book(1, time, { "sf", "Lem" }), book(2, "2025-01-02T10:00:00.499Z", { "older" }),
+                               book(3, time, {}), book(4, time, { "theirs" }) };
+        QCOMPARE(apply(rows), 1);
+        QCOMPARE(linked(1), QStringList({ "Lem", "sf" }));
+        QCOMPARE(linked(2), QStringList());
+        QCOMPARE(linked(3), QStringList());
+        QCOMPARE(linked(4), QStringList("mine"));   // What is here at an equal time stays.
+        QCOMPARE(value(times).toString(), before);   // No edit.
+        QCOMPARE(apply(rows), 0);
+
+        // Taken off here: the edit time has moved, and nothing brings them back.
+        std::optional<Book> edited = db().fetchBookById(
+            value(QStringLiteral("SELECT id FROM books WHERE uuid = '%1'").arg(UUID.arg(1))).toInt());
+        QVERIFY(edited);
+        QVERIFY(db().updateBook(*edited) && db().syncTagsForBook(edited->id, {}));
+        QCOMPARE(apply(rows), 0);
+        QCOMPARE(linked(1), QStringList());
+    }
+
     void a_refused_tag_does_not_cost_the_book()
     {
         QJsonObject remote = remoteBook(1, "Solaris", "2025-01-02T10:00:00.500Z");

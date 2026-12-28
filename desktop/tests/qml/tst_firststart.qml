@@ -192,8 +192,19 @@ Item {
             mouseClick(part("accept"));
             tryCompare(page.calls, "length", 3);
             compare(dialog().opened, true);
-            compare(part("problem").text, "Your choice could not be saved. Try again.");
+            var said = "The backup was loaded, and only your choice could not be saved. "
+                       + "Press “Start a new library” to try again: the loaded books stay.";
+            compare(part("problem").text, said);
             compare(toastText(), "");
+
+            // The button only stores the choice, however often it takes.
+            wait(50);
+            mouseClick(part("newLibrary"));
+            compare(part("problem").text, said);
+            page.storable = true;
+            mouseClick(part("newLibrary"));
+            tryCompare(dialog(), "visible", false);
+            compare(page.calls.slice(3), ["choose", "choose"]);
         }
 
         // What the menu bar offers, by its text.

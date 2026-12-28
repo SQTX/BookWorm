@@ -112,7 +112,8 @@ private:
     QJsonArray collectChallenges(const QDateTime &since, bool *failed) const;
 
     // False when the changes must not be stored; `written` counts the rows.
-    // `tags` gets the tag names of each book written, by its uuid.
+    // `tags` gets the tag names of each book written, by its uuid. A book that
+    // only gets back tags that were lost here counts as written.
     bool applyBooks(const QJsonArray &rows, int *written, QHash<QString, QStringList> *tags);
     /** Gives these books exactly these tags, as the server does with ours. */
     bool applyBookTags(const QHash<QString, QStringList> &tags);

@@ -143,6 +143,8 @@ var _pl = {
     "Load": "Wczytaj",
     "One moment…": "Chwileczkę…",
     "Your choice could not be saved. Try again.": "Nie udało się zapisać wyboru. Spróbuj ponownie.",
+    "The backup was loaded, and only your choice could not be saved. Press “Start a new library” to try again: the loaded books stay.":
+        "Kopia została wczytana, nie udało się tylko zapisać wyboru. Naciśnij „Nowa biblioteka”, aby spróbować ponownie: wczytane książki zostaną.",
 
     // ── Restore ──
     "Restore from Backup": "Przywróć z kopii",

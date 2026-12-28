@@ -134,6 +134,10 @@ signals:
     /** Rows arrived from the server, so the views need rebuilding. */
     void remoteChangesApplied();
 
+    /** Just before it, when the library held no book until now: these are not
+     *  news, but what the user has had elsewhere. */
+    void firstBooksArrived();
+
 private:
     void loadSettings();
 
@@ -161,6 +165,9 @@ private:
     /** Ends an exchange before anything is sent: a part would pass for all. */
     void stopUnreadable();
     void performDownload();
+    /** Stores them, and says so when they are the first books here.
+     *  @returns what SyncRepository::applyChanges() does. */
+    int applyFromServer(const QJsonObject &changes);
     void performIncremental();
     void pushAndPull();
 
