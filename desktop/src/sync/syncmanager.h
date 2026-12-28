@@ -169,7 +169,7 @@ private:
     void performDownload();
     /** Stores them, and says so when they are the first books here.
      *  @returns what SyncRepository::applyChanges() does. */
-    int applyFromServer(const QJsonObject &changes, const QString &serverTime);
+    int applyFromServer(const QJsonObject &changes);
     void performIncremental();
     void pushAndPull();
 
@@ -202,7 +202,7 @@ private:
     void downloadCovers();
 
     QDateTime cursor() const;
-    void setCursor(const QString &serverTime);
+    void setCursor(const QDateTime &collected);
 
     /**
      * Keep the periodic exchange running exactly while sync is on.

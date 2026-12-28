@@ -2,6 +2,7 @@
 #include "syncrepository.h"
 #include "keychain.h"
 #include "../database/databasemanager.h"
+#include "../database/library.h"
 
 #include <QFileInfo>
 #include <memory>
@@ -24,7 +25,7 @@ constexpr const char *KEY_CURSOR = "sync/cursor";
 
 /** Held between the decision prompt and the user's answer. */
 QJsonObject g_pendingServerChanges;
-QString g_pendingServerTime;
+QDateTime g_pendingSince;   // When they were asked for.
 
 /**
  * How long shutdown waits for an exchange. Long enough for a slow connection,
@@ -154,6 +155,13 @@ void SyncManager::loadSettings()
     m_enabled = s.value(QString::fromLatin1(KEY_ENABLED), false).toBool();
     m_serverUrl = s.value(QString::fromLatin1(KEY_URL)).toString();
     m_email = s.value(QString::fromLatin1(KEY_EMAIL)).toString();
+
+    // Version 1.9 stored the server's time. From a clock ahead of this one it
+    // would hold back every edit until then. Once, before there are any: at each
+    // exchange "now" would be later than the edit that it is made for.
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    if (cursor() > now)
+        setCursor(now);
 }
 
 void SyncManager::saveSettings()
@@ -175,15 +183,14 @@ QDateTime SyncManager::cursor() const
                          : QDateTime::fromString(iso, Qt::ISODateWithMs);
 }
 
-void SyncManager::setCursor(const QString &serverTime)
+void SyncManager::setCursor(const QDateTime &collected)
 {
-    // Always the server's clock. A cursor taken from this machine's would skip
-    // every row written in the gap if the two disagree by even a second — and
-    // skip it permanently, because the next pull starts after it.
-    if (serverTime.isEmpty())
-        return;
+    // By this machine's clock, never the server's. It is not the cursor of
+    // docs/API.md, which a client sends as `since`: nothing is, and every answer
+    // brings everything. This one chooses which rows here have been edited since
+    // they were last sent, and those carry the time of this clock.
     QSettings s;
-    s.setValue(QString::fromLatin1(KEY_CURSOR), serverTime);
+    s.setValue(QString::fromLatin1(KEY_CURSOR), BookWorm::Library::instant(collected));
 }
 
 void SyncManager::setStatus(const QString &status, bool busy)
@@ -265,7 +272,8 @@ void SyncManager::decideFirstSync()
 
     // A full pull, cursor-free. It answers both "what is there" and "what do we
     // need", so the decision costs no extra request.
-    m_api.get(QStringLiteral("/v1/sync"), [this](const ApiClient::Response &res) {
+    m_api.get(QStringLiteral("/v1/sync"),
+              [this, asked = QDateTime::currentDateTimeUtc()](const ApiClient::Response &res) {
         m_deciding = false;
         if (!res.ok) {
             if (stopSignedOut())
@@ -276,7 +284,7 @@ void SyncManager::decideFirstSync()
         }
 
         g_pendingServerChanges = res.body.value("changes").toObject();
-        g_pendingServerTime = res.body.value("serverTime").toString();
+        g_pendingSince = asked;
 
         // Live rows only. A pull returns tombstones too — that is the point of
         // them — but a server holding nothing except deletions is empty as far
@@ -300,7 +308,7 @@ void SyncManager::decideFirstSync()
         } else if (localBooks == 0 && serverBooks > 0) {
             performDownload();
         } else if (localBooks == 0 && serverBooks == 0) {
-            setCursor(g_pendingServerTime);
+            setCursor(g_pendingSince);
             setStatus(tr("Connected"));
             emit syncFinished(true, tr("Connected. Nothing to synchronise yet."));
         } else {
@@ -366,6 +374,7 @@ bool SyncManager::stopSignedOut()
 void SyncManager::sendWholeLibrary()
 {
     bool failed = false;
+    const QDateTime collected = QDateTime::currentDateTimeUtc();   // Edits from now on go next time.
     const QJsonObject batch = m_repo->collectAll(&failed);
     if (failed) {
         stopUnreadable();
@@ -375,7 +384,7 @@ void SyncManager::sendWholeLibrary()
 
     // Same endpoint as an incremental push, on purpose. A separate bootstrap
     // path would run once per installation and therefore never be debugged.
-    m_api.post(QStringLiteral("/v1/sync"), batch, [this, books](const ApiClient::Response &res) {
+    m_api.post(QStringLiteral("/v1/sync"), batch, [this, books, collected](const ApiClient::Response &res) {
         if (!res.ok) {
             if (stopSignedOut())
                 return;
@@ -384,16 +393,16 @@ void SyncManager::sendWholeLibrary()
             return;
         }
 
-        setCursor(res.body.value("serverTime").toString());
+        setCursor(collected);
         setStatus(tr("Connected"));
         emit syncFinished(true, tr("Sent %n book(s) to the server.", nullptr, books));
     });
 }
 
-int SyncManager::applyFromServer(const QJsonObject &changes, const QString &serverTime)
+int SyncManager::applyFromServer(const QJsonObject &changes)
 {
     const bool empty = m_repo->bookCount() == 0;
-    const int written = m_repo->applyChanges(changes, serverTime);
+    const int written = m_repo->applyChanges(changes);
     if (empty && written > 0 && m_repo->bookCount() > 0)
         emit firstBooksArrived();
     return written;
@@ -403,7 +412,7 @@ void SyncManager::performDownload()
 {
     setStatus(tr("Downloading…"), true);
 
-    const int written = applyFromServer(g_pendingServerChanges, g_pendingServerTime);
+    const int written = applyFromServer(g_pendingServerChanges);
     g_pendingServerChanges = {};
     if (written < 0) {
         logSync(QStringLiteral("download: the changes could not be stored"));
@@ -411,7 +420,7 @@ void SyncManager::performDownload()
         emit syncFinished(false, m_status);
         return;
     }
-    setCursor(g_pendingServerTime);
+    setCursor(g_pendingSince);
 
     setStatus(tr("Connected"));
     emit remoteChangesApplied();
@@ -635,6 +644,7 @@ void SyncManager::performIncremental()
 void SyncManager::pushAndPull()
 {
     bool batchFailed = false, tombstonesFailed = false;
+    const QDateTime collected = QDateTime::currentDateTimeUtc();   // Edits from now on go next time.
     QJsonObject batch = m_repo->collectChangedSince(cursor(), &batchFailed);
     const QJsonArray tombstones = m_repo->pendingTombstones(&tombstonesFailed);
     if (batchFailed || tombstonesFailed) {
@@ -669,7 +679,7 @@ void SyncManager::pushAndPull()
     }
 
     m_api.post(QStringLiteral("/v1/sync"), batch,
-               [this, tombstones](const ApiClient::Response &res) {
+               [this, tombstones, collected](const ApiClient::Response &res) {
         if (!res.ok) {
             // The queue is deliberately not cleared: a failed push must not
             // lose the deletions it was carrying. Offline is a normal state
@@ -686,15 +696,14 @@ void SyncManager::pushAndPull()
         logSync(QStringLiteral("push ok"));
         m_repo->clearTombstones(tombstones);
 
-        const int written = applyFromServer(res.body.value("changes").toObject(),
-                                            res.body.value("serverTime").toString());
+        const int written = applyFromServer(res.body.value("changes").toObject());
         if (written < 0) {
             logSync(QStringLiteral("the changes could not be stored; asking again next time"));
             setStatus(tr("The changes from the server could not be saved"));
             emit syncFinished(false, m_status);
             return;
         }
-        setCursor(res.body.value("serverTime").toString());
+        setCursor(collected);
 
         setStatus(tr("Connected"));
         if (written > 0)

@@ -278,8 +278,9 @@ inline QJsonObject takeSnapshot()
 
     // One row of every kind carries exactly this instant: it must stay out.
     // coversToDownload() is not here: it depends on the files on this machine.
+    // 1.9 took what came after .500; now the time itself belongs to it.
     QJsonObject changed = repository.collectChangedSince(
-        QDateTime::fromString(QStringLiteral("2025-01-03T12:00:00.500Z"), Qt::ISODateWithMs));
+        QDateTime::fromString(QStringLiteral("2025-01-03T12:00:00.501Z"), Qt::ISODateWithMs));
     for (const QString &key : changed.keys())
         changed[key] = byUuid(changed.value(key).toArray());
     out["syncChangedSince"] = changed;

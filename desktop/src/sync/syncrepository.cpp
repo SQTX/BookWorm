@@ -156,7 +156,7 @@ QJsonArray SyncRepository::collectBooks(const QDateTime &since, bool *failed) co
         "       language, item_type, is_non_fiction, is_priority, audio_mode, "
         "       current_page, series, summary, review, read_count, cover_hash, "
         "       client_updated_at, id "
-        "  FROM books WHERE client_updated_at > :since ORDER BY client_updated_at");
+        "  FROM books WHERE client_updated_at >= :since ORDER BY client_updated_at");
     q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
@@ -220,7 +220,7 @@ QJsonArray SyncRepository::collectSessions(const QDateTime &since, bool *failed)
     q.prepare("SELECT s.uuid, b.uuid AS book_uuid, s.session_date, s.page_start, "
               "       s.page_end, s.source, s.client_updated_at "
               "  FROM reading_sessions s JOIN books b ON b.id = s.book_id "
-              " WHERE s.client_updated_at > :since ORDER BY s.client_updated_at");
+              " WHERE s.client_updated_at >= :since ORDER BY s.client_updated_at");
     q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
@@ -245,7 +245,7 @@ QJsonArray SyncRepository::collectTags(const QDateTime &since, bool *failed) con
 {
     QSqlQuery q(m_db);
     q.prepare("SELECT uuid, name, color, client_updated_at FROM tags "
-              " WHERE client_updated_at > :since ORDER BY client_updated_at");
+              " WHERE client_updated_at >= :since ORDER BY client_updated_at");
     q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
@@ -268,7 +268,7 @@ QJsonArray SyncRepository::collectQuotes(const QDateTime &since, bool *failed) c
     QSqlQuery q(m_db);
     q.prepare("SELECT qq.uuid, b.uuid AS book_uuid, qq.quote, qq.page, qq.client_updated_at "
               "  FROM favorite_quotes qq JOIN books b ON b.id = qq.book_id "
-              " WHERE qq.client_updated_at > :since ORDER BY qq.client_updated_at");
+              " WHERE qq.client_updated_at >= :since ORDER BY qq.client_updated_at");
     q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
@@ -292,7 +292,7 @@ QJsonArray SyncRepository::collectHighlights(const QDateTime &since, bool *faile
     QSqlQuery q(m_db);
     q.prepare("SELECT h.uuid, b.uuid AS book_uuid, h.title, h.page, h.note, h.client_updated_at "
               "  FROM highlights h JOIN books b ON b.id = h.book_id "
-              " WHERE h.client_updated_at > :since ORDER BY h.client_updated_at");
+              " WHERE h.client_updated_at >= :since ORDER BY h.client_updated_at");
     q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
@@ -317,7 +317,7 @@ QJsonArray SyncRepository::collectChallenges(const QDateTime &since, bool *faile
     QSqlQuery q(m_db);
     q.prepare("SELECT uuid, name, deadline, metric, target_value, target_books, "
               "       period_unit, period_count, client_updated_at "
-              "  FROM challenges WHERE client_updated_at > :since ORDER BY client_updated_at");
+              "  FROM challenges WHERE client_updated_at >= :since ORDER BY client_updated_at");
     q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
@@ -407,7 +407,7 @@ bool SyncRepository::bookIdForUuid(const QString &uuid, int *id) const
     return false;
 }
 
-int SyncRepository::applyChanges(const QJsonObject &changes, const QString &serverTime)
+int SyncRepository::applyChanges(const QJsonObject &changes)
 {
     // Together, so the disk is written once rather than once a row.
     BookWorm::Transaction transaction(m_db);
@@ -422,7 +422,7 @@ int SyncRepository::applyChanges(const QJsonObject &changes, const QString &serv
     // been written yet cannot be placed.
     // The links come after the tags, which bring their own uuid and colour.
     const bool ok = applyBooks(changes.value("books").toArray(), &written, &bookTags)
-                    && applyTags(changes.value("tags").toArray(), serverTime, &written, &unknownThere)
+                    && applyTags(changes.value("tags").toArray(), &written, &unknownThere)
                     && applyBookTags(bookTags, unknownThere, &written)
                     && applySessions(changes.value("readingSessions").toArray(), &written);
 
@@ -599,8 +599,7 @@ bool SyncRepository::applyBookTags(const QHash<QString, BookTags> &tags,
     return true;
 }
 
-bool SyncRepository::applyTags(const QJsonArray &rows, const QString &serverTime, int *written,
-                               QSet<QString> *unknownThere)
+bool SyncRepository::applyTags(const QJsonArray &rows, int *written, QSet<QString> *unknownThere)
 {
     // Those known by their uuid first. A tag renamed there frees its old name
     // before another one arrives under it.
@@ -620,7 +619,7 @@ bool SyncRepository::applyTags(const QJsonArray &rows, const QString &serverTime
     }
     ordered << others;
 
-    const QString later = instantFrom(serverTime).toString();
+    const QString now = BookWorm::Library::instant(QDateTime::currentDateTimeUtc());
     for (const QJsonObject &t : std::as_const(ordered)) {
         const QString uuid = uuidFrom(t.value("uuid"));
         const bool gone = !t.value("deletedAt").isNull() && t.contains("deletedAt");
@@ -655,13 +654,10 @@ bool SyncRepository::applyTags(const QJsonArray &rows, const QString &serverTime
             }
 
             const bool theirs = !gone && when > mine;
-            QString time = theirs ? when : mine;
-            if (!theirs && time <= qMax(when, later)) {
-                // To be sent with the next exchange, which goes by the cursor of
-                // this one, and to be newer than the row it meets there.
-                time = BookWorm::Library::instant(
-                    QDateTime::fromString(qMax(when, later), Qt::ISODateWithMs).addMSecs(1));
-            }
+            // Ours counts as edited now, so that the next exchange sends it, and
+            // is to be newer than the row it meets there.
+            const QString time = theirs ? when : std::max({ mine, now,
+                BookWorm::Library::instant(QDateTime::fromString(when, Qt::ISODateWithMs).addMSecs(1)) });
             if (gone)
                 unknownThere->insert(name);
 
@@ -676,13 +672,14 @@ bool SyncRepository::applyTags(const QJsonArray &rows, const QString &serverTime
             }
             q.prepare("UPDATE tags SET uuid = :uuid, client_updated_at = :time, "
                       "       color = CASE WHEN :theirs THEN :color ELSE color END "
-                      " WHERE id = :id AND (uuid <> :uuid OR client_updated_at <> :time)");
+                      " WHERE id = :id");
             q.bindValue(":uuid", uuid);
             q.bindValue(":time", time);
             q.bindValue(":theirs", theirs);
             q.bindValue(":color", t.value("color").toVariant());
             q.bindValue(":id", id);
-            if (!applied(q, "applyTags:", written))
+            int sentAgain = 0;   // Changes nothing here.
+            if (!applied(q, "applyTags:", adopt ? written : &sentAgain))
                 return false;
             continue;
         }

@@ -34,18 +34,17 @@ public:
      *  that reference them. */
     QJsonObject collectAll(bool *failed = nullptr) const;
 
-    /** Only what changed since the last successful sync, plus tombstones. */
+    /** Only what was edited at this time or later, by the clock here. */
     QJsonObject collectChangedSince(const QDateTime &since, bool *failed = nullptr) const;
 
     /**
-     * Apply a `changes` object from the server; `serverTime` came with it and
-     * will be the cursor. A row the schema refuses is left
+     * Apply a `changes` object from the server. A row the schema refuses is left
      * out; any other error undoes everything.
      *
      * @returns rows written, or -1 when nothing was stored. The caller must not
      *   move its cursor then: the changes have to be asked for again.
      */
-    int applyChanges(const QJsonObject &changes, const QString &serverTime = {});
+    int applyChanges(const QJsonObject &changes);
 
     /** Deletions waiting to be told to the server. */
     QJsonArray pendingTombstones(bool *failed = nullptr) const;
@@ -130,8 +129,7 @@ private:
      * A tag is its name: one made on both sides takes the uuid of the server.
      * `unknownThere` gets the names of those that live here, but not there yet.
      */
-    bool applyTags(const QJsonArray &rows, const QString &serverTime, int *written,
-                   QSet<QString> *unknownThere);
+    bool applyTags(const QJsonArray &rows, int *written, QSet<QString> *unknownThere);
 
     /** The local id for a book UUID, -1 when there is none. False on an error. */
     bool bookIdForUuid(const QString &uuid, int *id) const;

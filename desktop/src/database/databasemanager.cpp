@@ -22,6 +22,15 @@ namespace {
 
 const QString NOW = QString::fromLatin1(Library::NOW_SQL);
 
+// The time of an edit or a deletion of a row whose own time may come from a clock
+// ahead of this one. Not later, it would lose against what it changes.
+const QString LATER_THAN_ROW = QStringLiteral(
+    "max(%1, strftime('%Y-%m-%dT%H:%M:%fZ', client_updated_at, '+0.001 seconds'))").arg(NOW);
+
+// The time of a new tag: the deletion of one with the same name is not later.
+const QString AFTER_DELETIONS = QStringLiteral(
+    "max(%1, coalesce((SELECT max(deleted_at) FROM sync_tombstones WHERE entity = 'tags'), ''))").arg(NOW);
+
 // Dates are stored as text, YYYY-MM-DD.
 #define YEAR_OF(date) "CAST(strftime('%Y', " date ") AS INTEGER)"
 
@@ -296,13 +305,11 @@ bool DatabaseManager::updateBook(const Book &book, bool *found)
 bool DatabaseManager::recordTombstone(const QString &entity, int id)
 {
     QSqlQuery q(m_db);
-    // Later than the row, whose time may come from a clock ahead of this one.
-    // Otherwise the deletion would be the older edit of the two.
     q.prepare(QStringLiteral("INSERT INTO sync_tombstones (entity, uuid, deleted_at) "
                              "SELECT :entity, uuid, "
-                             "       max(%2, strftime('%Y-%m-%dT%H:%M:%fZ', client_updated_at, '+0.001 seconds')) "
+                             "       %2 "
                              "  FROM %1 WHERE id = :id "
-                             "ON CONFLICT (entity, uuid) DO NOTHING").arg(entity, NOW));
+                             "ON CONFLICT (entity, uuid) DO NOTHING").arg(entity, LATER_THAN_ROW));
     q.bindValue(":entity", entity);
     q.bindValue(":id", id);
 
@@ -403,7 +410,8 @@ QVariantList DatabaseManager::fetchAllTagsWithColors()
 bool DatabaseManager::addTagWithColor(const QString &name, const QString &color)
 {
     QSqlQuery q(m_db);
-    q.prepare("INSERT INTO tags (name, color) VALUES (:name, :color) ON CONFLICT (name) DO NOTHING");
+    q.prepare(QStringLiteral("INSERT INTO tags (name, color, client_updated_at) VALUES (:name, :color, %1) "
+                             "ON CONFLICT (name) DO NOTHING").arg(AFTER_DELETIONS));
     q.bindValue(":name", name.trimmed());
     q.bindValue(":color", color.isEmpty() ? "#808080" : color);
 
@@ -418,7 +426,7 @@ bool DatabaseManager::updateTag(int id, const QString &name, const QString &colo
 {
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral("UPDATE tags SET name = :name, color = :color, client_updated_at = %1 "
-                             "WHERE id = :id").arg(NOW));
+                             "WHERE id = :id").arg(LATER_THAN_ROW));
     q.bindValue(":id", id);
     q.bindValue(":name", name.trimmed());
     q.bindValue(":color", color.isEmpty() ? "#808080" : color);
@@ -467,7 +475,8 @@ bool DatabaseManager::syncTagsForBook(int bookId, const QStringList &tags, bool 
 
         // Upsert tag
         QSqlQuery upsert(m_db);
-        upsert.prepare("INSERT INTO tags (name) VALUES (:name) ON CONFLICT (name) DO NOTHING");
+        upsert.prepare(QStringLiteral("INSERT INTO tags (name, client_updated_at) VALUES (:name, %1) "
+                                      "ON CONFLICT (name) DO NOTHING").arg(AFTER_DELETIONS));
         upsert.bindValue(":name", trimmed);
         if (!ran(upsert))
             return false;

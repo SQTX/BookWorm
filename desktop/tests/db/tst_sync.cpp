@@ -28,7 +28,8 @@ namespace {
 
 const QString EMAIL = QStringLiteral("reader@example.invalid");
 const QString OLD_CURSOR = QStringLiteral("2025-06-01T10:00:00.000Z");
-const QString NEW_CURSOR = QStringLiteral("2025-06-02T10:00:00.000Z");
+/** The server's clock, which is not what the cursor goes by. */
+const QString SERVER_TIME = QStringLiteral("2100-01-01T00:00:00.000Z");
 const QString OLD_ARCHIVE = QStringLiteral(DESKTOP_DIR "/tests/db/archives/library-1.9.zip");
 
 DatabaseManager &db() { return DatabaseManager::instance(); }
@@ -68,7 +69,7 @@ QJsonObject remoteBook(const QString &title, const QJsonObject &more = {})
 
 QByteArray syncAnswer(const QJsonArray &books = {})
 {
-    return json({ { "serverTime", NEW_CURSOR }, { "changes", QJsonObject{ { "books", books } } } });
+    return json({ { "serverTime", SERVER_TIME }, { "changes", QJsonObject{ { "books", books } } } });
 }
 
 struct Request
@@ -184,6 +185,12 @@ QString logged()
 }
 
 QString cursor() { return QSettings().value(QStringLiteral("sync/cursor")).toString(); }
+
+/** Whether an exchange has been completed, by the clock here. */
+bool movedOn()
+{
+    return cursor() > OLD_CURSOR && cursor() <= Library::instant(QDateTime::currentDateTimeUtc());
+}
 
 const QByteArray SYNC = "POST /v1/sync";
 const QByteArray PULL = "GET /v1/sync";
@@ -338,7 +345,7 @@ private slots:
             QCOMPARE(rows.toArray(), QJsonArray());
         QCOMPARE(value(QStringLiteral("SELECT title FROM books")).toString(), QStringLiteral("Solaris"));
         QCOMPARE(applied.size(), 1);
-        QCOMPARE(cursor(), NEW_CURSOR);
+        QVERIFY(movedOn());
     }
 
     void a_chosen_library_is_not_paused()
@@ -408,7 +415,7 @@ private slots:
         QTRY_COMPARE(finished.size(), 2);
         QCOMPARE(m_server->requests.at(0).body, m_server->requests.at(1).body);
         QCOMPARE(db().totalBooks(), 1);
-        QCOMPARE(cursor(), NEW_CURSOR);
+        QVERIFY(movedOn());
         QCOMPARE(sync.pendingDeletions(), 0);
     }
 
@@ -497,7 +504,7 @@ private slots:
         QVERIFY(!sync.busy());
 
         sync.setPaused(false);
-        QTRY_COMPARE(cursor(), NEW_CURSOR);
+        QTRY_VERIFY(movedOn());
         QCOMPARE(m_server->lines(), QStringList({ QString::fromLatin1(REFRESH), QString::fromLatin1(SYNC) }));
         QVERIFY(m_server->requests.last().head.contains(goodToken().left(20).toLatin1()));
         QCOMPARE(FakeKeychain::items.value(EMAIL + QStringLiteral(":refreshToken")), QStringLiteral("second"));
@@ -552,7 +559,7 @@ private slots:
         QCOMPARE(m_server->connections, 0);
         QVERIFY(!sync.busy());
         sync.setPaused(false);
-        QTRY_COMPARE(cursor(), NEW_CURSOR);
+        QTRY_VERIFY(movedOn());
         settle();
         QCOMPARE(m_server->requests.size(), 1);
     }
@@ -567,7 +574,7 @@ private slots:
         sync.setPaused(true);
         sync.setPaused(false);
         FakeKeychain::release();
-        QTRY_COMPARE(cursor(), NEW_CURSOR);
+        QTRY_VERIFY(movedOn());
         settle();
         QCOMPARE(m_server->requests.size(), 1);
     }
@@ -884,6 +891,87 @@ private slots:
         QVERIFY(!keys.contains(QStringLiteral("library_10")));
     }
 
+    void edits_are_sent_with_the_next_exchange_data()
+    {
+        QTest::addColumn<QString>("when");
+        QTest::newRow("after an exchange") << "after";
+        QTest::newRow("during an exchange") << "during";
+        QTest::newRow("during the first look at an empty server") << "empty";
+        QTest::newRow("during a first download") << "download";
+        QTest::newRow("during a first upload") << "upload";
+        QTest::newRow("with a cursor of 1.9 still to come") << "1.9";
+        QTest::newRow("with such a cursor, offline at first") << "1.9 offline";
+    }
+
+    // Whatever the server's clock says: here it is decades ahead.
+    void edits_are_sent_with_the_next_exchange()
+    {
+        QFETCH(QString, when);
+        const bool first = when == QLatin1String("empty") || when == QLatin1String("download")
+                           || when == QLatin1String("upload");
+        const bool ahead = when.startsWith(QLatin1String("1.9"));
+        if (!first)
+            connected();
+        if (ahead)
+            QSettings().setValue(QStringLiteral("sync/cursor"), SERVER_TIME);
+        if (when == QLatin1String("download"))
+            m_server->answers[PULL] = syncAnswer({ remoteBook(QStringLiteral("Solaris")) });
+        if (when == QLatin1String("upload")) {
+            Book book;
+            book.title = QStringLiteral("Eden");
+            book.author = QStringLiteral("Lem");
+            book.status = QStringLiteral("planned");
+            QVERIFY(db().insertBook(book) > 0);
+        }
+
+        SyncManager sync;
+        QSignalSpy finished(&sync, &SyncManager::syncFinished);
+        QTest::qWait(5);   // What follows is later than the start.
+        const auto edit = [] { QVERIFY(db().addTagWithColor(QStringLiteral("mine"), QStringLiteral("#111111"))); };
+        const auto sent = [this] {
+            const QJsonArray tags = QJsonDocument::fromJson(m_server->requests.last().body)["tags"].toArray();
+            return m_server->requests.last().line == SYNC
+                   && std::any_of(tags.begin(), tags.end(), [](const QJsonValue &tag) { return tag["name"].toString() == QLatin1String("mine"); });
+        };
+        if (when == QLatin1String("after") || when == QLatin1String("during") || first) {
+            const QByteArray line = when == QLatin1String("empty") || when == QLatin1String("download") ? PULL : SYNC;
+            if (when != QLatin1String("after"))
+                m_server->held = { line };
+            if (first)
+                sync.connectToServer(m_server->url(), EMAIL, QStringLiteral("made up"));
+            else
+                sync.syncNow();
+            if (when != QLatin1String("after")) {
+                QTRY_COMPARE(m_server->waiting.size(), 1);
+                edit();
+                m_server->release();
+            }
+            QTRY_COMPARE(finished.size(), 1);
+            QVERIFY(finished.takeFirst().at(0).toBool());
+            QVERIFY(movedOn());
+        }
+        if (when == QLatin1String("after") || ahead)
+            edit();
+        QTest::qWait(5);
+        if (when == QLatin1String("1.9 offline")) {
+            m_server->statuses[SYNC] = -1;
+            sync.syncNow();
+            QTRY_COMPARE(finished.size(), 1);
+            QVERIFY(!finished.takeFirst().at(0).toBool());
+            m_server->statuses.clear();
+        }
+        sync.syncNow();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(finished.takeFirst().at(0).toBool());
+        QVERIFY(sent());
+
+        // Once.
+        QTest::qWait(5);
+        sync.syncNow();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(m_server->requests.last().line == SYNC && !sent());
+    }
+
     // Version 1.9 lost them. The view has to hear of it, though no row is new.
     void tags_come_back_with_the_next_exchange()
     {
@@ -941,7 +1029,7 @@ private slots:
             window();
         QVERIFY(backup.restoreFrom(OLD_ARCHIVE, false));
         QVERIFY(!sync.paused());
-        QTRY_COMPARE(cursor(), NEW_CURSOR);
+        QTRY_VERIFY(movedOn());
         settle();
     }
 
