@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict PTFpSV6YdWMZrjVMEzqVeBuaRI32UkKcbeUbTAdNv49VeGSVMqaQHyxFxRlls3r
+\restrict BwKo2IJW9tmvzYA9x6g3UcfehMvVPbbjhMtnFEZMVZmr3A0yG20lWv5tURNuCaz
 
 -- Dumped from database version 16.16 (Homebrew)
 -- Dumped by pg_dump version 16.16 (Homebrew)
@@ -519,7 +519,7 @@ COPY public.books (id, title, author, genre, page_count, start_date, end_date, r
 --
 
 COPY public.challenges (id, name, target_books, deadline, created_at, metric, target_value, period_unit, period_count, uuid, updated_at, client_updated_at) FROM stdin;
-1	Zima z Tolkienem	4	2023-03-31	2023-01-01 00:30:00.123456+01	books	4	months	3	c0000000-0000-4000-8000-000000000001	2025-01-02 11:01:01.133557+01	2025-01-02 10:31:01.58189+01
+1	Zima z Tolkienem	4	2023-03-31	2023-01-01 13:00:00.123456+01	books	4	months	3	c0000000-0000-4000-8000-000000000001	2025-01-02 11:01:01.133557+01	2025-01-02 10:31:01.58189+01
 2	Five hundred pages	500	2024-02-29	2024-01-01 13:00:00+01	pages	500	custom	0	c0000000-0000-4000-8000-000000000002	2025-01-03 11:02:02.143658+01	2025-01-03 10:32:02.591991+01
 3	Twenty a day	20	2024-02-04	2024-01-29 07:15:30.5+01	pages_per_day	20	days	7	c0000000-0000-4000-8000-000000000003	2025-01-04 11:03:03.153759+01	2025-01-04 10:33:03.602092+01
 4	A book a week	52	2025-12-25	2024-12-26 19:45:12.000789+01	books	52	years	1	c0000000-0000-4000-8000-000000000004	2025-01-05 11:04:04.16386+01	2025-01-05 10:34:04.612193+01
@@ -1027,5 +1027,5 @@ ALTER TABLE ONLY public.reading_sessions
 -- PostgreSQL database dump complete
 --
 
-\unrestrict PTFpSV6YdWMZrjVMEzqVeBuaRI32UkKcbeUbTAdNv49VeGSVMqaQHyxFxRlls3r
+\unrestrict BwKo2IJW9tmvzYA9x6g3UcfehMvVPbbjhMtnFEZMVZmr3A0yG20lWv5tURNuCaz
 

@@ -346,10 +346,10 @@ void pin()
                   "+ id * interval '1 day 61.010101 seconds'").arg(table));
     }
 
-    // A challenge starts on the day of created_at. The first is written late on
-    // New Year's Eve in UTC, which is already the 1st in Warsaw.
+    // A challenge starts on the day of created_at. None is near midnight: 1.9
+    // took that day in UTC, later versions take the local one.
     const struct { const char *name; const char *created; } starts[] = {
-        {"Zima z Tolkienem", "2022-12-31 23:30:00.123456+00"},
+        {"Zima z Tolkienem", "2023-01-01 12:00:00.123456+00"},
         {"Five hundred pages", "2024-01-01 12:00:00+00"},
         {"Twenty a day", "2024-01-29 06:15:30.5+00"},
         {"A book a week", "2024-12-26 18:45:12.000789+00"},
