@@ -48,7 +48,12 @@ BookModel *BookController::abandonedModel() const { return m_abandonedModel; }
 
 void BookController::loadBooks()
 {
-    m_allBooks = DatabaseManager::instance().fetchAllBooks();
+    bool failed = false;
+    const QVector<Book> books = DatabaseManager::instance().fetchAllBooks(&failed);
+    // The list on show is better than an empty one that looks like a lost library.
+    if (failed)
+        return;
+    m_allBooks = books;
     applyFilters();
 }
 
@@ -74,6 +79,10 @@ static QString textTooLong(const Book &book)
         if (isLonger(column.text, column.limit))
             return QString::fromLatin1(column.message);
     }
+    for (const QString &tag : book.tags) {
+        if (isLonger(tag, 128))
+            return QStringLiteral("A tag is too long (up to 128 characters)");
+    }
     return QString();
 }
 
@@ -84,6 +93,7 @@ QString BookController::saveBook(const QVariantMap &bookData, bool isNew)
     if (book.title.isEmpty() || book.author.isEmpty())
         return QStringLiteral("Title and author are required");
 
+    book.tags.removeDuplicates();   // m_allBooks shows these, not what is stored.
     const QString tooLong = textTooLong(book);
     if (!tooLong.isEmpty())
         return tooLong;
@@ -98,9 +108,7 @@ QString BookController::saveBook(const QVariantMap &bookData, bool isNew)
             return QStringLiteral("Failed to add book");
 
         book.id = newId;
-        if (!book.tags.isEmpty())
-            db.syncTagsForBook(newId, book.tags);
-        if (!transaction.commit())
+        if (!db.syncTagsForBook(newId, book.tags) || !transaction.commit())
             return QStringLiteral("Failed to add book");
 
         m_allBooks.prepend(book);
@@ -113,8 +121,7 @@ QString BookController::saveBook(const QVariantMap &bookData, bool isNew)
     if (!transaction || !db.updateBook(book, &found))
         return found ? QStringLiteral("Failed to update book") : QStringLiteral("Book not found");
 
-    db.syncTagsForBook(book.id, book.tags);
-    if (!transaction.commit())
+    if (!db.syncTagsForBook(book.id, book.tags) || !transaction.commit())
         return QStringLiteral("Failed to update book");
     updateCachedBook(book);
     return QString();
@@ -176,32 +183,27 @@ bool BookController::undoDelete()
     Book book = m_lastDeleted.book;
     Transaction transaction(db.database());
     const int newId = transaction ? db.insertBook(book) : -1;
-    if (newId < 0) {
-        emit errorOccurred("Failed to restore book");
-        return false;
-    }
     book.id = newId;
-
-    if (!book.tags.isEmpty())
-        db.syncTagsForBook(newId, book.tags);
+    bool ok = newId > 0 && db.syncTagsForBook(newId, book.tags);
 
     for (const QVariant &v : std::as_const(m_lastDeleted.quotes)) {
         const QVariantMap q = v.toMap();
-        db.addQuote(newId, q.value("quote").toString(), q.value("page").toInt());
+        ok = ok && db.addQuote(newId, q.value("quote").toString(), q.value("page").toInt());
     }
     for (const QVariant &v : std::as_const(m_lastDeleted.highlights)) {
         const QVariantMap h = v.toMap();
-        db.addHighlight(newId, h.value("title").toString(),
-                        h.value("page").toInt(), h.value("note").toString());
+        ok = ok && db.addHighlight(newId, h.value("title").toString(),
+                                   h.value("page").toInt(), h.value("note").toString());
     }
     for (const QVariant &v : std::as_const(m_lastDeleted.sessions)) {
         const QVariantMap s = v.toMap();
-        db.restoreSession(newId, s.value("date").toDate(),
-                          s.value("pageStart").toInt(), s.value("pageEnd").toInt(),
-                          s.value("source").toString());
+        ok = ok && db.restoreSession(newId, s.value("date").toDate(),
+                                     s.value("pageStart").toInt(), s.value("pageEnd").toInt(),
+                                     s.value("source").toString());
     }
 
-    if (!transaction.commit()) {
+    // All of it or nothing, and then the snapshot stays for another try.
+    if (!ok || !transaction.commit()) {
         emit errorOccurred("Failed to restore book");
         return false;
     }
@@ -951,6 +953,14 @@ bool BookController::exportToCsv(const QString &filePath)
     if (path.startsWith("file://"))
         path = QUrl(path).toLocalFile();
 
+    // Before the file is opened, which empties it.
+    bool failed = false;
+    const auto allBooks = DatabaseManager::instance().fetchAllBooks(&failed);
+    if (failed) {
+        emit errorOccurred("Export failed: the library cannot be read");
+        return false;
+    }
+
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         emit errorOccurred("Export failed: cannot write to the chosen file");
@@ -963,7 +973,6 @@ bool BookController::exportToCsv(const QString &filePath)
     out << "title,author,genre,page_count,start_date,end_date,rating,status,"
            "notes,isbn,publisher,publication_year,language,item_type,is_non_fiction,audio_mode,current_page,tags,is_priority\n";
 
-    const auto allBooks = DatabaseManager::instance().fetchAllBooks();
     for (const Book &book : allBooks) {
         out << escapeCsvField(book.title) << ','
             << escapeCsvField(book.author) << ','
@@ -1096,6 +1105,15 @@ int BookController::exportAllNotesToMarkdown(const QString &filePath)
     if (path.startsWith("file://"))
         path = QUrl(path).toLocalFile();
 
+    DatabaseManager &db = DatabaseManager::instance();
+    // Before the file is opened, which empties it.
+    bool failed = false;
+    const auto allBooks = db.fetchAllBooks(&failed);
+    if (failed) {
+        emit errorOccurred("Export failed: the library cannot be read");
+        return -1;
+    }
+
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         emit errorOccurred("Export failed: cannot write to the chosen file");
@@ -1105,8 +1123,6 @@ int BookController::exportAllNotesToMarkdown(const QString &filePath)
     QTextStream out(&file);
     out << QStringLiteral("# Reading notes\n\n");
 
-    DatabaseManager &db = DatabaseManager::instance();
-    const auto allBooks = db.fetchAllBooks();
     int written = 0;
     for (const Book &book : allBooks) {
         const QString md = buildBookMarkdown(book,
@@ -1144,7 +1160,7 @@ int BookController::importFromCsv(const QString &filePath)
     int imported = 0;
     auto &db = DatabaseManager::instance();
     // One transaction, so the disk is written once rather than once a book. A
-    // book that is refused is only left out.
+    // book that is refused is only left out; any other error stops the import.
     Transaction transaction(db.database());
     if (!transaction) {
         emit errorOccurred("Import failed: the library cannot be written");
@@ -1206,11 +1222,14 @@ int BookController::importFromCsv(const QString &filePath)
         if (book.status.isEmpty())
             book.status = QStringLiteral("planned");
 
-        int newId = db.insertBook(book);
-        if (newId > 0) {
-            if (!book.tags.isEmpty())
-                db.syncTagsForBook(newId, book.tags);
+        bool refused = false;
+        Transaction row(db.database());
+        const int newId = row ? db.insertBook(book, &refused) : -1;
+        if (newId > 0 && db.syncTagsForBook(newId, book.tags, &refused) && row.commit()) {
             ++imported;
+        } else if (!refused) {
+            emit errorOccurred("Import failed: the library cannot be written");
+            return -1;
         }
     }
 

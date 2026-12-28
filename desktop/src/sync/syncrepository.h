@@ -24,27 +24,32 @@ class SyncRepository
 public:
     explicit SyncRepository(QSqlDatabase db);
 
+    // A read that fails sets `failed` and returns nothing. Then nothing may be
+    // sent: the cursor would move past rows the server never got.
+
     /** Everything this machine holds, in push order — books before the rows
      *  that reference them. */
-    QJsonObject collectAll() const;
+    QJsonObject collectAll(bool *failed = nullptr) const;
 
     /** Only what changed since the last successful sync, plus tombstones. */
-    QJsonObject collectChangedSince(const QDateTime &since) const;
+    QJsonObject collectChangedSince(const QDateTime &since, bool *failed = nullptr) const;
 
     /**
-     * Apply a `changes` object from the server.
+     * Apply a `changes` object from the server. A row the schema refuses is left
+     * out; any other error undoes everything.
      *
-     * @returns rows written, or -1 when none could be stored. The caller must not
+     * @returns rows written, or -1 when nothing was stored. The caller must not
      *   move its cursor then: the changes have to be asked for again.
      */
     int applyChanges(const QJsonObject &changes);
 
     /** Deletions waiting to be told to the server. */
-    QJsonArray pendingTombstones() const;
+    QJsonArray pendingTombstones(bool *failed = nullptr) const;
 
     /** Forget tombstones the server has accepted. */
     void clearTombstones(const QJsonArray &tombstones);
 
+    /** -1 when it cannot be read, which is not an empty library. */
     int bookCount() const;
 
     /** One cover that has to move, in either direction. */
@@ -97,19 +102,20 @@ public:
     static QString coverDir();
 
 private:
-    QJsonArray collectBooks(const QDateTime &since) const;
-    QJsonArray collectSessions(const QDateTime &since) const;
-    QJsonArray collectTags(const QDateTime &since) const;
-    QJsonArray collectQuotes(const QDateTime &since) const;
-    QJsonArray collectHighlights(const QDateTime &since) const;
-    QJsonArray collectChallenges(const QDateTime &since) const;
+    QJsonArray collectBooks(const QDateTime &since, bool *failed) const;
+    QJsonArray collectSessions(const QDateTime &since, bool *failed) const;
+    QJsonArray collectTags(const QDateTime &since, bool *failed) const;
+    QJsonArray collectQuotes(const QDateTime &since, bool *failed) const;
+    QJsonArray collectHighlights(const QDateTime &since, bool *failed) const;
+    QJsonArray collectChallenges(const QDateTime &since, bool *failed) const;
 
-    int applyBooks(const QJsonArray &rows);
-    int applySessions(const QJsonArray &rows);
-    int applyTags(const QJsonArray &rows);
+    // False when the changes must not be stored; `written` counts the rows.
+    bool applyBooks(const QJsonArray &rows, int *written);
+    bool applySessions(const QJsonArray &rows, int *written);
+    bool applyTags(const QJsonArray &rows, int *written);
 
-    /** @returns the local id for a book UUID, or -1. */
-    int bookIdForUuid(const QString &uuid) const;
+    /** The local id for a book UUID, -1 when there is none. False on an error. */
+    bool bookIdForUuid(const QString &uuid, int *id) const;
 
     QSqlDatabase m_db;
 };

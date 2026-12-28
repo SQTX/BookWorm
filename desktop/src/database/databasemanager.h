@@ -29,12 +29,14 @@ public:
     QSqlDatabase database() const { return m_db; }
 
     // Book CRUD
-    QVector<Book> fetchAllBooks();
-    // `failed` tells a query that did not run from a book that is not there.
+    // `failed` tells a query that did not run from books that are not there.
+    // A book whose tags cannot be read counts: saving it would erase them.
+    QVector<Book> fetchAllBooks(bool *failed = nullptr);
     std::optional<Book> fetchBookById(int id, bool *failed = nullptr);
     // True also when the question fails: the caller deletes on "no".
     bool coverInUse(const QString &path) const;
-    int  insertBook(const Book &book);
+    // -1 on any error; `refused` is set when it was only this row's (isRefusal).
+    int  insertBook(const Book &book, bool *refused = nullptr);
     // False also when there is no such book, which `found` then says.
     bool updateBook(const Book &book, bool *found = nullptr);
     bool deleteBook(int id);
@@ -43,7 +45,7 @@ public:
     void recordTombstone(const QString &entity, int id);
 
     // Tags
-    QStringList fetchTagsForBook(int bookId);
+    QStringList fetchTagsForBook(int bookId, bool *failed = nullptr);
     // The tag names of every book that has any, in the order they are shown.
     // False when the question failed, which is not the same as having none.
     static bool fetchTagsByBook(const QSqlDatabase &db, QHash<int, QStringList> *tags);
@@ -52,7 +54,8 @@ public:
     bool addTagWithColor(const QString &name, const QString &color);
     bool updateTag(int id, const QString &name, const QString &color);
     bool deleteTag(int id);
-    bool syncTagsForBook(int bookId, const QStringList &tags);
+    // All of them or, on any error, none; a name given twice counts once.
+    bool syncTagsForBook(int bookId, const QStringList &tags, bool *refused = nullptr);
 
     // Quotes
     QVariantList fetchQuotesForBook(int bookId);

@@ -4,6 +4,7 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSet>
 #include <QSqlQuery>
 #include <QUrl>
 #include <QSqlError>
@@ -93,24 +94,30 @@ bool DatabaseManager::isConnected() const
 
 // ─── Book CRUD ──────────────────────────────────────────────
 
-QVector<Book> DatabaseManager::fetchAllBooks()
+QVector<Book> DatabaseManager::fetchAllBooks(bool *failed)
 {
+    if (failed)
+        *failed = true;
+    QHash<int, QStringList> tags;
+    if (!fetchTagsByBook(m_db, &tags))
+        return {};
+
     QVector<Book> books;
     QSqlQuery q(m_db);
     q.prepare("SELECT * FROM books ORDER BY updated_at DESC, id DESC");
-
-    if (!q.exec()) {
-        qWarning() << "fetchAllBooks error:" << q.lastError().text();
-        return books;
-    }
-
-    QHash<int, QStringList> tags;
-    fetchTagsByBook(m_db, &tags);
+    q.exec();
     while (q.next()) {
         Book book = Book::fromSqlRecord(q.record());
         book.tags = tags.value(book.id);
         books.append(book);
     }
+    // Reading can also break off half way.
+    if (q.lastError().isValid()) {
+        qWarning() << "fetchAllBooks error:" << q.lastError().text();
+        return {};
+    }
+    if (failed)
+        *failed = false;
     return books;
 }
 
@@ -120,24 +127,30 @@ std::optional<Book> DatabaseManager::fetchBookById(int id, bool *failed)
     q.prepare("SELECT * FROM books WHERE id = :id");
     q.bindValue(":id", id);
 
-    const bool ran = q.exec();
     if (failed)
-        *failed = !ran;
-    if (!ran) {
+        *failed = true;
+    if (!q.exec()) {
         qWarning() << "fetchBookById error:" << q.lastError().text();
         return std::nullopt;
     }
     if (!q.next()) {
+        if (failed)
+            *failed = false;
         qWarning() << "fetchBookById: no book" << id;
         return std::nullopt;
     }
 
     Book book = Book::fromSqlRecord(q.record());
-    book.tags = fetchTagsForBook(book.id);
+    bool tagsFailed = false;
+    book.tags = fetchTagsForBook(book.id, &tagsFailed);
+    if (tagsFailed)
+        return std::nullopt;
+    if (failed)
+        *failed = false;
     return book;
 }
 
-int DatabaseManager::insertBook(const Book &book)
+int DatabaseManager::insertBook(const Book &book, bool *refused)
 {
     QSqlQuery q(m_db);
     q.prepare(
@@ -181,6 +194,8 @@ int DatabaseManager::insertBook(const Book &book)
 
     if (!q.exec()) {
         qWarning() << "insertBook error:" << q.lastError().text();
+        if (refused)
+            *refused = BookWorm::isRefusal(q.lastError());
         return -1;
     }
 
@@ -299,7 +314,7 @@ bool DatabaseManager::deleteBook(int id)
 
 // ─── Tags ───────────────────────────────────────────────────
 
-QStringList DatabaseManager::fetchTagsForBook(int bookId)
+QStringList DatabaseManager::fetchTagsForBook(int bookId, bool *failed)
 {
     QStringList tags;
     QSqlQuery q(m_db);
@@ -310,10 +325,13 @@ QStringList DatabaseManager::fetchTagsForBook(int bookId)
     );
     q.bindValue(":bookId", bookId);
 
-    if (q.exec()) {
-        while (q.next())
-            tags.append(q.value(0).toString());
-    }
+    q.exec();
+    while (q.next())
+        tags.append(q.value(0).toString());
+    if (q.lastError().isValid())
+        qWarning() << "fetchTagsForBook error:" << q.lastError().text();
+    if (failed)
+        *failed = q.lastError().isValid();
     std::sort(tags.begin(), tags.end(), NameOrder());
     return tags;
 }
@@ -321,12 +339,13 @@ QStringList DatabaseManager::fetchTagsForBook(int bookId)
 bool DatabaseManager::fetchTagsByBook(const QSqlDatabase &db, QHash<int, QStringList> *tags)
 {
     QSqlQuery q(db);
-    if (!q.exec("SELECT bt.book_id, t.name FROM book_tags bt JOIN tags t ON t.id = bt.tag_id")) {
+    q.exec("SELECT bt.book_id, t.name FROM book_tags bt JOIN tags t ON t.id = bt.tag_id");
+    while (q.next())
+        (*tags)[q.value(0).toInt()].append(q.value(1).toString());
+    if (q.lastError().isValid()) {
         qWarning() << "fetchTagsByBook error:" << q.lastError().text();
         return false;
     }
-    while (q.next())
-        (*tags)[q.value(0).toInt()].append(q.value(1).toString());
 
     const NameOrder before;
     for (QStringList &names : *tags)
@@ -394,45 +413,50 @@ bool DatabaseManager::deleteTag(int id)
     return deleteRow(QStringLiteral("tags"), id, "deleteTag");
 }
 
-bool DatabaseManager::syncTagsForBook(int bookId, const QStringList &tags)
+bool DatabaseManager::syncTagsForBook(int bookId, const QStringList &tags, bool *refused)
 {
     Transaction transaction(m_db);
     if (!transaction)
         return false;
 
+    const auto ran = [refused](QSqlQuery &q) {
+        if (q.exec())
+            return true;
+        qWarning() << "syncTagsForBook error:" << q.lastError().text();
+        if (refused)
+            *refused = BookWorm::isRefusal(q.lastError());
+        return false;
+    };
+
     // Remove existing associations
     QSqlQuery q(m_db);
     q.prepare("DELETE FROM book_tags WHERE book_id = :bookId");
     q.bindValue(":bookId", bookId);
-    if (!q.exec())
+    if (!ran(q))
         return false;
 
+    // The same name is one tag, letter for letter, as tags.name is UNIQUE.
+    QSet<QString> seen;
     for (const QString &tagName : tags) {
         const QString trimmed = tagName.trimmed();
-        if (trimmed.isEmpty())
+        if (trimmed.isEmpty() || seen.contains(trimmed))
             continue;
+        seen.insert(trimmed);
 
         // Upsert tag
         QSqlQuery upsert(m_db);
         upsert.prepare("INSERT INTO tags (name) VALUES (:name) ON CONFLICT (name) DO NOTHING");
         upsert.bindValue(":name", trimmed);
-        if (!upsert.exec())
+        if (!ran(upsert))
             return false;
-
-        // Get tag id
-        QSqlQuery getId(m_db);
-        getId.prepare("SELECT id FROM tags WHERE name = :name");
-        getId.bindValue(":name", trimmed);
-        if (!getId.exec() || !getId.next())
-            return false;
-        int tagId = getId.value(0).toInt();
 
         // Link book <-> tag
         QSqlQuery link(m_db);
-        link.prepare("INSERT INTO book_tags (book_id, tag_id) VALUES (:bookId, :tagId)");
+        link.prepare("INSERT INTO book_tags (book_id, tag_id) "
+                     "VALUES (:bookId, (SELECT id FROM tags WHERE name = :name))");
         link.bindValue(":bookId", bookId);
-        link.bindValue(":tagId", tagId);
-        if (!link.exec())
+        link.bindValue(":name", trimmed);
+        if (!ran(link))
             return false;
     }
 

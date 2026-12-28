@@ -8,6 +8,17 @@
 namespace BookWorm {
 
 /**
+ * Whether the rules of the schema refused this one row, so that the next may
+ * still be stored. Any other error, such as a full disk, is the library's: it
+ * may even have undone the whole transaction already.
+ */
+inline bool isRefusal(const QSqlError &error)
+{
+    // SQLITE_CONSTRAINT; the extended codes keep the primary one in the low byte.
+    return (error.nativeErrorCode().toInt() & 0xff) == 19;
+}
+
+/**
  * Several writes that are stored together or not at all, and written to the
  * disk once. Undone on destruction unless commit() succeeded.
  *

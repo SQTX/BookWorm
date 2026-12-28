@@ -248,6 +248,10 @@ void SyncManager::decideFirstSync()
                 ++serverBooks;
         }
         const int localBooks = m_repo->bookCount();
+        if (localBooks < 0) {
+            stopUnreadable();
+            return;
+        }
 
         if (localBooks > 0 && serverBooks == 0) {
             performUpload();
@@ -293,9 +297,23 @@ void SyncManager::performUpload()
     uploadCovers([this]() { sendWholeLibrary(); });
 }
 
+void SyncManager::stopUnreadable()
+{
+    logSync(QStringLiteral("the library could not be read; nothing was sent"));
+    setStatus(tr("The library could not be read"));
+    // Later, as every other end of an exchange: syncOnQuit() waits for the
+    // signal only once it has started the exchange.
+    QTimer::singleShot(0, this, [this, message = m_status]() { emit syncFinished(false, message); });
+}
+
 void SyncManager::sendWholeLibrary()
 {
-    const QJsonObject batch = m_repo->collectAll();
+    bool failed = false;
+    const QJsonObject batch = m_repo->collectAll(&failed);
+    if (failed) {
+        stopUnreadable();
+        return;
+    }
     const int books = batch.value("books").toArray().size();
 
     // Same endpoint as an incremental push, on purpose. A separate bootstrap
@@ -528,8 +546,13 @@ void SyncManager::performIncremental()
 
 void SyncManager::pushAndPull()
 {
-    QJsonObject batch = m_repo->collectChangedSince(cursor());
-    const QJsonArray tombstones = m_repo->pendingTombstones();
+    bool batchFailed = false, tombstonesFailed = false;
+    QJsonObject batch = m_repo->collectChangedSince(cursor(), &batchFailed);
+    const QJsonArray tombstones = m_repo->pendingTombstones(&tombstonesFailed);
+    if (batchFailed || tombstonesFailed) {
+        stopUnreadable();
+        return;
+    }
 
     // Deletions ride along as tombstoned rows: the server's push handler reads
     // deletedAt on an ordinary row rather than taking a separate list.

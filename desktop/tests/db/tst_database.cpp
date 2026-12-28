@@ -380,6 +380,149 @@ private slots:
         QCOMPARE(written, -1);
     }
 
+    // A row the rules refuse is left out; anything else is a library in trouble.
+    void an_error_that_is_no_refusal_stops_everything_data()
+    {
+        QTest::addColumn<QString>("trigger");
+        QTest::newRow("book") << "INSERT ON books WHEN NEW.title = 'Two'";
+        QTest::newRow("book deleted") << "DELETE ON books";
+        QTest::newRow("tag") << "INSERT ON tags WHEN NEW.name = 'two'";
+        QTest::newRow("tag deleted") << "DELETE ON tags";
+        QTest::newRow("session") << "INSERT ON reading_sessions WHEN NEW.page_end = 2";
+        QTest::newRow("session deleted") << "DELETE ON reading_sessions";
+    }
+
+    void an_error_that_is_no_refusal_stops_everything()
+    {
+        QFETCH(QString, trigger);
+        const QString time = QStringLiteral("2025-01-02T10:00:00.500Z");
+        const auto tag = [&time](int n, const QString &name) {
+            return QJsonObject{ { "uuid", UUID.arg(n) }, { "name", name }, { "updatedAt", time } };
+        };
+        const auto session = [&time](int n) {
+            return QJsonObject{ { "uuid", UUID.arg(n) }, { "bookUuid", UUID.arg(1) },
+                                { "sessionDate", QStringLiteral("2025-01-0%1").arg(n) }, { "pageStart", 0 },
+                                { "pageEnd", n }, { "source", "manual" }, { "updatedAt", time } };
+        };
+        const auto gone = [&time](int n) {
+            return QJsonObject{ { "uuid", UUID.arg(n) }, { "bookUuid", UUID.arg(1) }, { "deletedAt", time } };
+        };
+        SyncRepository repository(db().database());
+        QCOMPARE(repository.applyChanges({ { "books", QJsonArray{ remoteBook(1, "One", time), remoteBook(4, "Four", time) } },
+                                           { "tags", QJsonArray{ tag(4, "four") } },
+                                           { "readingSessions", QJsonArray{ session(4) } } }), 4);
+        const auto all = [&repository] { return repository.collectAll(); };
+        const QJsonObject before = all();
+
+        QVERIFY(run(QStringLiteral("CREATE TRIGGER broken BEFORE %1 BEGIN "
+                                   "SELECT abs(-9223372036854775807 - 1); END").arg(trigger)));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^apply.*integer overflow")));
+        QCOMPARE(repository.applyChanges({ { "books", QJsonArray{ remoteBook(2, "Two", time), gone(4), remoteBook(3, "Three", time) } },
+                                           { "tags", QJsonArray{ tag(2, "two"), gone(4), tag(3, "three") } },
+                                           { "readingSessions", QJsonArray{ session(2), gone(4), session(3) } } }), -1);
+        QCOMPARE(all(), before);
+    }
+
+    void a_full_disk_stops_the_exchange()
+    {
+        QJsonObject big = remoteBook(2, "Eden", "2025-01-02T10:00:00.500Z");
+        big["summary"] = QString(200000, 'x');
+        QVERIFY(run(QStringLiteral("PRAGMA max_page_count = 1")));   // Raised by SQLite to the size it has.
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^applyBooks:.*full")));
+        QCOMPARE(apply({ remoteBook(1, "Solaris", "2025-01-02T10:00:00.500Z"), big,
+                         remoteBook(3, "Fiasco", "2025-01-02T10:00:00.500Z") }), -1);
+        QCOMPARE(db().totalBooks(), 0);
+    }
+
+    // Only the COMMIT notices a deferred foreign key.
+    void a_failed_commit_stores_nothing()
+    {
+        QVERIFY(run(QStringLiteral("CREATE TABLE late (book INTEGER REFERENCES books(id) "
+                                   "DEFERRABLE INITIALLY DEFERRED)")));
+        QVERIFY(run(QStringLiteral("CREATE TRIGGER late_insert AFTER INSERT ON books "
+                                   "BEGIN INSERT INTO late VALUES (-1); END")));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^COMMIT failed")));
+        QCOMPARE(apply({ remoteBook(1, "Solaris", "2025-01-02T10:00:00.500Z") }), -1);
+        QCOMPARE(db().totalBooks(), 0);
+        // And the next one works.
+        QVERIFY(run(QStringLiteral("DROP TRIGGER late_insert")));
+        QCOMPARE(apply({ remoteBook(1, "Solaris", "2025-01-02T10:00:00.500Z") }), 1);
+        QCOMPARE(db().totalBooks(), 1);
+    }
+
+    void refused_rows_do_not_stop_the_rest()
+    {
+        const QString time = QStringLiteral("2025-01-02T10:00:00.500Z");
+        QVERIFY(db().addTagWithColor(QStringLiteral("a"), QStringLiteral("#111111")));
+        const auto tag = [&time](int n, const QString &name) {
+            return QJsonObject{ { "uuid", UUID.arg(n) }, { "name", name }, { "color", "#222222" }, { "updatedAt", time } };
+        };
+        const auto session = [&time](int n, int book) {
+            return QJsonObject{ { "uuid", UUID.arg(n) }, { "bookUuid", UUID.arg(book) }, { "sessionDate", "2025-01-02" },
+                                { "pageStart", 0 }, { "pageEnd", n }, { "source", "manual" }, { "updatedAt", time } };
+        };
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^applyTags:.*UNIQUE")));
+        QCOMPARE(SyncRepository(db().database()).applyChanges(
+                     { { "books", QJsonArray{ remoteBook(1, "Solaris", time) } },
+                       { "tags", QJsonArray{ tag(1, "a"), tag(2, "b") } },
+                       { "readingSessions", QJsonArray{ session(1, 9), session(2, 1) } } }), 3);
+        QCOMPARE(db().fetchAllTags(), QStringList({ "a", "b" }));
+        QCOMPARE(value(QStringLiteral("SELECT color FROM tags WHERE name = 'a'")).toString(), QStringLiteral("#111111"));
+        QCOMPARE(db().totalSessionPages(), 2);
+    }
+
+    void a_failed_read_is_not_an_empty_library_data()
+    {
+        QTest::addColumn<QString>("table");
+        QTest::addColumn<int>("warnings");
+        QTest::newRow("books") << "books" << 6;
+        QTest::newRow("tags") << "tags" << 3;
+        QTest::newRow("book_tags") << "book_tags" << 2;
+        for (const char *table : { "challenges", "favorite_quotes", "highlights", "reading_sessions", "sync_tombstones" })
+            QTest::newRow(table) << table << 1;
+    }
+
+    // What sync does not send now it never would: the cursor moves past it.
+    void a_failed_read_is_not_an_empty_library()
+    {
+        QFETCH(QString, table);
+        QFETCH(int, warnings);
+        QVERIFY(db().syncTagsForBook(addBook(QStringLiteral("Solaris")), { QStringLiteral("a") }));
+        SyncRepository repository(db().database());
+        bool batchFailed = true, tombstonesFailed = true, booksFailed = true;
+        QCOMPARE(repository.collectAll(&batchFailed).value("books").toArray().size(), 1);
+        repository.pendingTombstones(&tombstonesFailed);
+        QCOMPARE(db().fetchAllBooks(&booksFailed).size(), 1);
+        QVERIFY(!batchFailed && !tombstonesFailed && !booksFailed);
+
+        QVERIFY(run(QStringLiteral("ALTER TABLE %1 RENAME TO away").arg(table)));
+        for (int i = 0; i < warnings; ++i)
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("no such table|No query|Parameter count")));
+        const bool queue = table == QLatin1String("sync_tombstones");
+        const bool shown = table == QLatin1String("books") || table.endsWith(QLatin1String("tags"));
+        QCOMPARE(repository.collectAll(&batchFailed).isEmpty(), !queue);
+        repository.pendingTombstones(&tombstonesFailed);
+        QCOMPARE(db().fetchAllBooks(&booksFailed).size(), shown ? 0 : 1);
+        QCOMPARE(repository.bookCount(), table == QLatin1String("books") ? -1 : 1);
+        QCOMPARE(batchFailed, !queue);
+        QCOMPARE(tombstonesFailed, queue);
+        QCOMPARE(booksFailed, shown);
+    }
+
+    // The first rows come, then the disk gives up.
+    void a_read_that_breaks_off_is_a_failed_one()
+    {
+        for (const char *title : { "Solaris", "Eden" })
+            QVERIFY(db().syncTagsForBook(addBook(QString::fromLatin1(title)), { QString::fromLatin1(title) }));
+        QVERIFY(run(QStringLiteral("ALTER TABLE tags RENAME TO away")));
+        QVERIFY(run(QStringLiteral("CREATE VIEW tags AS SELECT id, name || CASE WHEN id = "
+                                   "(SELECT max(id) FROM away) THEN abs(-9223372036854775807 - 1) ELSE '' END "
+                                   "AS name FROM away")));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^fetchTagsByBook error:.*overflow")));
+        QHash<int, QStringList> tags;
+        QVERIFY(!DatabaseManager::fetchTagsByBook(db().database(), &tags));
+    }
+
     void a_deletion_is_remembered_only_when_it_happened()
     {
         const int book = addBook(QStringLiteral("Solaris"));
@@ -486,7 +629,7 @@ private slots:
         QCOMPARE(unlocked.count(), shown.size());
     }
 
-    void this_year_is_the_local_one()
+    void this_year_counts_only_books_finished_in_it()
     {
         AchievementManager achievements;
         Book book;

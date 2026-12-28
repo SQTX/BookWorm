@@ -69,6 +69,7 @@ private slots:
         row("isbn", 20, "The ISBN is too long (up to 20 characters)");
         row("publisher", 256, "The publisher is too long (up to 256 characters)");
         row("series", 256, "The series name is too long (up to 256 characters)");
+        row("tags", 128, "A tag is too long (up to 128 characters)");
         row("coverImagePath", 1024, "The path to the cover is too long (up to 1024 characters)");
     }
 
@@ -109,6 +110,61 @@ private slots:
         QCOMPARE(books.saveBook(data, false), QStringLiteral("Failed to update book"));
         QCOMPARE(stored().size(), 1);
         QCOMPARE(stored().first().status, QStringLiteral("planned"));
+    }
+
+    void a_tag_named_twice_is_stored_once()
+    {
+        BookController books;
+        QVariantMap data = book();
+        data["tags"] = "b, a,b , a, A";
+        QCOMPARE(books.saveBook(data, true), QString());
+        QCOMPARE(stored().first().tags, QStringList({ "a", "A", "b" }));
+        data = books.getBookDetails(stored().first().id);
+        data["tags"] = "c, c";
+        QCOMPARE(books.saveBook(data, false), QString());
+        QCOMPARE(stored().first().tags, QStringList("c"));
+        QCOMPARE(books.model()->data(books.model()->index(0), BookModel::TagsRole).toStringList(),
+                 QStringList("c"));
+    }
+
+    void a_book_is_not_saved_without_its_tags()
+    {
+        BookController books;
+        QVariantMap data = added(books);
+        QSignalSpy changed(&books, &BookController::booksChanged);
+        data["title"] = "Eden";
+        data["tags"] = "c";
+        {
+            Refusal refusal("book_tags");
+            expectWarnings("syncTagsForBook error:", 2);
+            QCOMPARE(books.saveBook(data, true), QStringLiteral("Failed to add book"));
+            QCOMPARE(books.saveBook(data, false), QStringLiteral("Failed to update book"));
+        }
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(stored().size(), 1);
+        QCOMPARE(stored().first().title, QStringLiteral("Solaris"));
+        QCOMPARE(stored().first().tags, QStringList({ "a", "b" }));
+    }
+
+    // Only the COMMIT notices a deferred foreign key.
+    void a_failed_commit_is_reported()
+    {
+        BookController books;
+        QVariantMap data = added(books);
+        sql("CREATE TABLE late (book INTEGER REFERENCES books(id) DEFERRABLE INITIALLY DEFERRED)");
+        sql("CREATE TRIGGER late_insert AFTER INSERT ON books BEGIN INSERT INTO late VALUES (-1); END");
+        sql("CREATE TRIGGER late_update AFTER UPDATE ON books BEGIN INSERT INTO late VALUES (-1); END");
+        const auto cleanUp = qScopeGuard([] {
+            sql("DROP TRIGGER late_insert");
+            sql("DROP TRIGGER late_update");
+            sql("DROP TABLE late");
+        });
+        data["title"] = "Eden";
+        expectWarnings("COMMIT failed:", 2);
+        QCOMPARE(books.saveBook(data, true), QStringLiteral("Failed to add book"));
+        QCOMPARE(books.saveBook(data, false), QStringLiteral("Failed to update book"));
+        QCOMPARE(stored().size(), 1);
+        QCOMPARE(stored().first().title, QStringLiteral("Solaris"));
     }
 
     void a_book_deleted_meanwhile_is_not_saved()
@@ -349,29 +405,126 @@ private slots:
         QCOMPARE(books.getSessionsForBook(back).size(), 1);
     }
 
+    void an_undo_that_fails_can_be_tried_again_data()
+    {
+        QTest::addColumn<QByteArray>("table");
+        for (const char *table : { "books", "book_tags", "favorite_quotes", "highlights", "reading_sessions" })
+            QTest::newRow(table) << QByteArray(table);
+    }
+
+    void an_undo_that_fails_can_be_tried_again()
+    {
+        QFETCH(QByteArray, table);
+        BookController books;
+        const int id = added(books)["id"].toInt();
+        QCOMPARE(books.addQuote(id, "q", 3), QString());
+        QCOMPARE(books.addHighlight(id, "h", 0, "n"), QString());
+        QVERIFY(books.updateReadingProgress(id, 10));
+        QVERIFY(books.deleteBook(id));
+
+        QSignalSpy errors(&books, &BookController::errorOccurred);
+        {
+            Refusal refusal(table);
+            expectWarnings("[a-zA-Z]+ error:");
+            QVERIFY(!books.undoDelete());
+        }
+        QCOMPARE(errors.count(), 1);
+        QCOMPARE(errors.first().first().toString(), QStringLiteral("Failed to restore book"));
+        QCOMPARE(stored().size(), 0);
+
+        QVERIFY(books.undoDelete());
+        QCOMPARE(stored().size(), 1);
+        const int back = stored().first().id;
+        QCOMPARE(stored().first().tags, QStringList({ "a", "b" }));
+        QCOMPARE(books.getQuotesForBook(back).size(), 1);
+        QCOMPARE(books.getHighlightsForBook(back).size(), 1);
+        QCOMPARE(books.getSessionsForBook(back).size(), 1);
+        QVERIFY(!books.undoDelete());
+    }
+
     void a_csv_file_is_imported_at_once()
     {
         const QString path = m_settings.filePath("books.csv");
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write("header\n");
-        const auto row = [&file](const QByteArray &title, const QByteArray &year) {
-            file.write(title + ",Lem,,1,,,0,planned,,,," + year + ",,book,false,none,0,\"a, b\",false\n");
+        const auto row = [&file](const QByteArray &title, const QByteArray &year,
+                                 const QByteArray &tags = "a, b") {
+            file.write(title + ",Lem,,1,,,0,planned,,,," + year + ",,book,false,none,0,\"" + tags + "\",false\n");
         };
         row("Solaris", "1961");
         // PostgreSQL had no room for such a year, and neither has the server.
         row("Never", "99999");
         row(QByteArray(513, 'x'), "1961");
-        row("Eden", "1959");
+        row("Tagged", "1961", "c, " + QByteArray(129, 'x'));
+        row("Eden", "1959", "b, a, b");
         file.close();
 
         BookController books;
         expectWarnings("insertBook error:", 2);
+        expectWarnings("syncTagsForBook error:");
         const quint32 before = commits();
         QCOMPARE(books.importFromCsv(path), 2);
         QCOMPARE(commits(), before + 1);
         QCOMPARE(stored().size(), 2);
-        QCOMPARE(stored().first().tags, QStringList({ "a", "b" }));
+        for (const Book &book : stored())
+            QCOMPARE(book.tags, QStringList({ "a", "b" }));
+        QCOMPARE(books.getAllTags(), QStringList({ "a", "b" }));
+    }
+
+    void a_full_disk_stops_the_import()
+    {
+        const QString path = m_settings.filePath("full.csv");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("header\n");
+        for (const QByteArray &notes : { QByteArray(), QByteArray(200000, 'x'), QByteArray() })
+            file.write("Solaris,Lem,,1,,,0,planned," + notes + ",,,1961,,book,false,none,0,,false\n");
+        file.close();
+
+        BookController books;
+        QSignalSpy errors(&books, &BookController::errorOccurred);
+        sql("VACUUM");
+        sql("PRAGMA max_page_count = 1");   // Raised by SQLite to the size it has.
+        const auto cleanUp = qScopeGuard([] { sql("PRAGMA max_page_count = 1073741823"); });
+        expectWarnings("insertBook error:.*full");
+        // SQLite has undone everything itself by then, and nothing may follow.
+        for (const char *undo : { "ROLLBACK TO nested", "RELEASE nested", "ROLLBACK" })
+            expectWarnings(undo);
+        QCOMPARE(books.importFromCsv(path), -1);
+        QCOMPARE(errors.count(), 1);
+        QCOMPARE(errors.first().first().toString(),
+                 QStringLiteral("Import failed: the library cannot be written"));
+        QCOMPARE(stored().size(), 0);
+    }
+
+    // Books without their tags would lose them with the next edit.
+    void a_failed_read_changes_nothing()
+    {
+        BookController books;
+        const int id = added(books)["id"].toInt();
+        const QString path = m_settings.filePath("export.csv");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("before");
+        file.close();
+        QSignalSpy errors(&books, &BookController::errorOccurred);
+        {
+            sql("ALTER TABLE book_tags RENAME TO away");
+            const auto cleanUp = qScopeGuard([] { sql("ALTER TABLE away RENAME TO book_tags"); });
+            expectWarnings("fetchTagsByBook error:", 3);
+            expectWarnings("fetchTagsForBook error:");
+            books.loadBooks();
+            QCOMPARE(books.model()->rowCount(), 1);
+            QCOMPARE(books.getBookDetails(id), QVariantMap());
+            QVERIFY(!books.exportToCsv(path));
+            QCOMPARE(books.exportAllNotesToMarkdown(path), -1);
+        }
+        QCOMPARE(errors.count(), 2);
+        for (const QList<QVariant> &error : errors)
+            QCOMPARE(error.first().toString(), QStringLiteral("Export failed: the library cannot be read"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("before"));
     }
 
     void names_are_listed_by_language()
@@ -423,6 +576,16 @@ private slots:
     }
 
 private:
+    // Lets no row into a table for as long as it lives.
+    struct Refusal
+    {
+        explicit Refusal(const QByteArray &table)
+        {
+            sql("CREATE TRIGGER refuse BEFORE INSERT ON " + table
+                + " BEGIN SELECT RAISE(ABORT, 'refused'); END");
+        }
+        ~Refusal() { sql("DROP TRIGGER refuse"); }
+    };
     static void expectWarnings(const char *start, int times = 1)
     {
         for (int i = 0; i < times; ++i)

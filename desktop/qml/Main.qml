@@ -1674,10 +1674,13 @@ ApplicationWindow {
                 flat: true
                 Material.foreground: Theme.primary
                 onClicked: {
+                    if (!bookController.undoDelete()) {
+                        undoHideTimer.restart();   // It can be tried again.
+                        return;
+                    }
                     undoHideTimer.stop();
                     undoToast.opacity = 0;
-                    if (bookController.undoDelete())
-                        csvToast.show(Theme.tr("Book restored"));
+                    csvToast.show(Theme.tr("Book restored"));
                 }
             }
         }

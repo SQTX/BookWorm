@@ -95,34 +95,47 @@ int SyncRepository::bookCount() const
     QSqlQuery q(m_db);
     if (q.exec("SELECT count(*) FROM books") && q.next())
         return q.value(0).toInt();
-    return 0;
+    qWarning() << "bookCount:" << q.lastError().text();
+    return -1;
 }
 
 // ─── Collect ─────────────────────────────────────────────────────────────────
 
-QJsonObject SyncRepository::collectAll() const
+/** Called after the last row: reading can also break off half way. */
+static void checkRead(const QSqlQuery &q, const char *what, bool *failed)
 {
-    return collectChangedSince(QDateTime::fromSecsSinceEpoch(0));
+    if (!q.lastError().isValid())
+        return;
+    qWarning() << what << q.lastError().text();
+    *failed = true;
 }
 
-QJsonObject SyncRepository::collectChangedSince(const QDateTime &since) const
+QJsonObject SyncRepository::collectAll(bool *failed) const
+{
+    return collectChangedSince(QDateTime::fromSecsSinceEpoch(0), failed);
+}
+
+QJsonObject SyncRepository::collectChangedSince(const QDateTime &since, bool *failed) const
 {
     QJsonObject batch;
+    bool broken = false;
 
     // Books first. Quotes, highlights and sessions all reference a book UUID,
     // and the server skips a child whose parent has not arrived — within one
     // batch the parent has to land first.
-    batch["books"] = collectBooks(since);
-    batch["tags"] = collectTags(since);
-    batch["challenges"] = collectChallenges(since);
-    batch["favoriteQuotes"] = collectQuotes(since);
-    batch["highlights"] = collectHighlights(since);
-    batch["readingSessions"] = collectSessions(since);
+    batch["books"] = collectBooks(since, &broken);
+    batch["tags"] = collectTags(since, &broken);
+    batch["challenges"] = collectChallenges(since, &broken);
+    batch["favoriteQuotes"] = collectQuotes(since, &broken);
+    batch["highlights"] = collectHighlights(since, &broken);
+    batch["readingSessions"] = collectSessions(since, &broken);
 
-    return batch;
+    if (failed)
+        *failed = broken;
+    return broken ? QJsonObject() : batch;
 }
 
-QJsonArray SyncRepository::collectBooks(const QDateTime &since) const
+QJsonArray SyncRepository::collectBooks(const QDateTime &since, bool *failed) const
 {
     QSqlQuery q(m_db);
     q.prepare(
@@ -135,14 +148,13 @@ QJsonArray SyncRepository::collectBooks(const QDateTime &since) const
     q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
-    if (!q.exec()) {
-        qWarning() << "collectBooks:" << q.lastError().text();
-        return rows;
-    }
+    q.exec();
     // Without the tags no book goes at all: it would arrive as having none.
     QHash<int, QStringList> tags;
-    if (!DatabaseManager::fetchTagsByBook(m_db, &tags))
+    if (!DatabaseManager::fetchTagsByBook(m_db, &tags)) {
+        *failed = true;
         return rows;
+    }
 
     while (q.next()) {
         QJsonObject b;
@@ -186,10 +198,11 @@ QJsonArray SyncRepository::collectBooks(const QDateTime &since) const
 
         rows.append(b);
     }
+    checkRead(q, "collectBooks:", failed);
     return rows;
 }
 
-QJsonArray SyncRepository::collectSessions(const QDateTime &since) const
+QJsonArray SyncRepository::collectSessions(const QDateTime &since, bool *failed) const
 {
     QSqlQuery q(m_db);
     q.prepare("SELECT s.uuid, b.uuid AS book_uuid, s.session_date, s.page_start, "
@@ -199,7 +212,7 @@ QJsonArray SyncRepository::collectSessions(const QDateTime &since) const
     q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
-    if (!q.exec()) { qWarning() << "collectSessions:" << q.lastError().text(); return rows; }
+    q.exec();
 
     while (q.next()) {
         QJsonObject s;
@@ -212,10 +225,11 @@ QJsonArray SyncRepository::collectSessions(const QDateTime &since) const
         s["source"] = q.value("source").toString();
         rows.append(s);
     }
+    checkRead(q, "collectSessions:", failed);
     return rows;
 }
 
-QJsonArray SyncRepository::collectTags(const QDateTime &since) const
+QJsonArray SyncRepository::collectTags(const QDateTime &since, bool *failed) const
 {
     QSqlQuery q(m_db);
     q.prepare("SELECT uuid, name, color, client_updated_at FROM tags "
@@ -223,7 +237,7 @@ QJsonArray SyncRepository::collectTags(const QDateTime &since) const
     q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
-    if (!q.exec()) { qWarning() << "collectTags:" << q.lastError().text(); return rows; }
+    q.exec();
 
     while (q.next()) {
         QJsonObject t;
@@ -233,10 +247,11 @@ QJsonArray SyncRepository::collectTags(const QDateTime &since) const
         t["color"] = textOrNull(q.value("color"));
         rows.append(t);
     }
+    checkRead(q, "collectTags:", failed);
     return rows;
 }
 
-QJsonArray SyncRepository::collectQuotes(const QDateTime &since) const
+QJsonArray SyncRepository::collectQuotes(const QDateTime &since, bool *failed) const
 {
     QSqlQuery q(m_db);
     q.prepare("SELECT qq.uuid, b.uuid AS book_uuid, qq.quote, qq.page, qq.client_updated_at "
@@ -245,7 +260,7 @@ QJsonArray SyncRepository::collectQuotes(const QDateTime &since) const
     q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
-    if (!q.exec()) { qWarning() << "collectQuotes:" << q.lastError().text(); return rows; }
+    q.exec();
 
     while (q.next()) {
         QJsonObject o;
@@ -256,10 +271,11 @@ QJsonArray SyncRepository::collectQuotes(const QDateTime &since) const
         o["page"] = intOrNull(q.value("page"));
         rows.append(o);
     }
+    checkRead(q, "collectQuotes:", failed);
     return rows;
 }
 
-QJsonArray SyncRepository::collectHighlights(const QDateTime &since) const
+QJsonArray SyncRepository::collectHighlights(const QDateTime &since, bool *failed) const
 {
     QSqlQuery q(m_db);
     q.prepare("SELECT h.uuid, b.uuid AS book_uuid, h.title, h.page, h.note, h.client_updated_at "
@@ -268,7 +284,7 @@ QJsonArray SyncRepository::collectHighlights(const QDateTime &since) const
     q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
-    if (!q.exec()) { qWarning() << "collectHighlights:" << q.lastError().text(); return rows; }
+    q.exec();
 
     while (q.next()) {
         QJsonObject o;
@@ -280,10 +296,11 @@ QJsonArray SyncRepository::collectHighlights(const QDateTime &since) const
         o["note"] = textOrNull(q.value("note"));
         rows.append(o);
     }
+    checkRead(q, "collectHighlights:", failed);
     return rows;
 }
 
-QJsonArray SyncRepository::collectChallenges(const QDateTime &since) const
+QJsonArray SyncRepository::collectChallenges(const QDateTime &since, bool *failed) const
 {
     QSqlQuery q(m_db);
     q.prepare("SELECT uuid, name, deadline, metric, target_value, target_books, "
@@ -292,7 +309,7 @@ QJsonArray SyncRepository::collectChallenges(const QDateTime &since) const
     q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
-    if (!q.exec()) { qWarning() << "collectChallenges:" << q.lastError().text(); return rows; }
+    q.exec();
 
     while (q.next()) {
         QJsonObject c;
@@ -307,19 +324,17 @@ QJsonArray SyncRepository::collectChallenges(const QDateTime &since) const
         c["periodCount"] = q.value("period_count").toInt();
         rows.append(c);
     }
+    checkRead(q, "collectChallenges:", failed);
     return rows;
 }
 
 // ─── Tombstones ──────────────────────────────────────────────────────────────
 
-QJsonArray SyncRepository::pendingTombstones() const
+QJsonArray SyncRepository::pendingTombstones(bool *failed) const
 {
     QSqlQuery q(m_db);
     QJsonArray rows;
-    if (!q.exec("SELECT entity, uuid, deleted_at FROM sync_tombstones ORDER BY id")) {
-        qWarning() << "pendingTombstones:" << q.lastError().text();
-        return rows;
-    }
+    q.exec("SELECT entity, uuid, deleted_at FROM sync_tombstones ORDER BY id");
     while (q.next()) {
         QJsonObject t;
         t["entity"] = q.value("entity").toString();
@@ -327,7 +342,11 @@ QJsonArray SyncRepository::pendingTombstones() const
         t["deletedAt"] = isoOrNull(q.value("deleted_at"));
         rows.append(t);
     }
-    return rows;
+    bool broken = false;
+    checkRead(q, "pendingTombstones:", &broken);
+    if (failed)
+        *failed = broken;
+    return broken ? QJsonArray() : rows;
 }
 
 void SyncRepository::clearTombstones(const QJsonArray &tombstones)
@@ -348,20 +367,34 @@ void SyncRepository::clearTombstones(const QJsonArray &tombstones)
 
 // ─── Apply ───────────────────────────────────────────────────────────────────
 
-int SyncRepository::bookIdForUuid(const QString &uuid) const
+/** Runs one write. False when the error is not this row's, so that all stops. */
+static bool applied(QSqlQuery &q, const char *what, int *written)
+{
+    if (!q.exec()) {
+        qWarning() << what << q.lastError().text();
+        return BookWorm::isRefusal(q.lastError());
+    }
+    if (q.numRowsAffected() > 0)
+        ++*written;
+    return true;
+}
+
+bool SyncRepository::bookIdForUuid(const QString &uuid, int *id) const
 {
     QSqlQuery q(m_db);
     q.prepare("SELECT id FROM books WHERE uuid = :uuid");
     q.bindValue(":uuid", uuid);
-    if (q.exec() && q.next())
-        return q.value(0).toInt();
-    return -1;
+    q.exec();
+    *id = q.next() ? q.value(0).toInt() : -1;
+    if (!q.lastError().isValid())
+        return true;
+    qWarning() << "bookIdForUuid:" << q.lastError().text();
+    return false;
 }
 
 int SyncRepository::applyChanges(const QJsonObject &changes)
 {
-    // Together, so the disk is written once rather than once a row. A row that
-    // is refused is only left out.
+    // Together, so the disk is written once rather than once a row.
     BookWorm::Transaction transaction(m_db);
     if (!transaction)
         return -1;
@@ -370,16 +403,15 @@ int SyncRepository::applyChanges(const QJsonObject &changes)
 
     // Same ordering rule as pushing: a session referencing a book that has not
     // been written yet cannot be placed.
-    written += applyBooks(changes.value("books").toArray());
-    written += applyTags(changes.value("tags").toArray());
-    written += applySessions(changes.value("readingSessions").toArray());
+    const bool ok = applyBooks(changes.value("books").toArray(), &written)
+                    && applyTags(changes.value("tags").toArray(), &written)
+                    && applySessions(changes.value("readingSessions").toArray(), &written);
 
-    return transaction.commit() ? written : -1;
+    return ok && transaction.commit() ? written : -1;
 }
 
-int SyncRepository::applyBooks(const QJsonArray &rows)
+bool SyncRepository::applyBooks(const QJsonArray &rows, int *written)
 {
-    int written = 0;
     QSqlQuery q(m_db);
 
     for (const QJsonValue &v : rows) {
@@ -392,7 +424,8 @@ int SyncRepository::applyBooks(const QJsonArray &rows)
         if (!b.value("deletedAt").isNull() && b.contains("deletedAt")) {
             q.prepare("DELETE FROM books WHERE uuid = :uuid");
             q.bindValue(":uuid", uuid);
-            if (q.exec() && q.numRowsAffected() > 0) ++written;
+            if (!applied(q, "applyBooks:", written))
+                return false;
             continue;
         }
 
@@ -460,17 +493,14 @@ int SyncRepository::applyBooks(const QJsonArray &rows)
         q.bindValue(":read_count", b.value("readCount").toInt());
         q.bindValue(":client_updated_at", instantFrom(b.value("updatedAt")));
 
-        if (!q.exec())
-            qWarning() << "applyBooks:" << q.lastError().text();
-        else if (q.numRowsAffected() > 0)
-            ++written;
+        if (!applied(q, "applyBooks:", written))
+            return false;
     }
-    return written;
+    return true;
 }
 
-int SyncRepository::applyTags(const QJsonArray &rows)
+bool SyncRepository::applyTags(const QJsonArray &rows, int *written)
 {
-    int written = 0;
     QSqlQuery q(m_db);
 
     for (const QJsonValue &v : rows) {
@@ -479,7 +509,8 @@ int SyncRepository::applyTags(const QJsonArray &rows)
         if (!t.value("deletedAt").isNull() && t.contains("deletedAt")) {
             q.prepare("DELETE FROM tags WHERE uuid = :uuid");
             q.bindValue(":uuid", uuidFrom(t.value("uuid")));
-            if (q.exec() && q.numRowsAffected() > 0) ++written;
+            if (!applied(q, "applyTags:", written))
+                return false;
             continue;
         }
 
@@ -493,22 +524,21 @@ int SyncRepository::applyTags(const QJsonArray &rows)
         q.bindValue(":color", t.value("color").toVariant());
         q.bindValue(":updated", instantFrom(t.value("updatedAt")));
 
-        if (!q.exec())
-            qWarning() << "applyTags:" << q.lastError().text();
-        else if (q.numRowsAffected() > 0)
-            ++written;
+        if (!applied(q, "applyTags:", written))
+            return false;
     }
-    return written;
+    return true;
 }
 
-int SyncRepository::applySessions(const QJsonArray &rows)
+bool SyncRepository::applySessions(const QJsonArray &rows, int *written)
 {
-    int written = 0;
     QSqlQuery q(m_db);
 
     for (const QJsonValue &v : rows) {
         const QJsonObject s = v.toObject();
-        const int bookId = bookIdForUuid(uuidFrom(s.value("bookUuid")));
+        int bookId = -1;
+        if (!bookIdForUuid(uuidFrom(s.value("bookUuid")), &bookId))
+            return false;
 
         // A session whose book has not arrived is skipped, not an error: the
         // next sync carries it once the book exists. Failing the batch would
@@ -519,7 +549,8 @@ int SyncRepository::applySessions(const QJsonArray &rows)
         if (!s.value("deletedAt").isNull() && s.contains("deletedAt")) {
             q.prepare("DELETE FROM reading_sessions WHERE uuid = :uuid");
             q.bindValue(":uuid", uuidFrom(s.value("uuid")));
-            if (q.exec() && q.numRowsAffected() > 0) ++written;
+            if (!applied(q, "applySessions:", written))
+                return false;
             continue;
         }
 
@@ -542,12 +573,10 @@ int SyncRepository::applySessions(const QJsonArray &rows)
         q.bindValue(":source", s.value("source").toString());
         q.bindValue(":updated", instantFrom(s.value("updatedAt")));
 
-        if (!q.exec())
-            qWarning() << "applySessions:" << q.lastError().text();
-        else if (q.numRowsAffected() > 0)
-            ++written;
+        if (!applied(q, "applySessions:", written))
+            return false;
     }
-    return written;
+    return true;
 }
 
 // ── Covers ───────────────────────────────────────────────────────────────────

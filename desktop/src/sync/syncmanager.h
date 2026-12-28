@@ -144,6 +144,8 @@ private:
     void decideFirstSync();
     void performUpload();
     void sendWholeLibrary();
+    /** Ends an exchange before anything is sent: a part would pass for all. */
+    void stopUnreadable();
     void performDownload();
     void performIncremental();
     void pushAndPull();
