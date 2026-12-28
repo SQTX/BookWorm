@@ -1,0 +1,147 @@
+{
+ "nextPage": "https://data.bn.org.pl/api/institutions/bibs.json?isbnIssn=9788375797381&kind=ksi%C4%85%C5%BCka&sinceId=1000000502589",
+ "bibs": [
+  {
+   "id": 1000000502588,
+   "language": "polski",
+   "isbnIssn": "9788375797381",
+   "publicationYear": "2019",
+   "title": "Atomic habits (pol.) Atomowe nawyki : drobne zmiany, niezwykłe efekty / Atomic habits : tiny changes, remarkable results : an easy & proven way to build good habits & break bad ones,",
+   "author": "Clear, James Cieślak, Piotr (1976- ) Wydawnictwo Galaktyka",
+   "publisher": "Wydawnictwo Galaktyka Galaktyka,",
+   "genre": "Poradnik",
+   "marc": {
+    "leader": "02817nam a2200781 i 4500",
+    "fields": [
+     {
+      "008": "200206s2019    pl ad    f   |001 0 pol c"
+     },
+     {
+      "020": {
+       "ind1": " ",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "9788375797381"
+        },
+        {
+         "q": "(oprawa miękka) :"
+        },
+        {
+         "c": "zł 44,90 : zł 49,90"
+        }
+       ]
+      }
+     },
+     {
+      "041": {
+       "ind1": "1",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "pol"
+        },
+        {
+         "h": "eng"
+        }
+       ]
+      }
+     },
+     {
+      "100": {
+       "ind1": "1",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "Clear, James"
+        },
+        {
+         "e": "Autor"
+        }
+       ]
+      }
+     },
+     {
+      "245": {
+       "ind1": "1",
+       "ind2": "0",
+       "subfields": [
+        {
+         "a": "Atomowe nawyki :"
+        },
+        {
+         "b": "drobne zmiany, niezwykłe efekty /"
+        },
+        {
+         "c": "James Clear ; przekład: Piotr Cieślak."
+        }
+       ]
+      }
+     },
+     {
+      "250": {
+       "ind1": " ",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "Wydanie I."
+        }
+       ]
+      }
+     },
+     {
+      "260": {
+       "ind1": " ",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "Łódź :"
+        },
+        {
+         "b": "Galaktyka,"
+        },
+        {
+         "c": "copyright 2019."
+        }
+       ]
+      }
+     },
+     {
+      "300": {
+       "ind1": " ",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "284, [3] strony :"
+        },
+        {
+         "b": "ilustracje, wykresy ;"
+        },
+        {
+         "c": "23 cm."
+        }
+       ]
+      }
+     },
+     {
+      "700": {
+       "ind1": "1",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "Cieślak, Piotr"
+        },
+        {
+         "d": "(1976- )"
+        },
+        {
+         "e": "Tłumaczenie"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

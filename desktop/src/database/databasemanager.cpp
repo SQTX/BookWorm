@@ -2,6 +2,7 @@
 #include "../constants.h"
 
 #include <QSqlQuery>
+#include <QUrl>
 #include <QSqlError>
 #include <QSqlRecord>
 #include <QVariantMap>
@@ -337,13 +338,16 @@ QVector<Book> DatabaseManager::fetchAllBooks()
     return books;
 }
 
-std::optional<Book> DatabaseManager::fetchBookById(int id)
+std::optional<Book> DatabaseManager::fetchBookById(int id, bool *failed)
 {
     QSqlQuery q(m_db);
     q.prepare("SELECT * FROM books WHERE id = :id");
     q.bindValue(":id", id);
 
-    if (!q.exec() || !q.next()) {
+    const bool ran = q.exec();
+    if (failed)
+        *failed = !ran;
+    if (!ran || !q.next()) {
         qWarning() << "fetchBookById error:" << q.lastError().text();
         return std::nullopt;
     }
@@ -404,7 +408,7 @@ int DatabaseManager::insertBook(const Book &book)
     return q.value(0).toInt();
 }
 
-bool DatabaseManager::updateBook(const Book &book)
+bool DatabaseManager::updateBook(const Book &book, bool *found)
 {
     QSqlQuery q(m_db);
     q.prepare(
@@ -449,6 +453,12 @@ bool DatabaseManager::updateBook(const Book &book)
 
     if (!q.exec()) {
         qWarning() << "updateBook error:" << q.lastError().text();
+        return false;
+    }
+    if (q.numRowsAffected() == 0) {
+        qWarning() << "updateBook: no book" << book.id;
+        if (found)
+            *found = false;
         return false;
     }
     return true;
@@ -868,7 +878,7 @@ int DatabaseManager::insertChallenge(const QString &name, const QString &metric,
 }
 
 bool DatabaseManager::updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
-                                      const QDate &start, const QDate &deadline)
+                                      const QDate &start, const QDate &deadline, bool *found)
 {
     QSqlQuery q(m_db);
     // The day a challenge starts is the day in created_at. Moving either end makes
@@ -894,6 +904,8 @@ bool DatabaseManager::updateChallenge(int id, const QString &name, const QString
         qWarning() << "updateChallenge error:" << q.lastError().text();
         return false;
     }
+    if (found)
+        *found = q.numRowsAffected() == 1;
     return q.numRowsAffected() == 1;
 }
 
@@ -947,6 +959,22 @@ QVariantList DatabaseManager::fetchBooksForChallenge(int challengeId)
         }
     }
     return result;
+}
+
+bool DatabaseManager::coverInUse(const QString &path) const
+{
+    // The form stores a picked file as its URL without the scheme or with it,
+    // and either may carry the space in "Application Support" as %20.
+    const QUrl url = QUrl::fromLocalFile(path);
+    const QString encoded = url.toString(QUrl::FullyEncoded);
+
+    QSqlQuery q(m_db);
+    q.prepare("SELECT 1 FROM books WHERE cover_image_path IN (?, ?, ?, ?) LIMIT 1");
+    q.addBindValue(path);
+    q.addBindValue(url.toString());
+    q.addBindValue(encoded);
+    q.addBindValue(encoded.mid(7));
+    return !q.exec() || q.next();
 }
 
 // ─── Reading sessions ───────────────────────────────────────

@@ -27,9 +27,13 @@ public:
 
     // Book CRUD
     QVector<Book> fetchAllBooks();
-    std::optional<Book> fetchBookById(int id);
+    // `failed` tells a query that did not run from a book that is not there.
+    std::optional<Book> fetchBookById(int id, bool *failed = nullptr);
+    // True also when the question fails: the caller deletes on "no".
+    bool coverInUse(const QString &path) const;
     int  insertBook(const Book &book);
-    bool updateBook(const Book &book);
+    // False also when there is no such book, which `found` then says.
+    bool updateBook(const Book &book, bool *found = nullptr);
     bool deleteBook(int id);
 
     /** Record a pending deletion for sync. Must run before the row is removed. */
@@ -62,7 +66,7 @@ public:
     int insertChallenge(const QString &name, const QString &metric, int targetValue,
                         const QDate &deadline, const QString &periodUnit, int periodCount);
     bool updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
-                         const QDate &start, const QDate &deadline);
+                         const QDate &start, const QDate &deadline, bool *found = nullptr);
     bool deleteChallenge(int id);
     QVariantList fetchBooksForChallenge(int challengeId);
 

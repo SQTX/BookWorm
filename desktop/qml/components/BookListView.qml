@@ -647,7 +647,7 @@ Item {
     // ═══════════════════════════════════════════════════
     MarkAsReadDialog {
         id: markAsReadDialog
-        onAccepted: bookController.markAsRead(bookListPage.contextBookId, rating, review)
+        bookId: bookListPage.contextBookId
     }
 
     // ═══════════════════════════════════════════════════
@@ -779,11 +779,5 @@ Item {
     BookForm {
         id: addDialog
         mode: "add"
-        onAccepted: {
-            if (mode === "edit")
-                bookController.updateBook(bookData);
-            else
-                bookController.addBook(bookData);
-        }
     }
 }

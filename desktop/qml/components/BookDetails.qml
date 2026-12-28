@@ -69,8 +69,18 @@ Item {
     }
 
     Component.onCompleted: loadData()
-    // Leaving through the sidebar must not lose what was being typed either.
     Component.onDestruction: notesPanel.commit()
+
+    // Saves what is being typed. When that fails the page has to stay, and the reason
+    // is scrolled into view: it stands at the bottom of the notes, with the way to
+    // discard them.
+    function mayLeave() {
+        if (notesPanel.commit())
+            return true;
+        scroller.contentY = Math.max(0, Math.min(scroller.contentHeight - scroller.height,
+            mainColumn.y + notesPanel.y + notesPanel.height + Theme.pageMargin - scroller.height));
+        return false;
+    }
 
     function loadData() {
         var book = bookController.getBookDetails(bookId);
@@ -120,10 +130,9 @@ Item {
 
     MarkAsReadDialog {
         id: markAsReadDialog
-        onAccepted: {
-            bookController.markAsRead(detailsPage.bookId, rating, review);
-            detailsPage.loadData();
-        }
+        objectName: "markAsReadDialog"
+        bookId: detailsPage.bookId
+        onAccepted: detailsPage.loadData()
     }
 
     // Per-book Markdown export (quotes, highlights, summary, review, notes).
@@ -171,8 +180,8 @@ Item {
                     variant: "outline"
                     text: "\u2190  " + Theme.tr("Back")
                     onClicked: {
-                        notesPanel.commit();
-                        detailsPage.back();
+                        if (detailsPage.mayLeave())
+                            detailsPage.back();
                     }
                 }
                 Item { Layout.fillWidth: true }
@@ -181,16 +190,18 @@ Item {
                     iconSource: "qrc:/qt/qml/BookWorm/src/img/icons/export.svg"
                     text: Theme.tr("Export MD")
                     onClicked: {
-                        notesPanel.commit();
-                        exportNoteDialog.open();
+                        if (detailsPage.mayLeave())
+                            exportNoteDialog.open();
                     }
                 }
                 AppButton {
+                    objectName: "edit"
                     variant: "outline"
                     iconSource: "qrc:/qt/qml/BookWorm/src/img/icons/edit.svg"
                     text: Theme.tr("Edit")
                     onClicked: {
-                        notesPanel.commit();
+                        if (!detailsPage.mayLeave())
+                            return;
                         editDialog.editData = bookController.getBookDetails(detailsPage.bookId);
                         editDialog.open();
                     }
@@ -273,11 +284,9 @@ Item {
 
     BookForm {
         id: editDialog
+        objectName: "editForm"
         mode: "edit"
-        onAccepted: {
-            bookController.updateBook(bookData);
-            detailsPage.loadData();
-        }
+        onAccepted: detailsPage.loadData()
     }
 
     // ── Delete confirmation ──

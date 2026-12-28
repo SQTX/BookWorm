@@ -9,6 +9,42 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ---
 
+## v1.9.0 — 2026-12-28
+
+Books filled in from open catalogues, and nothing typed is lost when a save fails
+(#78, #79, #80).
+
+### Added
+
+- **A book can be filled in from open catalogues.** Type an ISBN, or a title and
+  author, at the top of the book form and choose an edition: the National Library
+  of Poland is asked first, then Open Library, then e-ISBN. Only empty fields are
+  filled, Undo takes it back, and nothing is saved until you save. Works when
+  editing too. A missing cover is looked for as well, though many Polish books
+  have none.
+- `desktop/tests/run-cpp-tests.sh` tests the part that talks to the catalogues,
+  against a server on this machine, and `desktop/tests/run-db-tests.sh` tests saving
+  against a database of its own.
+
+### Fixed
+
+- **A book that cannot be saved no longer takes the form with it.** The form stays
+  open with everything typed and says why in its bottom row, naming the field when
+  a text is too long. The same goes for a book deleted on another device while it
+  was being edited, which used to look saved.
+- Errors outside the form (deleting, exporting, updating progress and so on) used
+  to go unseen. They now show at the bottom of the window, above any open dialog.
+- **Quotes, highlights, notes, summaries, reviews and challenges survive a failed
+  save too.** The dialog, or the text on the book's page, stays as typed and says
+  why. Going back, changing page or closing the window waits until the text is
+  saved or discarded with the new *Discard changes* button.
+- **A text too long for its field is caught while it is being typed.** The field turns
+  red, the form says how long it may be, and saving waits. Nothing is cut off. This
+  covers books, highlights, challenges and the name on a loan; tag names simply stop
+  at their limit.
+
+---
+
 ## v1.8.0 — 2026-12-27
 
 Every page drawn again on one grid, and an application that no longer needs

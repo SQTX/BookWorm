@@ -5,11 +5,14 @@ import QtQuick.Layouts
 import BookWorm
 import "../logic/bookform.js" as Form
 
-// Adds a quote or a highlight.
+// Adds a quote or a highlight. Accepted only once it is saved.
 Dialog {
     id: dialog
 
+    property int bookId: -1
     property string kind: "quotes"
+    // Why the last attempt to save failed, as a translation key.
+    property string _failure: ""
     readonly property bool isQuote: kind === "quotes"
     readonly property string mainText: (isQuote ? longField.text : titleField.text).trim()
     readonly property string note: longField.text.trim()
@@ -20,7 +23,15 @@ Dialog {
         titleField.text = "";
         longField.text = "";
         pageField.text = "";
+        _failure = "";
         open();
+    }
+
+    function save() {
+        _failure = isQuote ? bookController.addQuote(bookId, mainText, page)
+                           : bookController.addHighlight(bookId, mainText, page, note);
+        if (_failure === "")
+            accept();
     }
 
     modal: true
@@ -47,7 +58,7 @@ Dialog {
         FormField {
             visible: !dialog.isQuote
             label: Theme.tr("Title") + " *"
-            FormInput { id: titleField; objectName: "entryTitle" }
+            FormInput { id: titleField; objectName: "entryTitle"; limit: 256 }
         }
         FormField {
             label: dialog.isQuote ? Theme.tr("Quote text") + " *" : Theme.tr("Note")
@@ -85,7 +96,16 @@ Dialog {
             Layout.topMargin: Theme.spacingMedium
             spacing: Theme.spacingMedium
 
-            Item { Layout.fillWidth: true }
+            // Always there, so that it also pushes the buttons to the right.
+            Text {
+                objectName: "problem"
+                Layout.fillWidth: true
+                text: titleField.tooLong ? Theme.tr("The highlight title is too long (up to 256 characters)")
+                    : dialog._failure !== "" ? Theme.tr(dialog._failure) : ""
+                color: Theme.error
+                font.pixelSize: Theme.fontSizeSmall
+                wrapMode: Text.WordWrap
+            }
             AppButton {
                 variant: "ghost"
                 text: Theme.tr("Cancel")
@@ -94,8 +114,8 @@ Dialog {
             AppButton {
                 objectName: "entrySave"
                 text: Theme.tr("Add")
-                enabledState: dialog.mainText !== ""
-                onClicked: dialog.accept()
+                enabledState: dialog.mainText !== "" && !titleField.tooLong
+                onClicked: dialog.save()
             }
         }
     }
