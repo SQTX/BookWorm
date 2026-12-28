@@ -54,6 +54,14 @@ AchievementManager::AchievementManager(QObject *parent)
         seedSilently();
 }
 
+int AchievementManager::unlockedCount() const
+{
+    const auto &all = BookWorm::Achievements::catalog();
+    return int(std::count_if(all.begin(), all.end(), [this](const Definition &def) {
+        return m_unlocked.contains(def.key);
+    }));
+}
+
 void AchievementManager::reload()
 {
     loadUnlocked();

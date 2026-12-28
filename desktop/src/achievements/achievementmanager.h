@@ -49,7 +49,9 @@ class AchievementManager : public QObject
 public:
     explicit AchievementManager(QObject *parent = nullptr);
 
-    int unlockedCount() const { return m_unlocked.size(); }
+    /** Of the catalogue: the table also has the seed marker, and may have
+     *  achievements that an older version knew. */
+    int unlockedCount() const;
     int totalCount() const { return BookWorm::Achievements::catalog().size(); }
 
     /**

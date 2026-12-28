@@ -1169,6 +1169,21 @@ private slots:
         QVERIFY(achievements.unlockedCount() > 0);
     }
 
+    // The mark of the first start is a row beside them, and none of them.
+    void only_achievements_are_counted()
+    {
+        AchievementManager achievements;
+        QCOMPARE(achievements.unlockedCount(), 0);
+        addBook(QStringLiteral("T"), QStringLiteral("A"), QStringLiteral("read"));
+        QVERIFY(run(QStringLiteral("INSERT INTO achievements_unlocked (key) VALUES ('of_an_older_version')")));
+        achievements.recheck();
+        int earned = 0;
+        for (const QVariant &entry : achievements.entries())
+            earned += entry.toMap().value(QStringLiteral("unlocked")).toBool();
+        QCOMPARE(earned, 1);
+        QCOMPARE(achievements.unlockedCount(), earned);
+    }
+
     void an_inner_transaction_is_undone_alone()
     {
         {
