@@ -9,7 +9,7 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ---
 
-## v2.1.0-beta.1 — unreleased
+## v2.1.0-beta.1 — 2026-12-28
 
 The first version with a ready download, for anybody with a recent Mac.
 
