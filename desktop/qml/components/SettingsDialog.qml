@@ -1003,7 +1003,8 @@ Dialog {
                                     Rectangle {
                                         Layout.alignment: Qt.AlignVCenter
                                         width: 10; height: 10; radius: 5
-                                        color: syncManager.busy ? Theme.statusReading : Theme.statusRead
+                                        color: syncManager.busy ? Theme.statusReading
+                                             : syncManager.undecided ? Theme.priority : Theme.statusRead
 
                                         SequentialAnimation on opacity {
                                             running: syncManager.busy
@@ -1046,6 +1047,16 @@ Dialog {
                                     Layout.fillWidth: true
                                     height: 1
                                     color: Theme.divider
+                                }
+
+                                Text {
+                                    objectName: "undecided"
+                                    Layout.fillWidth: true
+                                    visible: syncManager.undecided
+                                    text: Theme.tr("Nothing is synchronised until you have chosen which library wins. “Sync now” asks again.")
+                                    color: Theme.textOnSurface
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    wrapMode: Text.WordWrap
                                 }
 
                                 Text {
@@ -1193,6 +1204,10 @@ Dialog {
                             function onFirstSyncDecisionRequired(localBooks, serverBooks) {
                                 firstSyncDialog.localBooks = localBooks
                                 firstSyncDialog.serverBooks = serverBooks
+                                // Asked from the Library as well, and a window inside
+                                // a closed one does not show.
+                                if (!root.visible)
+                                    root.openCategory("Sync")
                                 firstSyncDialog.open()
                             }
                         }

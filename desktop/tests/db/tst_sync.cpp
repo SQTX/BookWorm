@@ -232,6 +232,15 @@ class TestSync : public QObject
         QSettings().setValue(QStringLiteral("sync/cursor"), OLD_CURSOR);
     }
 
+    static void addLocalBook()
+    {
+        Book book;
+        book.title = QStringLiteral("Eden");
+        book.author = QStringLiteral("Lem");
+        book.status = QStringLiteral("planned");
+        QVERIFY(db().insertBook(book) > 0);
+    }
+
     static void everyWay(SyncManager &sync, const QString &url)
     {
         sync.syncOnStart();
@@ -630,6 +639,140 @@ private slots:
         QCOMPARE(db().totalBooks(), 1);
         QVERIFY(!sync.busy());
         QCOMPARE(FakeKeychain::items.value(EMAIL + QStringLiteral(":refreshToken")), QStringLiteral("login"));
+    }
+
+    void nothing_is_exchanged_until_the_decision_data()
+    {
+        QTest::addColumn<QString>("state");
+        QTest::newRow("the question is open") << "open";
+        QTest::newRow("cancelled") << "cancelled";
+        QTest::newRow("cancelled, after a restart") << "restarted";
+        QTest::newRow("cancelled, after a restore") << "restored";
+        QTest::newRow("quit with the question open") << "quit";
+        QTest::newRow("the server could not be read") << "unread";
+        QTest::newRow("the download could not be stored") << "unstored";
+    }
+
+    // Two different libraries: an exchange would mix them.
+    void nothing_is_exchanged_until_the_decision()
+    {
+        QFETCH(QString, state);
+        const QJsonArray remote{ remoteBook(QStringLiteral("Solaris")) };
+        m_server->answers[PULL] = m_server->answers[SYNC] = syncAnswer(remote);
+        if (state == QLatin1String("unread"))
+            m_server->statuses[PULL] = 500;
+        addLocalBook();
+        auto sync = std::make_unique<SyncManager>();
+        {
+            QSignalSpy question(sync.get(), &SyncManager::firstSyncDecisionRequired);
+            QSignalSpy finished(sync.get(), &SyncManager::syncFinished);
+            sync->connectToServer(m_server->url(), EMAIL, QStringLiteral("made up"));
+            QTRY_COMPARE(question.size() + finished.size(), 1);
+            QCOMPARE(question.size(), state == QLatin1String("unread") ? 0 : 1);
+        }
+        if (state == QLatin1String("unstored")) {
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("readonly")));
+            QSqlQuery(db().database()).exec(QStringLiteral("PRAGMA query_only = ON"));
+            sync->resolveFirstSync(QStringLiteral("download"));
+            QSqlQuery(db().database()).exec(QStringLiteral("PRAGMA query_only = OFF"));
+            QCOMPARE(sync->status(), QStringLiteral("The changes from the server could not be saved"));
+        } else if (state != QLatin1String("open") && state != QLatin1String("quit")
+                   && state != QLatin1String("unread")) {
+            sync->resolveFirstSync(QStringLiteral("cancel"));
+            QCOMPARE(sync->status(), QStringLiteral("Connected — not synchronised"));
+        }
+        if (state == QLatin1String("restarted") || state == QLatin1String("quit")) {
+            settle();
+            sync = std::make_unique<SyncManager>();
+        }
+        if (state == QLatin1String("restored")) {
+            sync->setPaused(true);
+            sync->setPaused(false);
+        }
+        settle();
+        m_server->requests.clear();
+
+        QSignalSpy question(sync.get(), &SyncManager::firstSyncDecisionRequired);
+        sync->syncOnStart();
+        sync->syncSoon();
+        sync->syncIfStale();
+        for (QTimer *timer : sync->findChildren<QTimer *>()) {
+            timer->setInterval(1);
+            timer->start();
+        }
+        settle();
+        QElapsedTimer clock;
+        clock.start();
+        sync->syncOnQuit();
+        QVERIFY(clock.elapsed() < 500);
+        settle();
+        QCOMPARE(m_server->lines(), QStringList());
+        QCOMPARE(question.size(), 0);
+        QCOMPARE(cursor(), QString());
+        QCOMPARE(db().totalBooks(), 1);
+        QVERIFY(!sync->busy());
+        QVERIFY(sync->status() != QStringLiteral("Connected"));
+        QVERIFY(sync->property("undecided").toBool());
+
+        // The question again, and only that.
+        m_server->statuses.clear();
+        sync->syncNow();
+        QTRY_COMPARE(question.size(), 1);
+        QCOMPARE(m_server->lines(), QStringList(QString::fromLatin1(PULL)));
+        QCOMPARE(db().totalBooks(), 1);
+
+        // Then as ever, after a restart as well.
+        QSignalSpy finished(sync.get(), &SyncManager::syncFinished);
+        sync->resolveFirstSync(QStringLiteral("download"));
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(db().totalBooks(), 2);
+        QVERIFY(!sync->property("undecided").toBool());
+        QCOMPARE(sync->status(), QStringLiteral("Connected"));
+        sync = std::make_unique<SyncManager>();
+        QVERIFY(!sync->property("undecided").toBool());
+        m_server->requests.clear();
+        sync->syncOnStart();
+        QTRY_COMPARE(m_server->lines(), QStringList(QString::fromLatin1(SYNC)));
+        settle();
+    }
+
+    // An upload that did not arrive is tried again by itself: it was decided.
+    void a_decided_upload_goes_on()
+    {
+        m_server->answers[PULL] = syncAnswer({ remoteBook(QStringLiteral("Solaris")) });
+        addLocalBook();
+        SyncManager sync;
+        QSignalSpy question(&sync, &SyncManager::firstSyncDecisionRequired);
+        QSignalSpy finished(&sync, &SyncManager::syncFinished);
+        sync.connectToServer(m_server->url(), EMAIL, QStringLiteral("made up"));
+        QTRY_COMPARE(question.size(), 1);
+        m_server->statuses[SYNC] = -1;
+        sync.resolveFirstSync(QStringLiteral("upload"));
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(!finished.takeFirst().at(0).toBool());
+        m_server->statuses.clear();
+        hurry(sync);
+        sync.syncSoon();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(finished.first().at(0).toBool());
+        QCOMPARE(question.size(), 1);
+        QVERIFY(movedOn());
+    }
+
+    // With books on both sides, as after an update from 1.9.
+    void a_library_that_syncs_is_not_asked_about()
+    {
+        connected();
+        addLocalBook();
+        m_server->answers[SYNC] = syncAnswer({ remoteBook(QStringLiteral("Solaris")) });
+        SyncManager sync;
+        QSignalSpy question(&sync, &SyncManager::firstSyncDecisionRequired);
+        QCOMPARE(sync.status(), QStringLiteral("Connected"));
+        sync.syncOnStart();
+        QTRY_VERIFY(movedOn());
+        QCOMPARE(m_server->lines(), QStringList(QString::fromLatin1(SYNC)));
+        QCOMPARE(db().totalBooks(), 2);
+        QCOMPARE(question.size(), 0);
     }
 
     void a_rotation_of_an_ended_session_data()

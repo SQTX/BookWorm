@@ -22,6 +22,7 @@ constexpr const char *KEY_ENABLED = "sync/enabled";
 constexpr const char *KEY_URL = "sync/serverUrl";
 constexpr const char *KEY_EMAIL = "sync/email";
 constexpr const char *KEY_CURSOR = "sync/cursor";
+constexpr const char *KEY_UNDECIDED = "sync/undecided";
 
 /** Held between the decision prompt and the user's answer. */
 QJsonObject g_pendingServerChanges;
@@ -137,7 +138,7 @@ SyncManager::SyncManager(QObject *parent)
     if (m_enabled && !m_email.isEmpty()) {
         m_api.setBaseUrl(m_serverUrl);
         m_api.setAccount(m_email);
-        setStatus(tr("Connected"));
+        setStatus(idleStatus());
     } else {
         setStatus(QString());
     }
@@ -155,6 +156,8 @@ void SyncManager::loadSettings()
     m_enabled = s.value(QString::fromLatin1(KEY_ENABLED), false).toBool();
     m_serverUrl = s.value(QString::fromLatin1(KEY_URL)).toString();
     m_email = s.value(QString::fromLatin1(KEY_EMAIL)).toString();
+    // Missing in the settings of 1.9, whose library has been exchanged already.
+    m_undecided = s.value(QString::fromLatin1(KEY_UNDECIDED), false).toBool();
 }
 
 void SyncManager::saveSettings()
@@ -165,6 +168,7 @@ void SyncManager::saveSettings()
     // The address and the login live here; the tokens never do — QSettings on
     // macOS is a plaintext plist.
     s.setValue(QString::fromLatin1(KEY_EMAIL), m_email);
+    s.setValue(QString::fromLatin1(KEY_UNDECIDED), m_undecided);
     emit configChanged();
 }
 
@@ -194,6 +198,19 @@ void SyncManager::setStatus(const QString &status, bool busy)
     emit statusChanged();
 }
 
+QString SyncManager::idleStatus() const
+{
+    if (!m_enabled)
+        return QString();
+    return m_undecided ? tr("Connected — not synchronised") : tr("Connected");
+}
+
+void SyncManager::decided()
+{
+    m_undecided = false;
+    saveSettings();
+}
+
 int SyncManager::pendingDeletions() const
 {
     return m_repo ? m_repo->pendingTombstones().size() : 0;
@@ -209,7 +226,7 @@ void SyncManager::setPaused(bool paused)
     if (paused) {
         m_api.abandonRequests();
         if (m_busy) {
-            setStatus(m_enabled ? tr("Connected") : QString());
+            setStatus(idleStatus());
             emit syncFinished(false, tr("Synchronisation is paused"));
         }
         return;
@@ -250,6 +267,9 @@ void SyncManager::connectToServer(const QString &url, const QString &email,
         }
 
         m_enabled = true;
+        // Before anything else can start an exchange, and kept if the application
+        // quits before there is an answer.
+        m_undecided = true;
         saveSettings();
         decideFirstSync();
     });
@@ -259,7 +279,7 @@ void SyncManager::decideFirstSync()
 {
     m_deciding = true;
     if (m_paused) {
-        setStatus(tr("Connected"));   // Asked when the pause ends.
+        setStatus(idleStatus());   // Asked when the pause ends.
         return;
     }
     setStatus(tr("Checking the server…"), true);
@@ -302,6 +322,7 @@ void SyncManager::decideFirstSync()
         } else if (localBooks == 0 && serverBooks > 0) {
             performDownload();
         } else if (localBooks == 0 && serverBooks == 0) {
+            decided();
             setCursor(g_pendingSince);
             setStatus(tr("Connected"));
             emit syncFinished(true, tr("Connected. Nothing to synchronise yet."));
@@ -320,7 +341,8 @@ void SyncManager::decideFirstSync()
 void SyncManager::resolveFirstSync(const QString &choice)
 {
     // The question is asked again after the pause, about the library of then.
-    if (m_paused)
+    // While the server is being read there is no question to answer.
+    if (m_paused || !m_deciding || m_busy)
         return;
     m_deciding = false;
 
@@ -329,15 +351,17 @@ void SyncManager::resolveFirstSync(const QString &choice)
     } else if (choice == QLatin1String("download")) {
         performDownload();
     } else {
-        // Cancel leaves both sides exactly as they were. The session stays, so
-        // the user can decide later without signing in again.
-        setStatus(tr("Connected — not synchronised"));
+        // Cancel leaves both sides exactly as they were, and nothing is exchanged
+        // until syncNow() has asked again. The session stays, so the user can
+        // decide later without signing in again.
+        setStatus(idleStatus());
         emit syncFinished(false, tr("Cancelled. Nothing was changed."));
     }
 }
 
 void SyncManager::performUpload()
 {
+    decided();   // Should it fail, the next exchange sends everything as well.
     setStatus(tr("Uploading your library…"), true);
 
     // Covers first, and collectAll() only afterwards, so the hashes the upload
@@ -414,6 +438,8 @@ void SyncManager::performDownload()
         emit syncFinished(false, m_status);
         return;
     }
+    // Only now: an exchange after a failure would send the library from here.
+    decided();
     setCursor(g_pendingSince);
 
     setStatus(tr("Connected"));
@@ -485,6 +511,10 @@ void SyncManager::syncOnStart()
         logSync(QStringLiteral("start: paused until a library has been chosen"));
         return;
     }
+    if (m_undecided) {
+        logSync(QStringLiteral("start: waiting for the decision about the first exchange"));
+        return;
+    }
     // Claimed before the Keychain read, which runs on a worker thread and takes
     // long enough for the window to finish appearing. Activating the window
     // calls syncIfStale(), and without this the launch produced two exchanges
@@ -510,7 +540,7 @@ void SyncManager::syncOnStart()
 
 void SyncManager::syncOnQuit()
 {
-    if (!m_enabled || m_paused || !m_api.hasSession()) {
+    if (!mayExchange() || !m_api.hasSession()) {
         // No blocking read here: shutdown is the worst possible moment for a
         // permission panel. If launch could not restore a session, this one
         // simply does not run.
@@ -562,20 +592,23 @@ void SyncManager::syncNow()
     }
     withSession([this](bool ok) {
         if (!ok) { emit syncFinished(false, tr("Not connected")); return; }
-        performIncremental();
+        if (!m_undecided)
+            performIncremental();
+        else if (!m_busy)
+            decideFirstSync();
     });
 }
 
 void SyncManager::syncSoon()
 {
-    if (!m_enabled || m_paused)
+    if (!mayExchange())
         return;
     m_afterEditTimer->start();   // restarts it, so a burst of edits is one exchange
 }
 
 void SyncManager::afterLocalEdit()
 {
-    if (!m_enabled || m_paused || !m_api.hasSession())
+    if (!mayExchange() || !m_api.hasSession())
         return;
     if (m_busy) {
         // An exchange is already running and may have read the database before
@@ -590,7 +623,7 @@ void SyncManager::afterLocalEdit()
 
 void SyncManager::syncIfStale()
 {
-    if (!m_enabled || m_paused || m_busy)
+    if (!mayExchange() || m_busy)
         return;
     // A session read in progress means launch is already arranging an exchange;
     // m_busy does not cover it, because the read happens before the exchange
@@ -609,7 +642,7 @@ void SyncManager::autoSync()
 {
     // Skipped rather than queued when one is already running: a slow exchange
     // must not accumulate a backlog of identical ones behind it.
-    if (!m_enabled || m_paused || m_busy || !m_api.hasSession())
+    if (!mayExchange() || m_busy || !m_api.hasSession())
         return;
     logSync(QStringLiteral("timer: exchanging"));
     performIncremental();
@@ -720,6 +753,7 @@ void SyncManager::disconnectFromServer()
 
     m_enabled = false;
     m_deciding = false;
+    m_undecided = false;
     saveSettings();
 
     QSettings s;
