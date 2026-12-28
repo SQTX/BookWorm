@@ -23,6 +23,8 @@ Panel {
     readonly property bool dirty: isText && field.text.trim() !== _saved.trim()
 
     property string _saved: ""
+    // Why the last attempt to save the text failed, as a translation key.
+    property string _failure: ""
 
     readonly property var tabs: {
         var list = [
@@ -40,25 +42,31 @@ Panel {
     function _load() {
         _saved = isText ? (book[tab] || "") : "";
         field.text = _saved;
+        _failure = "";
     }
 
-    // Saves what has been typed. Called on every way out, so nothing is lost.
+    // Saves what has been typed. Called on every way out, so nothing is lost; when it
+    // returns false the text is not saved and the way out should not be taken.
     function commit() {
         if (!dirty)
-            return;
+            return true;
         var text = field.text.trim();
-        _saved = text;
         if (tab === "summary")
-            bookController.updateSummary(bookId, text);
+            _failure = bookController.updateSummary(bookId, text);
         else if (tab === "review")
-            bookController.updateReview(bookId, text);
+            _failure = bookController.updateReview(bookId, text);
         else
-            bookController.updateBook(Object.assign({}, bookController.getBookDetails(bookId), { notes: text }));
+            _failure = bookController.updateNotes(bookId, text);
+        if (_failure !== "")
+            return false;
+        _saved = text;
         changed();
+        return true;
     }
 
     function select(key) {
-        commit();
+        if (!commit())
+            return;
         tab = key;
         _load();
     }
@@ -207,23 +215,40 @@ Panel {
                 border.color: field.activeFocus ? Theme.primary : Theme.divider
             }
         }
-        AppButton {
-            Layout.alignment: Qt.AlignRight
+        RowLayout {
+            Layout.fillWidth: true
             visible: root.isText
-            text: Theme.tr("Save")
-            enabledState: root.dirty
-            onClicked: root.commit()
+            spacing: Theme.spacingMedium
+
+            // Always there, so that it also pushes the buttons to the right.
+            Text {
+                objectName: "noteProblem"
+                Layout.fillWidth: true
+                text: root._failure !== "" && root.dirty ? Theme.tr(root._failure) : ""
+                color: Theme.error
+                font.pixelSize: Theme.fontSizeSmall
+                wrapMode: Text.WordWrap
+            }
+            // The way out when it can never be saved, as for a book deleted elsewhere.
+            AppButton {
+                objectName: "noteDiscard"
+                visible: root._failure !== "" && root.dirty
+                variant: "ghost"
+                text: Theme.tr("Discard changes")
+                onClicked: root._load()
+            }
+            AppButton {
+                text: Theme.tr("Save")
+                enabledState: root.dirty
+                onClicked: root.commit()
+            }
         }
     }
 
     AddNoteDialog {
         id: addDialog
-        onAccepted: {
-            if (kind === "quotes")
-                bookController.addQuote(root.bookId, mainText, page);
-            else
-                bookController.addHighlight(root.bookId, mainText, page, note);
-            root.changed();
-        }
+        objectName: "addNote"
+        bookId: root.bookId
+        onAccepted: root.changed()
     }
 }

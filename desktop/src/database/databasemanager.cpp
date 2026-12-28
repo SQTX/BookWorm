@@ -337,13 +337,16 @@ QVector<Book> DatabaseManager::fetchAllBooks()
     return books;
 }
 
-std::optional<Book> DatabaseManager::fetchBookById(int id)
+std::optional<Book> DatabaseManager::fetchBookById(int id, bool *failed)
 {
     QSqlQuery q(m_db);
     q.prepare("SELECT * FROM books WHERE id = :id");
     q.bindValue(":id", id);
 
-    if (!q.exec() || !q.next()) {
+    const bool ran = q.exec();
+    if (failed)
+        *failed = !ran;
+    if (!ran || !q.next()) {
         qWarning() << "fetchBookById error:" << q.lastError().text();
         return std::nullopt;
     }
@@ -874,7 +877,7 @@ int DatabaseManager::insertChallenge(const QString &name, const QString &metric,
 }
 
 bool DatabaseManager::updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
-                                      const QDate &start, const QDate &deadline)
+                                      const QDate &start, const QDate &deadline, bool *found)
 {
     QSqlQuery q(m_db);
     // The day a challenge starts is the day in created_at. Moving either end makes
@@ -900,6 +903,8 @@ bool DatabaseManager::updateChallenge(int id, const QString &name, const QString
         qWarning() << "updateChallenge error:" << q.lastError().text();
         return false;
     }
+    if (found)
+        *found = q.numRowsAffected() == 1;
     return q.numRowsAffected() == 1;
 }
 

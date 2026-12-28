@@ -38,6 +38,9 @@ Dialog {
     readonly property bool valid: nameField.text.trim() !== "" && Form.toNumber(targetField.text) > 0
                                   && dateValid
 
+    // Why the last attempt to save failed, as a translation key.
+    property string _failure: ""
+
     signal saved()
 
     objectName: "challengeForm"
@@ -62,6 +65,7 @@ Dialog {
     }
 
     onAboutToShow: {
+        _failure = "";
         today = Qt.formatDate(new Date(), "yyyy-MM-dd");
         nameField.text = original ? original.name : "";
         metric = original ? original.metric : "books";
@@ -190,14 +194,19 @@ Dialog {
             spacing: Theme.spacingMedium
 
             Text {
+                objectName: "status"
                 Layout.fillWidth: true
                 text: dialog.deadline === "" || dialog.start === "" ? ""
                     : !dialog.dateValid ? (dialog.original ? Theme.tr("The end is before the start")
                                                            : Theme.tr("This date has already passed"))
+                    : dialog._failure !== "" ? Theme.tr(dialog._failure)
                     : dialog.original ? Theme.tr("Length") + ": " + Theme.days(BookPage.daysBetween(dialog.start, dialog.deadline))
                     : Theme.tr("Deadline:") + " " + Form.toDisplay(dialog.deadline)
-                color: dialog.start !== "" && dialog.deadline !== "" && !dialog.dateValid ? Theme.error : Theme.textSecondary
+                color: dialog._failure !== "" || (dialog.start !== "" && dialog.deadline !== "" && !dialog.dateValid)
+                       ? Theme.error : Theme.textSecondary
                 font.pixelSize: Theme.fontSizeMedium
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
                 elide: Text.ElideRight
             }
             AppButton {
@@ -212,14 +221,14 @@ Dialog {
                 onClicked: {
                     var name = nameField.text.trim();
                     var target = Form.toNumber(targetField.text);
-                    var ok = dialog.original
+                    dialog._failure = dialog.original
                         ? bookController.updateChallenge(dialog.original.id, name, dialog.metric, target,
                                                          dialog.start, dialog.deadline)
                         : bookController.addChallenge(name, dialog.metric, target,
                         dialog.byPeriod ? "" : dialog.deadline,
                         dialog.byPeriod ? unitSelect.value : "custom",
                         dialog.byPeriod ? Form.toNumber(countField.text) : 0);
-                    if (ok) {
+                    if (dialog._failure === "") {
                         dialog.saved();
                         dialog.close();
                     }

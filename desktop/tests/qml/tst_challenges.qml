@@ -10,6 +10,7 @@ Item {
 
     property var calls: []
     property var list: []
+    property string refusal: ""
 
     property QtObject bookController: QtObject {
         signal booksChanged()
@@ -20,11 +21,11 @@ Item {
         function deleteChallenge(id) { page.calls.push("delete " + id); page.list = []; }
         function updateChallenge(id, name, metric, target, start, date) {
             page.calls.push(["update", id, name, metric, target, start, date].join("|"));
-            return true;
+            return page.refusal;
         }
         function addChallenge(name, metric, target, date, unit, count) {
             page.calls.push([name, metric, target, date, unit, count].join("|"));
-            return true;
+            return page.refusal;
         }
     }
 
@@ -47,7 +48,7 @@ Item {
         name: "Challenges"
         when: windowShown
 
-        function init() { Theme.language = "pl"; page.calls = []; page.list = [page.challenge()]; }
+        function init() { Theme.language = "pl"; page.calls = []; page.refusal = ""; page.list = [page.challenge()]; }
         function make() { var v = createTemporaryObject(view, page); waitForRendering(v); return v; }
         function part(v, name) { var p = findChild(v, name); verify(p, name); return p; }
 
@@ -189,6 +190,39 @@ Item {
             compare(i.perDay, 1);   // ten books over the ten days of the challenge
             page.list = [page.challenge({ createdAt: page.iso(3), currentValue: 0, progress: 0 })];
             compare(make().running.length, 1);
+        }
+        function test_a_failed_save_keeps_the_form_data() {
+            return [{ tag: "new", key: "The challenge name is too long (up to 256 characters)",
+                      pl: "Nazwa wyzwania jest za d\u0142uga (do 256 znak\u00F3w)" },
+                    { tag: "edit", key: "Failed to update challenge",
+                      pl: "Nie uda\u0142o si\u0119 zapisa\u0107 wyzwania" }];
+        }
+        function test_a_failed_save_keeps_the_form(d) {
+            var v = make();
+            var form = d.tag === "new" ? openForm(v) : edit(v);
+            var field = name => findChild(form.contentItem, name);
+            field("name").text = "Zima";
+            field("target").text = "7";
+            page.refusal = d.key;
+            mouseClick(field("create"));
+            compare(page.calls.length, 1);
+            wait(300);
+            verify(form.opened);
+            compare(field("name").text, "Zima");
+            compare(field("target").text, "7");
+            ["en", "pl"].forEach(language => {
+                Theme.language = language;
+                waitForRendering(form.contentItem);
+                compare(field("status").text, language === "pl" ? d.pl : d.key);
+                verify(!field("status").truncated, language);
+            });
+
+            page.refusal = "";
+            mouseClick(field("create"));
+            compare(page.calls.length, 2);
+            tryCompare(form, "visible", false);
+            openForm(v);
+            verify(field("status").text.indexOf("Termin") === 0, field("status").text);
         }
         function test_new_after_edit_starts_empty() {
             var v = make();

@@ -19,6 +19,10 @@ Kept from v1.5.0 onward; earlier releases are described in their
   was being edited, which used to look saved.
 - Errors outside the form (deleting, exporting, updating progress and so on) used
   to go unseen. They now show at the bottom of the window, above any open dialog.
+- **Quotes, highlights, notes, summaries, reviews and challenges survive a failed
+  save too.** The dialog, or the text on the book's page, stays as typed and says
+  why. Going back, changing page or closing the window waits until the text is
+  saved or discarded with the new *Discard changes* button.
 
 ---
 

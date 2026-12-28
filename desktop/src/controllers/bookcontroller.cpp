@@ -47,6 +47,12 @@ void BookController::loadBooks()
     applyFilters();
 }
 
+// PostgreSQL counts whole characters, QString counts UTF-16 units.
+static bool isLonger(const QString &text, int limit)
+{
+    return text.toUcs4().size() > limit;
+}
+
 // The first text that does not fit its column, as a translation key; empty when all do.
 static QString textTooLong(const Book &book)
 {
@@ -60,8 +66,7 @@ static QString textTooLong(const Book &book)
         { book.coverImagePath, 1024, "The path to the cover is too long (up to 1024 characters)" },
     };
     for (const auto &column : columns) {
-        // PostgreSQL counts whole characters, QString counts UTF-16 units.
-        if (column.text.toUcs4().size() > column.limit)
+        if (isLonger(column.text, column.limit))
             return QString::fromLatin1(column.message);
     }
     return QString();
@@ -238,13 +243,12 @@ bool BookController::updateReadingProgress(int bookId, int newCurrentPage)
     return true;
 }
 
-bool BookController::markAsRead(int bookId, int rating, const QString &review)
+QString BookController::markAsRead(int bookId, int rating, const QString &review)
 {
-    auto existing = DatabaseManager::instance().fetchBookById(bookId);
-    if (!existing.has_value()) {
-        emit errorOccurred("Book not found");
-        return false;
-    }
+    bool failed = false;
+    auto existing = DatabaseManager::instance().fetchBookById(bookId, &failed);
+    if (!existing.has_value())
+        return failed ? QStringLiteral("Failed to update book") : QStringLiteral("Book not found");
 
     Book book = existing.value();
     const int previousPage = book.currentPage;
@@ -267,17 +271,16 @@ bool BookController::markAsRead(int bookId, int rating, const QString &review)
     if (!trimmedReview.isEmpty())
         book.review = trimmedReview;
 
-    if (!DatabaseManager::instance().updateBook(book)) {
-        emit errorOccurred("Failed to update book");
-        return false;
-    }
+    bool found = true;
+    if (!DatabaseManager::instance().updateBook(book, &found))
+        return found ? QStringLiteral("Failed to update book") : QStringLiteral("Book not found");
 
     // Closing session, tagged separately so it does not distort pace averages.
     DatabaseManager::instance().recordSession(bookId, previousPage, book.currentPage,
                                               QStringLiteral("completion"));
 
     updateCachedBook(book);
-    return true;
+    return QString();
 }
 
 // Patch one book in the in-memory cache and refresh the views. Cheaper and more
@@ -587,9 +590,11 @@ QStringList BookController::getDefaultGenres()
     return result;
 }
 
-bool BookController::addQuote(int bookId, const QString &quote, int page)
+QString BookController::addQuote(int bookId, const QString &quote, int page)
 {
-    return DatabaseManager::instance().addQuote(bookId, quote, page);
+    if (!DatabaseManager::instance().addQuote(bookId, quote, page))
+        return QStringLiteral("Failed to add quote");
+    return QString();
 }
 
 bool BookController::removeQuote(int quoteId)
@@ -604,13 +609,15 @@ QVariantList BookController::getQuotesForBook(int bookId)
 
 // ─── Highlights ─────────────────────────────────────────────
 
-bool BookController::addHighlight(int bookId, const QString &title, int page, const QString &note)
+QString BookController::addHighlight(int bookId, const QString &title, int page, const QString &note)
 {
-    if (title.trimmed().isEmpty()) {
-        emit errorOccurred("Highlight title is required");
-        return false;
-    }
-    return DatabaseManager::instance().addHighlight(bookId, title.trimmed(), page, note.trimmed());
+    if (title.trimmed().isEmpty())
+        return QStringLiteral("Highlight title is required");
+    if (isLonger(title.trimmed(), 256))
+        return QStringLiteral("The highlight title is too long (up to 256 characters)");
+    if (!DatabaseManager::instance().addHighlight(bookId, title.trimmed(), page, note.trimmed()))
+        return QStringLiteral("Failed to add highlight");
+    return QString();
 }
 
 bool BookController::removeHighlight(int highlightId)
@@ -623,37 +630,48 @@ QVariantList BookController::getHighlightsForBook(int bookId)
     return DatabaseManager::instance().fetchHighlightsForBook(bookId);
 }
 
-// ─── Summary / Review ───────────────────────────────────────
+// ─── Summary / Review / Notes ───────────────────────────────
 
-bool BookController::updateSummary(int bookId, const QString &summary)
+QString BookController::saveText(int bookId, QString Book::*field, const QString &text)
 {
-    // Update only the summary field via a direct query
-    auto optBook = DatabaseManager::instance().fetchBookById(bookId);
-    if (!optBook) return false;
-    Book book = *optBook;
-    book.summary = summary.trimmed();
-    bool ok = DatabaseManager::instance().updateBook(book);
-    if (ok) {
-        for (auto &b : m_allBooks) {
-            if (b.id == bookId) { b.summary = book.summary; break; }
+    DatabaseManager &db = DatabaseManager::instance();
+    bool failed = false;
+    auto book = db.fetchBookById(bookId, &failed);
+    if (!book)
+        return failed ? QStringLiteral("Failed to update book") : QStringLiteral("Book not found");
+
+    (*book).*field = text.trimmed();
+    bool found = true;
+    if (!db.updateBook(*book, &found))
+        return found ? QStringLiteral("Failed to update book") : QStringLiteral("Book not found");
+
+    for (Book &cached : m_allBooks) {
+        if (cached.id == bookId) {
+            cached.*field = (*book).*field;
+            break;
         }
     }
-    return ok;
+    return QString();
 }
 
-bool BookController::updateReview(int bookId, const QString &review)
+QString BookController::updateSummary(int bookId, const QString &summary)
 {
-    auto optBook = DatabaseManager::instance().fetchBookById(bookId);
-    if (!optBook) return false;
-    Book book = *optBook;
-    book.review = review.trimmed();
-    bool ok = DatabaseManager::instance().updateBook(book);
-    if (ok) {
-        for (auto &b : m_allBooks) {
-            if (b.id == bookId) { b.review = book.review; break; }
-        }
+    return saveText(bookId, &Book::summary, summary);
+}
+
+QString BookController::updateReview(int bookId, const QString &review)
+{
+    return saveText(bookId, &Book::review, review);
+}
+
+QString BookController::updateNotes(int bookId, const QString &notes)
+{
+    const QString error = saveText(bookId, &Book::notes, notes);
+    if (error.isEmpty()) {
+        applyFilters();
+        emit booksChanged();
     }
-    return ok;
+    return error;
 }
 
 // ─── Challenges ─────────────────────────────────────────────
@@ -671,8 +689,8 @@ static QString knownMetric(const QString &metric)
     return valid.contains(metric) ? metric : QStringLiteral("books");
 }
 
-bool BookController::addChallenge(const QString &name, const QString &metric, int targetValue,
-                                  const QString &isoDeadline, const QString &periodUnit, int periodCount)
+QString BookController::addChallenge(const QString &name, const QString &metric, int targetValue,
+                                     const QString &isoDeadline, const QString &periodUnit, int periodCount)
 {
     const QString m = knownMetric(metric);
 
@@ -691,28 +709,36 @@ bool BookController::addChallenge(const QString &name, const QString &metric, in
     }
 
     if (name.trimmed().isEmpty() || !deadline.isValid() || targetValue < 1
-        || deadline < QDate::currentDate()) {
-        emit errorOccurred("Invalid challenge data");
-        return false;
-    }
+        || deadline < QDate::currentDate())
+        return QStringLiteral("Invalid challenge data");
+    if (isLonger(name.trimmed(), 256))
+        return QStringLiteral("The challenge name is too long (up to 256 characters)");
 
     int id = DatabaseManager::instance().insertChallenge(name.trimmed(), m, targetValue,
                                                          deadline, unit, periodCount);
-    return id > 0;
+    if (id <= 0)
+        return QStringLiteral("Failed to add challenge");
+    return QString();
 }
 
-bool BookController::updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
-                                     const QString &isoStart, const QString &isoDeadline)
+QString BookController::updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
+                                        const QString &isoStart, const QString &isoDeadline)
 {
     const QDate start = QDate::fromString(isoStart, Qt::ISODate);
     const QDate deadline = QDate::fromString(isoDeadline, Qt::ISODate);
     if (name.trimmed().isEmpty() || !start.isValid() || !deadline.isValid() || deadline < start
-        || targetValue < 1) {
-        emit errorOccurred("Invalid challenge data");
-        return false;
-    }
-    return DatabaseManager::instance().updateChallenge(id, name.trimmed(), knownMetric(metric),
-                                                       targetValue, start, deadline);
+        || targetValue < 1)
+        return QStringLiteral("Invalid challenge data");
+    if (isLonger(name.trimmed(), 256))
+        return QStringLiteral("The challenge name is too long (up to 256 characters)");
+
+    bool found = true;
+    if (DatabaseManager::instance().updateChallenge(id, name.trimmed(), knownMetric(metric),
+                                                    targetValue, start, deadline, &found))
+        return QString();
+    if (!found)
+        return QStringLiteral("Challenge not found");
+    return QStringLiteral("Failed to update challenge");
 }
 
 bool BookController::deleteChallenge(int id)

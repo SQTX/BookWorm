@@ -4,22 +4,48 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 import BookWorm
 
-// Finishing a book: an optional rating and a few words about it.
+// Finishing a book: an optional rating and a few words about it. Accepted only once
+// it is saved.
 Dialog {
     id: markAsReadDialog
+    property int bookId: -1
+    // Why the last attempt to save failed, as a translation key.
+    property string _failure: ""
     readonly property int rating: markStarRating.selectedRating
     readonly property string review: markReviewField.text
 
     onAboutToShow: {
         markStarRating.selectedRating = 0;
         markReviewField.text = "";
+        _failure = "";
+    }
+
+    function save() {
+        _failure = bookController.markAsRead(bookId, rating, review);
+        if (_failure === "")
+            accept();
     }
 
     title: Theme.tr("Mark as Read")
     modal: true
     anchors.centerIn: parent
     width: 380
-    standardButtons: Dialog.Cancel | Dialog.Ok
+
+    // Inside an Item: a button box that is itself the footer closes the dialog on OK,
+    // saved or not.
+    footer: Item {
+        implicitWidth: buttons.implicitWidth
+        implicitHeight: buttons.implicitHeight
+
+        DialogButtonBox {
+            id: buttons
+            objectName: "finishButtons"
+            anchors.fill: parent
+            standardButtons: DialogButtonBox.Cancel | DialogButtonBox.Ok
+            onAccepted: markAsReadDialog.save()
+            onRejected: markAsReadDialog.reject()
+        }
+    }
 
     Material.accent: Theme.primary
 
@@ -52,6 +78,7 @@ Dialog {
                 model: 6
                 Text {
                     required property int index
+                    objectName: "star-" + (index + 1)
                     text: index < markStarRating.selectedRating ? "\u2605" : "\u2606"
                     color: index < markStarRating.selectedRating
                            ? Theme.primary : Theme.textSecondary
@@ -110,6 +137,7 @@ Dialog {
 
                 TextArea {
                     id: markReviewField
+                    objectName: "finishReview"
                     width: parent.width
                     placeholderText: Theme.tr("Write your review...")
                     color: Theme.textOnSurface
@@ -118,6 +146,16 @@ Dialog {
                     background: null
                 }
             }
+        }
+
+        Text {
+            objectName: "problem"
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: markAsReadDialog._failure !== "" ? Theme.tr(markAsReadDialog._failure) : ""
+            color: Theme.error
+            font.pixelSize: Theme.fontSizeSmall
+            wrapMode: Text.WordWrap
         }
     }
 }
