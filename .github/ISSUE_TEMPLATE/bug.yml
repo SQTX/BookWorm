@@ -1,0 +1,35 @@
+name: Bug report
+description: Something does not work, or BookWorm does not start
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please do not attach your library or a backup.
+  - type: input
+    id: version
+    attributes:
+      label: BookWorm version
+      description: BookWorm → About, or the name of the file you downloaded
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "15.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: processor
+    attributes:
+      label: Processor
+      options: [Apple silicon, Intel, I do not know]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead
+    validations:
+      required: true
