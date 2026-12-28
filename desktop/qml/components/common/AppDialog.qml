@@ -27,6 +27,12 @@ Dialog {
     // What else the window holds, below the text.
     default property alias body: bodyColumn.data
 
+    // The buttons can still be pressed while the window fades out: the second half
+    // of a double click would delete or save once more.
+    property bool _closing: false
+    onAboutToShow: _closing = false
+    onAboutToHide: _closing = true
+
     signal confirmed()
     signal otherChosen()
 
@@ -67,6 +73,9 @@ Dialog {
             color: Theme.textOnSurface
             font.pixelSize: Theme.fontSizeMedium
             wrapMode: Text.Wrap
+            // A title may have 500 characters, and the buttons need their place.
+            maximumLineCount: 6
+            elide: Text.ElideRight
         }
 
         ColumnLayout {
@@ -90,7 +99,7 @@ Dialog {
                 visible: root.cancelText !== ""
                 variant: "outline"
                 text: root.cancelText
-                onClicked: root.reject()
+                onClicked: if (!root._closing) root.reject()
             }
             AppButton {
                 objectName: "dialogOther"
@@ -98,7 +107,7 @@ Dialog {
                 visible: root.otherText !== ""
                 variant: "outline"
                 text: root.otherText
-                onClicked: root.otherChosen()
+                onClicked: if (!root._closing) root.otherChosen()
             }
             AppButton {
                 objectName: "dialogAccept"
@@ -108,6 +117,8 @@ Dialog {
                 enabledState: root.acceptEnabled
                 text: root.acceptText
                 onClicked: {
+                    if (root._closing)
+                        return;
                     root.confirmed();
                     if (root.closesOnConfirm)
                         root.accept();

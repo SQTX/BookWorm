@@ -103,6 +103,7 @@ Item {
         function getDefaultGenres() { return []; }
         function getAllTags() { return []; }
         function getAllTagsWithColors() { return [{ id: 1, name: "sf", color: "#808080" }]; }
+        function markAsRead(id, rating, review) { page.calls.push("read"); return ""; }
         function deleteBook(id) { page.calls.push("delete"); }
         function deleteChallenge(id) { page.calls.push("delete"); }
         function resetAllData() { page.calls.push("reset"); }
@@ -302,6 +303,7 @@ Item {
                         verify(x >= 0 && x + b.width <= one.contentItem.width + 0.5, name);
                     });
                     // Starts where the text does.
+                    verify(!findChild(one.contentItem, "dialogText").truncated, name);
                     var heading = findChild(one.contentItem, "dialogTitle"), text = findChild(one.contentItem, "dialogText");
                     compare(heading.mapToItem(one.contentItem, 0, 0).x, text.mapToItem(one.contentItem, 0, 0).x);
                     compare(one.x + one.width / 2, win.width / 2, name);
@@ -344,8 +346,30 @@ Item {
             compare(accept.text, "Delete");
             compare(accept.variant, "danger");
             mouseClick(accept);
+            mouseClick(accept);   // A double click: Undo knows the last book only.
             tryCompare(one, "visible", false);
             compare(page.calls, ["delete"]);
+            reopen();
+            mouseClick(accept);
+            compare(page.calls, ["delete", "delete"]);
+        }
+
+        function test_a_book_is_read_once_data() {
+            return [{ tag: "library", type: "BookListView" }, { tag: "book", type: "BookDetails" }];
+        }
+        function test_a_book_is_read_once(d) {
+            make();
+            var holder = find(win.contentItem, i => i.currentItem !== undefined && i.replace);
+            holder.replace(null, Qt.createComponent("BookWorm", d.type), d.tag === "book" ? { bookId: 7 } : {}, StackView.Immediate);
+            var one = popupsIn(currentPage(), []).find(o => o.title === "Mark as Read");
+            for (var times = 1; times <= 2; ++times) {
+                one.open();
+                tryCompare(one, "opened", true);
+                mouseClick(findChild(one.contentItem, "dialogAccept"));
+                mouseClick(findChild(one.contentItem, "dialogAccept"));
+                tryCompare(one, "visible", false);
+                compare(page.calls.length, times);
+            }
         }
 
         // The padding of the style leaves a small button no room for its icon.
