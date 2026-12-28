@@ -348,6 +348,68 @@ Item {
             compare(page.calls, ["delete"]);
         }
 
+        // The padding of the style leaves a small button no room for its icon.
+        function test_icons_have_their_size_data() {
+            return ["", "BookListView", "BookTableView", "BookDetails", "ChallengesView", "SeriesView", "LoansView", "settings"]
+                .map(t => ({ tag: t || "window", type: t }));
+        }
+        function test_icons_have_their_size(d) {
+            make();
+            var where = win.contentItem, least = 11;
+            if (d.type === "settings") {
+                settings().open();
+                tryCompare(settings(), "opened", true);
+                where = settings().contentItem;
+                least = 5;
+            } else if (d.type) {
+                var holder = find(win.contentItem, i => i.currentItem !== undefined && i.replace);
+                holder.replace(null, Qt.createComponent("BookWorm", d.type), d.type === "BookDetails" ? { bookId: 7 } : {},
+                               StackView.Immediate);
+                waitForRendering(win.contentItem);
+            }
+            var all = shown(where, i => i.icon && i.icon.source && String(i.icon.source) !== "" && i.contentItem, []);
+            verify(all.length >= least, all.length);
+            all.forEach(b => {
+                var picture = find(b.contentItem, i => i.paintedWidth !== undefined && i.source !== undefined);
+                verify(picture, b.icon.source);
+                tryVerify(() => Math.abs(Math.max(picture.paintedWidth, picture.paintedHeight) - b.icon.width) < 0.5, 1000,
+                          b.icon.source + ": " + picture.paintedWidth + " x " + picture.paintedHeight + " of " + b.icon.width);
+            });
+        }
+        function test_settings_icons_stand_with_their_labels() {
+            make();
+            settings().open();
+            tryCompare(settings(), "opened", true);
+            var icons = shown(settings().contentItem, i => i.icon && i.contentItem && String(i.icon.source || "") !== "", []);
+            compare(icons.length, 5);
+            icons.forEach(b => {
+                var label = b.parent.children[1];
+                fuzzyCompare(b.mapToItem(win.contentItem, 0, b.height / 2).y,
+                             label.mapToItem(win.contentItem, 0, label.height / 2).y, 1);
+                compare(b.mapToItem(win.contentItem, 0, 0).x, icons[0].mapToItem(win.contentItem, 0, 0).x);
+            });
+        }
+
+        // While Settings fade out they are still visible, and take the question along.
+        function test_a_question_while_settings_close() {
+            make();
+            settings().open();
+            tryCompare(settings(), "opened", true);
+            settings().close();
+            compare(settings().visible, true);
+            syncManager.firstSyncDecisionRequired(5, 7);
+            wait(500);
+            compare(settings().opened, true);
+            var question = find(win.Overlay.overlay, i => i.text === "Upload from here" && i.visible);
+            verify(question);
+            // There is no way past it.
+            keyClick(Qt.Key_Escape);
+            wait(300);
+            compare(settings().opened, true);
+            verify(question.visible);
+            mouseClick(question);
+            compare(page.calls, ["upload"]);
+        }
         function test_every_answer_to_the_question_data() {
             return [{ tag: "cancel", button: "Cancel" }, { tag: "download", button: "Download from server" },
                     { tag: "upload", button: "Upload from here" }];
@@ -361,6 +423,26 @@ Item {
             mouseClick(button);
             compare(page.calls, [d.tag]);
             tryCompare(button, "visible", false);
+        }
+
+        function test_no_reset_over_a_form() {
+            make();
+            form().open();
+            tryCompare(form(), "opened", true);
+            settings().resetRequested();
+            wait(300);
+            verify(win.openWindow() === form());
+            compare(toast().text, "Close the open window first.");
+            form().close();
+            tryCompare(form(), "visible", false);
+            settings().resetRequested();
+            var reset = win.openWindow();
+            verify(reset);
+            tryCompare(reset, "opened", true);
+            compare(page.calls, []);
+            mouseClick(findChild(reset.contentItem, "dialogAccept"));
+            compare(page.calls, ["reset", "load"]);
+            tryCompare(reset, "visible", false);
         }
 
         function test_restoring_needs_the_word() {

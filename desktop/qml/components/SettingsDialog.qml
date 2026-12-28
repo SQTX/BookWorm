@@ -203,6 +203,7 @@ Dialog {
                                     focusPolicy: Qt.NoFocus
                                     hoverEnabled: false
                                     background: Item {}
+                                    padding: 0   // Else the icon gets what the padding leaves.
                                     width: 18
                                     height: 18
                                     icon.source: modelData.icon
@@ -1205,8 +1206,9 @@ Dialog {
                                 firstSyncDialog.localBooks = localBooks
                                 firstSyncDialog.serverBooks = serverBooks
                                 // Asked from the Library as well, and a window inside
-                                // a closed one does not show.
-                                if (!root.visible)
+                                // a closed one does not show. One that is closing is
+                                // still visible.
+                                if (!root.opened)
                                     root.openCategory("Sync")
                                 firstSyncDialog.open()
                             }

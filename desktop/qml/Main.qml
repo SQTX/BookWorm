@@ -772,7 +772,7 @@ ApplicationWindow {
         // Settings may also have come up by themselves, with the question of the
         // first exchange.
         onRestoreRequested: if (root.noWindowOpen()) restoreOpenDialog.open()
-        onResetRequested: resetConfirmDialog.open()
+        onResetRequested: if (root.noWindowOpen()) resetConfirmDialog.open()
         onExportCsvRequested: exportDialog.open()
         onImportCsvRequested: importDialog.open()
         onExportNotesRequested: exportNotesDialog.open()
