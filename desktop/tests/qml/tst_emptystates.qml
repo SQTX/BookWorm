@@ -50,8 +50,9 @@ Item {
     }
     property QtObject loans: QtObject {
         signal changed()
+        property var past: []
         function openLoans() { return []; }
-        function history() { return []; }
+        function history() { return past; }
         function people() { return []; }
     }
 
@@ -80,6 +81,7 @@ Item {
             bookController.filterMinRating = 0;
             bookController.sortMode = "default";
             bookController.years = [2026, 2025];
+            loans.past = [];
         }
 
         function all(item, test, found) {
@@ -123,6 +125,15 @@ Item {
         function partsOf(empty) {
             return all(empty, i => (i.text !== undefined && i.text !== "") || i.radius === 27);
         }
+        // As far from the header or the filters as from the bottom of the page.
+        function verifyInTheMiddle(view, empty) {
+            var parts = partsOf(empty), inside = all(empty, i => true);
+            var above = all(view, i => i.text !== undefined && i.text !== "" && !inside.includes(i))
+                        .reduce((most, i) => Math.max(most, boxOf(i).bottom), 0);
+            var top = boxOf(parts[0]).top, bottom = boxOf(parts[parts.length - 1]).bottom;
+            verify(above > 0 && above < top, "above: " + above + ", message: " + top);
+            fuzzyCompare((top + bottom) / 2, (above + page.height) / 2, 12);
+        }
         function button(item, label) {
             var hits = all(item, i => i.variant !== undefined && i.text === label);
             verify(hits.length > 0, label);
@@ -153,6 +164,9 @@ Item {
                 verifySeen(part, d.view + " " + (part.text || "icon"));
             if (d.filtered)
                 compare(empty.title, Theme.tr("No books match your search"));
+            verifyInTheMiddle(view, empty);
+            // The empty list itself is gone and takes none of the area.
+            compare(empty.parent.children.filter(i => i.visible && i.contentY !== undefined).length, 0);
             // One line of filters where there is room for one.
             if (d.view === "library" || d.view === "table") {
                 var chip = all(view, i => i.selected !== undefined && i.text === Theme.tr("Abandoned"))[0];
@@ -200,6 +214,30 @@ Item {
                     i.contentY = i.contentHeight - i.height;
             }
             verifySeen(last, "bottom");
+        }
+
+        function test_returned_loans_do_not_meet_the_message_data() {
+            return [{ tag: "900", size: [835, 600] }, { tag: "1920", size: [1855, 1080] }, { tag: "low", size: [835, 220] }];
+        }
+        function test_returned_loans_do_not_meet_the_message(d) {
+            page.width = d.size[0];
+            page.height = d.size[1];
+            loans.past = [{ id: 1, bookId: 7, title: "Solaris", author: "Lem", direction: "lent", counterparty: "Ann",
+                            loanedOn: "2026-10-01", returnedOn: "2026-11-01", note: "", days: 31, coverImagePath: "" }];
+            var view = createTemporaryObject(lending, page);
+            wait(50);
+            var empty = emptyOf(view);
+            if (d.tag !== "low")
+                verifyInTheMiddle(view, empty);
+            view.showHistory = true;
+            wait(50);
+            var parts = partsOf(empty), returned = all(view, i => i.text !== undefined && i.text.startsWith("Returned"));
+            compare(returned.length, 1);
+            verify(boxOf(returned[0]).top >= boxOf(parts[parts.length - 1]).bottom, "overlap");
+            view.showHistory = false;
+            wait(50);
+            if (d.tag !== "low")
+                verifyInTheMiddle(view, empty);
         }
 
         function test_no_book_for_a_series() {
@@ -258,6 +296,7 @@ Item {
             mouseClick(button(emptyOf(view), "Clear filters"));
             compare(bookController.filterYear, 0);
             compare(year.displayText, "All");
+            compare(year.currentIndex, 0);
         }
 
         function test_table_filters_survive_a_language_change() {
@@ -274,6 +313,8 @@ Item {
             mouseClick(button(emptyOf(view), "Wyczyść filtry"));
             compare(tag.displayText, "Wszystkie tagi");
             compare(rating.displayText, "\u2605 dowolna");
+            compare(tag.currentIndex, 0);
+            compare(rating.currentIndex, 0);
         }
 
         function test_choices_go_by_value() {

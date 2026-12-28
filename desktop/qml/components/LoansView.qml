@@ -90,7 +90,10 @@ Item {
                 }
                 EmptyState {
                     width: parent.width
-                    height: 260
+                    // Alone on the page it has all of it, and the page scrolls where
+                    // that is too low. The history, when open, follows it.
+                    height: root.showHistory && root.pastLoans.length > 0
+                            ? 260 : Math.max(scroller.height, implicitHeight)
                     visible: root.openLoans.length === 0
                     icon: "qrc:/qt/qml/BookWorm/src/img/icons/lending.svg"
                     title: Theme.tr("Nothing is out on loan")

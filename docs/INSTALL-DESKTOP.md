@@ -120,7 +120,9 @@ as nobody has removed it. You need version 1.9 once more, to make the backup:
    - Skip `createdb`: your database exists already.
    - Skip the `git clone` in its section 3, and the `cd` after it. You are already in the
      right folder, and that `git clone` would fetch the newest version instead of 1.9.
-   - Stop at `open desktop/build/BookWorm.app`. There is no need to install 1.9.
+   - Stop at `open desktop/build/BookWorm.app`. Type it from the `BookWorm-1.9` folder; the
+     build leaves you in `desktop/build`, so go back first with `cd ../..`. There is no
+     need to install 1.9.
 3. Make the backup there and load it in the new version: at the first question, or, if
    you have already started a new library, with Settings → Backup → **Restore from
    Backup**.

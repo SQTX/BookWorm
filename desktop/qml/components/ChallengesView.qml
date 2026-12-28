@@ -64,10 +64,22 @@ Item {
             }
         }
 
+        EmptyState {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: challengesPage.challenges.length === 0
+            icon: "qrc:/qt/qml/BookWorm/src/img/icons/challenges.svg"
+            title: Theme.tr("No challenges yet")
+            hint: Theme.tr("Set a target — books, pages, or pages per day — and a deadline, and track how you are doing against it.")
+            actionText: Theme.tr("New challenge")
+            onActionClicked: challengeDialog.openNew()
+        }
+
         Flickable {
             id: scroller
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: challengesPage.challenges.length > 0
             contentWidth: width
             contentHeight: column.implicitHeight
             clip: true
@@ -91,17 +103,6 @@ Item {
                     accent: Theme.primary
                 }
                 Cards { model: challengesPage.past }
-
-                EmptyState {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.spacingXXL
-                    visible: challengesPage.challenges.length === 0
-                    icon: "qrc:/qt/qml/BookWorm/src/img/icons/challenges.svg"
-                    title: Theme.tr("No challenges yet")
-                    hint: Theme.tr("Set a target — books, pages, or pages per day — and a deadline, and track how you are doing against it.")
-                    actionText: Theme.tr("New challenge")
-                    onActionClicked: challengeDialog.openNew()
-                }
             }
         }
     }
