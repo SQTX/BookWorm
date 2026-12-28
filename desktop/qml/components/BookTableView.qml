@@ -72,68 +72,68 @@ Item {
         }
 
         // Search & filter bar
-        RowLayout {
+        GridLayout {
+            id: filterBar
             Layout.fillWidth: true
             Layout.topMargin: Theme.sectionGap
             Layout.leftMargin: Theme.pageMargin
             Layout.rightMargin: Theme.pageMargin
             Layout.bottomMargin: Theme.sectionGap
-            spacing: Theme.spacingSmall
+            columnSpacing: Theme.spacingSmall
+            rowSpacing: Theme.spacingMedium
+            // The status chips go below the rest where one line is too narrow;
+            // they used to push the edge of the page out of the window.
+            // Measured against the page, as the line itself does not get narrower
+            // than what is in it.
+            columns: filterControls.implicitWidth + statusChips.implicitWidth + columnSpacing
+                     <= tablePage.width - 2 * Theme.pageMargin ? 2 : 1
 
-            TextField {
-                id: searchField
-                Layout.preferredWidth: 220
-                Layout.preferredHeight: Theme.controlHeight
-                topPadding: 6
-                bottomPadding: 6
-                font.pixelSize: Theme.fontSizeMedium
-                placeholderText: "\u{1F50D} " + Theme.tr("Search title / author...")
-                Material.accent: Theme.primary
-                onTextChanged: bookController.searchQuery = text
-            }
+            RowLayout {
+                id: filterControls
+                spacing: Theme.spacingSmall
 
-            // Minimum-rating filter
-            ComboBox {
-                id: ratingCombo
-                Layout.preferredWidth: 110
-                Layout.preferredHeight: Theme.controlHeight
-                font.pixelSize: Theme.fontSizeSmall
-                Material.accent: Theme.primary
-
-                textRole: "key"
-                valueRole: "value"
-                model: ListModel {
-                    ListElement { key: "★ any";  value: 0 }
-                    ListElement { key: "★ ≥ 1";  value: 1 }
-                    ListElement { key: "★ ≥ 2";  value: 2 }
-                    ListElement { key: "★ ≥ 3";  value: 3 }
-                    ListElement { key: "★ ≥ 4";  value: 4 }
-                    ListElement { key: "★ ≥ 5";  value: 5 }
-                    ListElement { key: "★ = 6";  value: 6 }
+                TextField {
+                    id: searchField
+                    Layout.preferredWidth: 220
+                    Layout.preferredHeight: Theme.controlHeight
+                    topPadding: 6
+                    bottomPadding: 6
+                    font.pixelSize: Theme.fontSizeMedium
+                    placeholderText: "\u{1F50D} " + Theme.tr("Search title / author...")
+                    Material.accent: Theme.primary
+                    // Typed on another page, it is still in force.
+                    Component.onCompleted: text = bookController.searchQuery
+                    onTextChanged: bookController.searchQuery = text
                 }
-                onActivated: bookController.filterMinRating = currentValue
-            }
 
-            // Tag filter
-            ComboBox {
-                id: tagCombo
-                Layout.preferredWidth: 140
-                Layout.preferredHeight: Theme.controlHeight
-                font.pixelSize: Theme.fontSizeSmall
-                Material.accent: Theme.primary
-
-                property var tagOptions: {
-                    var dummy = bookController.model.count;  // refresh when books change
-                    return [Theme.tr("All tags")].concat(bookController.getAllTags());
+                FilterSelect {
+                    objectName: "ratingFilter"
+                    Layout.preferredWidth: 120
+                    options: [{ value: 0, label: Theme.tr("\u2605 any") }]
+                             .concat([1, 2, 3, 4, 5].map(n => ({ value: n, label: "\u2605 \u2265 " + n })),
+                                     [{ value: 6, label: "\u2605 = 6" }])
+                    value: bookController.filterMinRating
+                    onChosen: rating => bookController.filterMinRating = rating
                 }
-                model: tagOptions
 
-                onActivated: bookController.filterTag = (currentIndex === 0 ? "" : currentText)
+                FilterSelect {
+                    objectName: "tagFilter"
+                    Layout.preferredWidth: 140
+                    options: {
+                        var dummy = bookController.model.count;  // refresh when books change
+                        return [{ value: "", label: Theme.tr("All tags") }]
+                               .concat(bookController.getAllTags().map(t => ({ value: t, label: t })));
+                    }
+                    value: bookController.filterTag
+                    onChosen: tag => bookController.filterTag = tag
+                }
+
+                // Takes the rest of the line, and puts the chips at its end.
+                Item { Layout.fillWidth: true }
             }
-
-            Item { Layout.fillWidth: true }
 
             Row {
+                id: statusChips
                 spacing: Theme.spacingSmall
 
                 Repeater {
@@ -232,6 +232,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
+            visible: count > 0
             model: bookController.model
             boundsBehavior: Flickable.StopAtBounds
 
@@ -507,35 +508,33 @@ Item {
                     }
                 }
             }
+        }
 
-            // Empty state
-            EmptyState {
-                anchors.centerIn: parent
-                width: parent.width
-                visible: tableList.count === 0
+        // Empty state
+        EmptyState {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: tableList.count === 0
 
-                readonly property bool isFiltered: searchField.text !== ""
-                                                   || bookController.filterStatus !== ""
-                                                   || bookController.filterMinRating > 0
-                                                   || bookController.filterTag !== ""
+            readonly property bool isFiltered: bookController.searchQuery !== ""
+                                               || bookController.filterStatus !== ""
+                                               || bookController.filterMinRating > 0
+                                               || bookController.filterTag !== ""
 
-                icon: "qrc:/qt/qml/BookWorm/src/img/icons/sheet-view.svg"
-                title: isFiltered ? Theme.tr("No books match your search")
-                                  : Theme.tr("Your library is empty")
-                hint: isFiltered ? Theme.tr("Try a different search term, or clear the filters.")
-                                 : Theme.tr("Add your first book to start tracking what you read.")
-                actionText: isFiltered ? Theme.tr("Clear filters") : Theme.tr("Add Book")
-                onActionClicked: {
-                    if (isFiltered) {
-                        searchField.text = "";
-                        bookController.filterStatus = "";
-                        bookController.filterMinRating = 0;
-                        bookController.filterTag = "";
-                        ratingCombo.currentIndex = 0;
-                        tagCombo.currentIndex = 0;
-                    } else {
-                        addDialog.open();
-                    }
+            icon: "qrc:/qt/qml/BookWorm/src/img/icons/sheet-view.svg"
+            title: isFiltered ? Theme.tr("No books match your search")
+                              : Theme.tr("Your library is empty")
+            hint: isFiltered ? Theme.tr("Try a different search term, or clear the filters.")
+                             : Theme.tr("Add your first book to start tracking what you read.")
+            actionText: isFiltered ? Theme.tr("Clear filters") : Theme.tr("Add Book")
+            onActionClicked: {
+                if (isFiltered) {
+                    searchField.text = "";
+                    bookController.filterStatus = "";
+                    bookController.filterMinRating = 0;
+                    bookController.filterTag = "";
+                } else {
+                    addDialog.open();
                 }
             }
         }

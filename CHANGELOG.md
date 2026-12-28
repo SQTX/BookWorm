@@ -56,6 +56,11 @@ books added there are then only in its safety backup. What to do in each case is
 
 ### Fixed
 
+- An empty library shows its whole message. In a narrow window the filters take two lines
+  instead of pushing "Add Book" out of the window.
+- The filters of the Library, Table and Statistics are in the chosen language, and
+  changing the language no longer resets them. A search carried over from another page
+  is visible.
 - **Books that come from the server keep their tags.** They used to arrive without, and
   the next edit could delete the tags on the server. Books already here without tags get
   them back at the next exchange, if the server still has them.

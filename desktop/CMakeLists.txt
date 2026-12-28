@@ -131,6 +131,7 @@ qt_add_qml_module(BookWorm
         qml/components/common/FormField.qml
         qml/components/common/FormInput.qml
         qml/components/common/FormSelect.qml
+        qml/components/common/FilterSelect.qml
         qml/components/common/SuggestInput.qml
         qml/components/common/WheelScroll.qml
         qml/components/common/SectionLabel.qml

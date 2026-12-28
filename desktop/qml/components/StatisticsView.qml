@@ -28,40 +28,14 @@ Item {
             // would stack two rules a few pixels apart.
             showRule: false
 
-            // Year filter ComboBox
-            ComboBox {
-                id: yearCombo
+            FilterSelect {
+                objectName: "yearFilter"
                 Layout.preferredWidth: 200
-                Layout.preferredHeight: Theme.controlHeight
-                Material.accent: Theme.primary
                 font.pixelSize: Theme.fontSizeMedium
-
-                model: {
-                    var years = statsProvider.availableYears;
-                    var items = [Theme.tr("All time")];
-                    for (var i = 0; i < years.length; i++)
-                        items.push(String(years[i]));
-                    return items;
-                }
-
-                currentIndex: {
-                    if (statsProvider.selectedYear === 0) return 0;
-                    var years = statsProvider.availableYears;
-                    for (var i = 0; i < years.length; i++) {
-                        if (years[i] === statsProvider.selectedYear)
-                            return i + 1;
-                    }
-                    return 0;
-                }
-
-                onActivated: function(index) {
-                    if (index === 0) {
-                        statsProvider.selectedYear = 0;
-                    } else {
-                        var years = statsProvider.availableYears;
-                        statsProvider.selectedYear = years[index - 1];
-                    }
-                }
+                options: [{ value: 0, label: Theme.tr("All time") }]
+                         .concat(statsProvider.availableYears.map(y => ({ value: y, label: String(y) })))
+                value: statsProvider.selectedYear
+                onChosen: year => statsProvider.selectedYear = year
             }
         }
 

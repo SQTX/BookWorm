@@ -572,6 +572,13 @@ var _pl = {
     "Default": "Domyślne",
     "Newest": "Najnowsze",
     "Oldest": "Najstarsze",
+    "Title A\u2192Z": "Tytuł A\u2192Z",
+    "Title Z\u2192A": "Tytuł Z\u2192A",
+    "Author A\u2192Z": "Autor A\u2192Z",
+    "Author Z\u2192A": "Autor Z\u2192A",
+    "Rating \u2193": "Ocena \u2193",
+    "Pages \u2193": "Strony \u2193",
+    "\u2605 any": "\u2605 dowolna",
 
     // ── Menu bar ──
     "About BookWorm": "O BookWorm",
