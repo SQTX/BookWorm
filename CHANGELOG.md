@@ -9,6 +9,72 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ---
 
+## Unreleased
+
+The library is one file now, and BookWorm no longer needs a PostgreSQL server.
+
+### Moving from version 1.9 or earlier
+
+**Make a backup in 1.9 before you replace the application.** The new version does not
+read the old database by itself.
+
+1. In version 1.9: Settings → Backup, while PostgreSQL is still installed.
+2. Quit BookWorm and replace the application.
+3. Start it, choose **Load from a backup…** and pick that ZIP.
+4. Check your books. Only then remove PostgreSQL, if nothing else uses it.
+
+The old database is left untouched. Starting the new version first loses nothing: 1.9
+still opens the old library and can still make the backup. More in
+[docs/INSTALL-DESKTOP.md](docs/INSTALL-DESKTOP.md#4-moving-from-version-19-or-earlier).
+
+### Added
+
+- **The first start asks what to begin with**: a new library, or one from a backup.
+  Nothing is synchronised until you have chosen.
+- `BOOKWORM_DB_FILE` opens another library file. `BOOKWORM_PROFILE` now has a library of
+  its own and needs nothing else.
+
+### Changed
+
+- **No database server.** Books, sessions, loans and achievements are in `library.sqlite`
+  in BookWorm's own folder. The server for sync is unchanged and still uses PostgreSQL.
+- **Backup and restore need no other programs.** Backups made by version 1.9 and earlier
+  can still be restored.
+- **A restore replaces everything or nothing.** One that failed half way used to leave an
+  empty library.
+- **A backup is read back and compared with the library** before it counts as saved. A
+  cover that is there but cannot be read now stops the backup and is named; it used to be
+  left out.
+- Genres, series, authors and publishers are listed in the order of the interface
+  language, as are books sorted by title or author.
+- What backup and restore report is now in Polish too.
+- `BOOKWORM_DB_NAME`, `_HOST`, `_PORT`, `_USER` and `_PASSWORD` no longer do anything, and
+  `desktop/tools/build-qpsql-driver.sh` is gone.
+
+### Fixed
+
+- **Books that come from the server keep their tags.** They used to arrive without, and
+  the next edit could delete the tags on the server. Books already here without tags get
+  them back at the next exchange, if the server still has them.
+- **A tag deleted and made again, or made on two devices, stays on its books.**
+- A tag with a comma in its name is no longer sent to the server as two tags.
+- **Changes are sent also when the clocks of this Mac and the server differ.** With the
+  server's clock ahead, some never left this Mac.
+- **"Sign in again" after a restart**: a likely cause is gone. After a restart, a renewed
+  sign-in was not stored, so the next start used one that the server no longer accepted.
+- Signing out while the sign-in was just being renewed no longer signs you back in.
+- **Reading just after midnight counts for the new day.** Sessions, loans and challenges
+  followed the day in UTC, which in Poland starts an hour or two later.
+- Covers you chose yourself are still sent to the server after a restore.
+- A restored library does not announce everything earned long ago, and neither does one
+  that the server fills for the first time.
+- Saving a book says so when its tags could not be stored, and an Undo that failed can be
+  tried again.
+- When the library cannot be read, an export leaves the chosen file as it was, and nothing
+  is sent to the server. Both used to go on as if it were empty.
+
+---
+
 ## v1.9.0 — 2026-12-28
 
 Books filled in from open catalogues, and nothing typed is lost when a save fails
