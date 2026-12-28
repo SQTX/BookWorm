@@ -7,9 +7,6 @@
 # only once check-bundle.sh has passed: a failed run leaves the previous pair in
 # place. Installs nothing.
 #
-# PostgreSQL is not included. The application still talks to the Homebrew service,
-# and backup and restore still use its command-line tools.
-#
 # BOOKWORM_SIGN_IDENTITY=-   sign ad-hoc even if a certificate is available
 set -euo pipefail
 
@@ -18,14 +15,9 @@ DESKTOP="$(dirname "$TOOLS")"
 BUILD="$DESKTOP/build/package"
 DIST="$DESKTOP/dist"
 OPT=/opt/homebrew/opt
-DRIVER="$HOME/Library/Application Support/sqtx/BookWorm/plugins/sqldrivers/libqsqlpsql.dylib"
 
 step() { echo "==> $1"; }
 die()  { echo "error: $1" >&2; exit 1; }
-
-# Taken from where build-qpsql-driver.sh puts it, never from Qt's plugin tree: a
-# copy there disappears with the next upgrade.
-[[ -f "$DRIVER" ]] || die "the PostgreSQL driver has not been built. Run desktop/tools/build-qpsql-driver.sh first."
 
 # ── Who signs ──
 #
@@ -50,7 +42,18 @@ fi
 
 mkdir -p "$DIST"
 WORK="$(mktemp -d "$DIST/.work.XXXXXX")"
-trap 'rm -rf "$WORK"' EXIT
+PREVIOUS="$DIST/.previous.$$.app"   # Not in WORK, which is deleted whatever happens.
+SWAPPING=""
+finish() {
+    if [[ "$SWAPPING" == replacing && -e "$PREVIOUS" ]]; then
+        rm -rf "$DIST/BookWorm.app"
+        mv "$PREVIOUS" "$DIST/BookWorm.app" || echo "error: the previous application is in $PREVIOUS" >&2
+    elif [[ "$SWAPPING" == first ]]; then
+        rm -rf "$DIST/BookWorm.app"
+    fi
+    rm -rf "$WORK"
+}
+trap finish EXIT
 APP="$WORK/BookWorm.app"
 
 # codesign names the certificate when something is wrong with it
@@ -86,10 +89,7 @@ run "Building" cmake --build "$BUILD" -j"$(sysctl -n hw.ncpu)"
 cp -R "$BUILD/BookWorm.app" "$APP"
 PLUGINS="$APP/Contents/PlugIns"
 QML="$APP/Contents/Resources/qml"
-mkdir -p "$PLUGINS/sqldrivers"
-cp "$DRIVER" "$PLUGINS/sqldrivers/"
-run "Copying Qt" "$OPT/qtbase/bin/macdeployqt" "$APP" -qmldir="$DESKTOP/qml" \
-    -executable="$PLUGINS/sqldrivers/libqsqlpsql.dylib" -verbose=1
+run "Copying Qt" "$OPT/qtbase/bin/macdeployqt" "$APP" -qmldir="$DESKTOP/qml" -verbose=1
 
 # macdeployqt also copies plugins for Qt modules this application does not use,
 # without the frameworks they need. Named one by one: anything else unresolved is
@@ -104,6 +104,27 @@ rm -f "$PLUGINS"/platforminputcontexts/libqtvirtualkeyboardplugin.dylib \
       "$PLUGINS"/quick/libqtvkb*.dylib \
       "$PLUGINS"/quick/libvirtualkeyboardplugin.dylib
 rm -rf "$QML"/QtQuick/{VirtualKeyboard,Pdf,Scene2D,Scene3D,Timeline} "$QML"/QtQml/StateMachine
+
+# It takes every database driver there is in Homebrew's Qt, and what they need. The
+# library is a SQLite file, and its driver uses the SQLite of macOS.
+drop_other_drivers() {
+    find "$PLUGINS/sqldrivers" -type f ! -name libqsqlite.dylib -print -delete || return 1
+    local used unused lib
+    while :; do
+        # A library names itself too, so only the names others use for it count.
+        used="$(find "$APP/Contents" -type f \( -name '*.dylib' -o -path '*.framework/Versions/A/Qt*' \
+                    -o -path '*/Contents/MacOS/*' \) | while read -r f; do
+                    otool -L "$f" 2>/dev/null | sed 1d | awk '{print $1}' | sed 's|.*/||' \
+                        | grep -vxF "$(basename "$f")"
+                done | sort -u)"
+        unused=""
+        for lib in "$APP/Contents/Frameworks"/*.dylib; do
+            grep -qxF "$(basename "$lib")" <<< "$used" || { unused=1; echo "$lib"; rm "$lib" || return 1; }
+        done
+        [[ -n "$unused" ]] || return 0
+    done
+}
+run "Removing other database drivers" drop_other_drivers
 
 # What still names Homebrew after that: search paths from how Homebrew built the
 # libraries, and the name some frameworks give themselves. Neither is followed when
@@ -153,9 +174,17 @@ cp -R "$APP" "$WORK/image/"
 ln -s /Applications "$WORK/image/Applications"
 run "Creating $DMG" hdiutil create -volname "BookWorm" -srcfolder "$WORK/image" -format UDZO "$WORK/$DMG"
 
-rm -rf "$DIST/BookWorm.app"
+# When one of these fails, finish() puts the previous application back.
+if [[ -e "$DIST/BookWorm.app" ]]; then
+    SWAPPING=replacing
+    mv "$DIST/BookWorm.app" "$PREVIOUS"
+else
+    SWAPPING=first
+fi
 mv "$APP" "$DIST/BookWorm.app"
 mv -f "$WORK/$DMG" "$DIST/$DMG"
+SWAPPING=""
+rm -rf "$PREVIOUS"
 step "Done"
 echo "    $DIST/BookWorm.app"
 echo "    $DIST/$DMG"

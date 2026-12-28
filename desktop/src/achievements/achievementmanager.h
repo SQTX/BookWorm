@@ -49,8 +49,17 @@ class AchievementManager : public QObject
 public:
     explicit AchievementManager(QObject *parent = nullptr);
 
-    int unlockedCount() const { return m_unlocked.size(); }
+    /** Of the catalogue: the table also has the seed marker, and may have
+     *  achievements that an older version knew. */
+    int unlockedCount() const;
     int totalCount() const { return BookWorm::Achievements::catalog().size(); }
+
+    /**
+     * Read the unlocks again, for when the whole library was replaced. What it
+     * has earned without a record of it is history, as on a first launch, and is
+     * recorded silently. A record that was not announced yet still will be.
+     */
+    void reload();
 
     /**
      * Every achievement, earned or not, for the browse view.
@@ -81,7 +90,6 @@ signals:
     void changed();
 
 private:
-    void ensureSchema();
     void loadUnlocked();
 
     /**
@@ -108,7 +116,8 @@ private:
     /**
      * Write the achievements already earned, without announcing them.
      *
-     * Runs once, on the first launch that has this feature. A library of a
+     * Runs on the first launch that has this feature, and on a restored library.
+     * Records that are there already stay as they are. A library of a
      * hundred books satisfies most of the catalogue immediately, and the first
      * thing the user would otherwise see is thirty notifications queued behind
      * each other for things they did over several years. Those are history, not
@@ -118,12 +127,14 @@ private:
     void seedSilently();
 
     /**
-     * Record an unlock. @returns false when it was already recorded.
+     * Record an unlock. @returns false when it could not be written; the
+     * transaction may be gone then, so nothing may follow.
      *
+     * @param fresh counts the ones that were not recorded before.
      * @param alreadySeen stamps the shown time too, which suppresses the
      *   notification. Only seeding wants that.
      */
-    bool persist(const QString &key, bool alreadySeen = false);
+    bool persist(const QString &key, int *fresh, bool alreadySeen = false);
 
     struct Record {
         QString unlockedAt;   ///< ISO 8601. When this machine first saw it earned.

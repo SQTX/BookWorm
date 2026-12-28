@@ -185,6 +185,8 @@ Item {
         availableYears = bookController.getAvailableYears();
         bookController.priorityEnabled = priorityEnabled;
     }
+    // Only this page shows the year; elsewhere it would hide books unnoticed.
+    Component.onDestruction: bookController.filterYear = 0
 
     Connections {
         target: bookController
@@ -248,138 +250,129 @@ Item {
         }
 
         // Search & filter bar
-        RowLayout {
+        GridLayout {
+            id: filterBar
             Layout.fillWidth: true
-            spacing: Theme.spacingSmall
+            columnSpacing: Theme.spacingSmall
+            rowSpacing: Theme.spacingMedium
+            // The status chips go below the rest where one line is too narrow;
+            // they used to push the edge of the page out of the window.
+            // Measured against the page, as the line itself does not get narrower
+            // than what is in it.
+            columns: filterControls.implicitWidth + statusChips.implicitWidth + columnSpacing
+                     <= bookListPage.width - 2 * Theme.pageMargin ? 2 : 1
 
-            // Search field
-            TextField {
-                id: searchField
-                Layout.preferredWidth: 220
-                Layout.preferredHeight: Theme.controlHeight
-                topPadding: 6
-                bottomPadding: 6
-                font.pixelSize: Theme.fontSizeMedium
-                placeholderText: "\u{1F50D} " + Theme.tr("Search title / author...")
-                Material.accent: Theme.primary
-                onTextChanged: bookController.searchQuery = text
-            }
+            RowLayout {
+                id: filterControls
+                spacing: Theme.spacingSmall
 
-            // Year filter ComboBox
-            ComboBox {
-                id: yearCombo
-                Layout.preferredWidth: 90
-                Layout.preferredHeight: Theme.controlHeight
-                font.pixelSize: Theme.fontSizeSmall
-                Material.accent: Theme.primary
-
-                model: {
-                    var items = ["All"];
-                    var years = bookListPage.availableYears;
-                    for (var i = 0; i < years.length; i++)
-                        items.push(String(years[i]));
-                    return items;
+                // Search field
+                TextField {
+                    id: searchField
+                    Layout.preferredWidth: 220
+                    Layout.preferredHeight: Theme.controlHeight
+                    topPadding: 6
+                    bottomPadding: 6
+                    font.pixelSize: Theme.fontSizeMedium
+                    placeholderText: "\u{1F50D} " + Theme.tr("Search title / author...")
+                    Material.accent: Theme.primary
+                    // Typed on another page, it is still in force.
+                    Component.onCompleted: text = bookController.searchQuery
+                    onTextChanged: bookController.searchQuery = text
                 }
 
-                onCurrentTextChanged: {
-                    if (currentText === "All")
-                        bookController.filterYear = 0;
-                    else
-                        bookController.filterYear = parseInt(currentText);
+                FilterSelect {
+                    objectName: "yearFilter"
+                    Layout.preferredWidth: 120
+                    options: [{ value: 0, label: Theme.tr("All") }]
+                             .concat(bookListPage.availableYears.map(y => ({ value: y, label: String(y) })))
+                    value: bookController.filterYear
+                    onChosen: year => bookController.filterYear = year
                 }
-            }
 
-            // Start/Finish toggle — a segmented control, so it stays one object
-            // rather than two loose chips.
-            Rectangle {
-                Layout.preferredHeight: Theme.chipHeight
-                implicitWidth: modeRow.implicitWidth + Theme.spacingMedium
-                radius: height / 2
-                color: Theme.surfaceVariant
-                border.width: 1
-                border.color: Theme.outline
-                visible: yearCombo.currentText !== "All"
+                // Start/Finish toggle — a segmented control, so it stays one object
+                // rather than two loose chips.
+                Rectangle {
+                    Layout.preferredHeight: Theme.chipHeight
+                    implicitWidth: modeRow.implicitWidth + Theme.spacingMedium
+                    radius: height / 2
+                    color: Theme.surfaceVariant
+                    border.width: 1
+                    border.color: Theme.outline
+                    visible: bookController.filterYear !== 0
 
-                Row {
-                    id: modeRow
-                    anchors.centerIn: parent
-                    spacing: 2
+                    Row {
+                        id: modeRow
+                        anchors.centerIn: parent
+                        spacing: 2
 
-                    Repeater {
-                        model: [
-                            { key: "Start",  value: "start" },
-                            { key: "Finish", value: "finish" }
-                        ]
+                        Repeater {
+                            model: [
+                                { key: "Start",  value: "start" },
+                                { key: "Finish", value: "finish" }
+                            ]
 
-                        Rectangle {
-                            required property var modelData
-                            required property int index
+                            Rectangle {
+                                required property var modelData
+                                required property int index
 
-                            readonly property bool isSelected: bookController.filterYearMode === modelData.value
+                                readonly property bool isSelected: bookController.filterYearMode === modelData.value
 
-                            width: modeLabel.implicitWidth + Theme.spacingLarge
-                            height: 22
-                            radius: 11
-                            color: isSelected ? Theme.primary
-                                              : (modeMouse.containsMouse ? Theme.hover : "transparent")
+                                width: modeLabel.implicitWidth + Theme.spacingLarge
+                                height: 22
+                                radius: 11
+                                color: isSelected ? Theme.primary
+                                                  : (modeMouse.containsMouse ? Theme.hover : "transparent")
 
-                            Behavior on color { ColorAnimation { duration: Theme.durationFast } }
+                                Behavior on color { ColorAnimation { duration: Theme.durationFast } }
 
-                            Text {
-                                id: modeLabel
-                                anchors.centerIn: parent
-                                text: Theme.tr(modelData.key)
-                                color: parent.isSelected ? Theme.textOnPrimary : Theme.textSecondary
-                                font.pixelSize: Theme.fontSizeSmall - 1
-                                font.bold: parent.isSelected
-                            }
+                                Text {
+                                    id: modeLabel
+                                    anchors.centerIn: parent
+                                    text: Theme.tr(modelData.key)
+                                    color: parent.isSelected ? Theme.textOnPrimary : Theme.textSecondary
+                                    font.pixelSize: Theme.fontSizeSmall - 1
+                                    font.bold: parent.isSelected
+                                }
 
-                            MouseArea {
-                                id: modeMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: bookController.filterYearMode = modelData.value
+                                MouseArea {
+                                    id: modeMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: bookController.filterYearMode = modelData.value
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // Sort ComboBox
-            ComboBox {
-                id: sortCombo
-                Layout.preferredWidth: 160
-                Layout.preferredHeight: Theme.controlHeight
-                font.pixelSize: Theme.fontSizeSmall
-                Material.accent: Theme.primary
-
-                model: ListModel {
-                    id: sortModel
-                    ListElement { key: "Default";       value: "default" }
-                    ListElement { key: "Title A\u2192Z";    value: "title_asc" }
-                    ListElement { key: "Title Z\u2192A";    value: "title_desc" }
-                    ListElement { key: "Author A\u2192Z";   value: "author_asc" }
-                    ListElement { key: "Author Z\u2192A";   value: "author_desc" }
-                    ListElement { key: "Rating \u2193";     value: "rating_desc" }
-                    ListElement { key: "Newest";        value: "date_desc" }
-                    ListElement { key: "Oldest";        value: "date_asc" }
-                    ListElement { key: "Pages \u2193";      value: "pages_desc" }
+                FilterSelect {
+                    objectName: "sortOrder"
+                    Layout.preferredWidth: 160
+                    options: [
+                        { value: "default",     label: Theme.tr("Default") },
+                        { value: "title_asc",   label: Theme.tr("Title A\u2192Z") },
+                        { value: "title_desc",  label: Theme.tr("Title Z\u2192A") },
+                        { value: "author_asc",  label: Theme.tr("Author A\u2192Z") },
+                        { value: "author_desc", label: Theme.tr("Author Z\u2192A") },
+                        { value: "rating_desc", label: Theme.tr("Rating \u2193") },
+                        { value: "date_desc",   label: Theme.tr("Newest") },
+                        { value: "date_asc",    label: Theme.tr("Oldest") },
+                        { value: "pages_desc",  label: Theme.tr("Pages \u2193") }
+                    ]
+                    value: bookController.sortMode
+                    onChosen: mode => bookController.sortMode = mode
                 }
 
-                textRole: "key"
-                valueRole: "value"
-
-                displayText: Theme.tr(sortModel.get(currentIndex).key)
-
-                onActivated: bookController.sortMode = currentValue
+                // Takes the rest of the line, and puts the chips at its end.
+                Item { Layout.fillWidth: true }
             }
-
-            Item { Layout.fillWidth: true }
 
             // Status filter chips — each carries its own status colour when active,
             // so the filter row echoes the section headers below it.
             Row {
+                id: statusChips
                 spacing: Theme.spacingSmall
 
                 Repeater {
@@ -412,6 +405,7 @@ Item {
             clip: true
             contentWidth: width
             contentHeight: gridColumn.implicitHeight
+            visible: bookController.model.count > 0
             boundsBehavior: Flickable.StopAtBounds
 
             ScrollBar.vertical: PageScrollBar { page: bookListPage; flickable: gridFlickable }
@@ -505,36 +499,35 @@ Item {
                     delegate: bookCellDelegate
                 }
             }
+        }
 
-            // Empty state — distinguishes "you have no books" from "this filter
-            // matched nothing", because the fix is different in each case.
-            EmptyState {
-                anchors.centerIn: parent
-                width: parent.width
-                visible: bookController.model.count === 0
+        // Empty state — distinguishes "you have no books" from "this filter
+        // matched nothing", because the fix is different in each case.
+        EmptyState {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: bookController.model.count === 0
 
-                readonly property bool isFiltered: searchField.text !== ""
-                                                   || bookController.filterStatus !== ""
-                                                   || bookController.filterYear !== 0
+            readonly property bool isFiltered: bookController.searchQuery !== ""
+                                               || bookController.filterStatus !== ""
+                                               || bookController.filterYear !== 0
 
-                icon: isFiltered ? "qrc:/qt/qml/BookWorm/src/img/icons/library-view.svg"
-                                 : "qrc:/qt/qml/BookWorm/src/img/icons/add-book.svg"
-                title: isFiltered ? Theme.tr("No books match your search")
-                                  : Theme.tr("Your library is empty")
-                hint: isFiltered ? Theme.tr("Try a different search term, or clear the filters.")
-                                 : Theme.tr("Add your first book to start tracking what you read.")
-                actionText: isFiltered ? Theme.tr("Clear filters") : Theme.tr("Add Book")
-                onActionClicked: {
-                    if (isFiltered) {
-                        searchField.text = "";
-                        bookController.filterStatus = "";
-                        bookController.filterYear = 0;
-                        yearCombo.currentIndex = 0;
-                    } else {
-                        addDialog.mode = "add";
-                        addDialog.editData = null;
-                        addDialog.open();
-                    }
+            icon: isFiltered ? "qrc:/qt/qml/BookWorm/src/img/icons/library-view.svg"
+                             : "qrc:/qt/qml/BookWorm/src/img/icons/add-book.svg"
+            title: isFiltered ? Theme.tr("No books match your search")
+                              : Theme.tr("Your library is empty")
+            hint: isFiltered ? Theme.tr("Try a different search term, or clear the filters.")
+                             : Theme.tr("Add your first book to start tracking what you read.")
+            actionText: isFiltered ? Theme.tr("Clear filters") : Theme.tr("Add Book")
+            onActionClicked: {
+                if (isFiltered) {
+                    searchField.text = "";
+                    bookController.filterStatus = "";
+                    bookController.filterYear = 0;
+                } else {
+                    addDialog.mode = "add";
+                    addDialog.editData = null;
+                    addDialog.open();
                 }
             }
         }
@@ -556,7 +549,7 @@ Item {
             var data = bookController.getBookDetails(bookListPage.contextBookId);
             data["status"] = "reading";
             if (!data["startDate"])
-                data["startDate"] = new Date().toISOString().substring(0, 10);
+                data["startDate"] = Qt.formatDate(new Date(), "yyyy-MM-dd");
             bookController.updateBook(data);
         }
         onUpdatePageRequested: updatePageDialog.openFor(bookListPage.contextBookTitle,
@@ -587,50 +580,25 @@ Item {
     // A book can only be in one place, so a second open loan is refused rather
     // than silently ignored — most often because it was lent from another view
     // while this menu was open.
-    Dialog {
+    AppDialog {
         id: loanRefusedPopup
-        modal: true
-        anchors.centerIn: Overlay.overlay
         title: Theme.tr("Already on loan")
-        standardButtons: Dialog.Ok
-        Text {
-            text: Theme.tr("This book is already recorded as being with somebody.")
-            color: Theme.textOnSurface
-            font.pixelSize: Theme.fontSizeMedium
-        }
+        text: Theme.tr("This book is already recorded as being with somebody.")
+        cancelText: ""
+        acceptText: Theme.tr("Close")
     }
 
     // ═══════════════════════════════════════════════════
     // Delete Confirmation Dialog
     // ═══════════════════════════════════════════════════
-    Dialog {
+    AppDialog {
         id: deleteConfirmDialog
         title: Theme.tr("Delete Book")
-        modal: true
-        anchors.centerIn: parent
-        width: 360
-        standardButtons: Dialog.Cancel | Dialog.Yes
+        text: Theme.tr("Are you sure you want to delete") + " \"" + bookListPage.contextBookTitle + "\"?"
+        acceptText: Theme.tr("Delete")
+        destructive: true
 
-        Material.accent: Theme.primary
-
-        background: Rectangle {
-            radius: Theme.radiusMedium
-            color: Theme.surface
-            border.width: 1
-            border.color: Theme.divider
-        }
-
-        Text {
-            width: parent.width
-            text: Theme.tr("Are you sure you want to delete") + " \"" + bookListPage.contextBookTitle + "\"?"
-            color: Theme.textOnSurface
-            font.pixelSize: Theme.fontSizeMedium
-            wrapMode: Text.WordWrap
-        }
-
-        onAccepted: {
-            bookController.deleteBook(bookListPage.contextBookId);
-        }
+        onAccepted: bookController.deleteBook(bookListPage.contextBookId)
     }
 
     // ═══════════════════════════════════════════════════

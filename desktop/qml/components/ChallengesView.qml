@@ -64,10 +64,22 @@ Item {
             }
         }
 
+        EmptyState {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: challengesPage.challenges.length === 0
+            icon: "qrc:/qt/qml/BookWorm/src/img/icons/challenges.svg"
+            title: Theme.tr("No challenges yet")
+            hint: Theme.tr("Set a target — books, pages, or pages per day — and a deadline, and track how you are doing against it.")
+            actionText: Theme.tr("New challenge")
+            onActionClicked: challengeDialog.openNew()
+        }
+
         Flickable {
             id: scroller
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: challengesPage.challenges.length > 0
             contentWidth: width
             contentHeight: column.implicitHeight
             clip: true
@@ -91,17 +103,6 @@ Item {
                     accent: Theme.primary
                 }
                 Cards { model: challengesPage.past }
-
-                EmptyState {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.spacingXXL
-                    visible: challengesPage.challenges.length === 0
-                    icon: "qrc:/qt/qml/BookWorm/src/img/icons/challenges.svg"
-                    title: Theme.tr("No challenges yet")
-                    hint: Theme.tr("Set a target — books, pages, or pages per day — and a deadline, and track how you are doing against it.")
-                    actionText: Theme.tr("New challenge")
-                    onActionClicked: challengeDialog.openNew()
-                }
             }
         }
     }
@@ -126,27 +127,15 @@ Item {
         onSaved: challengesPage.loadChallenges()
     }
 
-    Dialog {
+    AppDialog {
         id: deleteConfirm
         objectName: "deleteConfirm"
         property var challenge: ({})
 
         title: Theme.tr("Delete challenge")
-        modal: true
-        width: 360
-        anchors.centerIn: parent
-        standardButtons: Dialog.Cancel | Dialog.Yes
-        Material.theme: Theme.isDark ? Material.Dark : Material.Light
-        Material.accent: Theme.primary
-        background: Panel { elevated: true }
-
-        Text {
-            width: parent.width
-            text: Theme.tr("Are you sure you want to delete") + " \"" + (deleteConfirm.challenge.name || "") + "\"?"
-            color: Theme.textOnSurface
-            font.pixelSize: Theme.fontSizeMedium
-            wrapMode: Text.Wrap
-        }
+        text: Theme.tr("Are you sure you want to delete") + " \"" + (challenge.name || "") + "\"?"
+        acceptText: Theme.tr("Delete")
+        destructive: true
 
         onAccepted: {
             bookController.deleteChallenge(challenge.id);

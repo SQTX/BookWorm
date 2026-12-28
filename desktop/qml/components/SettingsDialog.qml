@@ -45,11 +45,6 @@ Dialog {
         open();
     }
 
-    // Resolved once here rather than at each use site — the backup and restore
-    // pages both gate several controls on these.
-    readonly property bool canBackup:  backupManager.pgDumpPath() !== ""
-    readonly property bool canRestore: backupManager.psqlPath() !== ""
-
     readonly property var categories: [
         { key: "General",    icon: "qrc:/qt/qml/BookWorm/src/img/icons/settings.svg" },
         { key: "Appearance", icon: "qrc:/qt/qml/BookWorm/src/img/icons/library-view.svg" },
@@ -208,6 +203,7 @@ Dialog {
                                     focusPolicy: Qt.NoFocus
                                     hoverEnabled: false
                                     background: Item {}
+                                    padding: 0   // Else the icon gets what the padding leaves.
                                     width: 18
                                     height: 18
                                     icon.source: modelData.icon
@@ -812,21 +808,11 @@ Dialog {
                                     AppButton {
                                         variant: "primary"
                                         text: Theme.tr("Back Up Now")
-                                        enabledState: root.canBackup
                                         onClicked: {
                                             root.close();
                                             root.backupRequested();
                                         }
                                     }
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    visible: !root.canBackup
-                                    text: Theme.tr("pg_dump not found — backup unavailable")
-                                    color: Theme.error
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    wrapMode: Text.WordWrap
                                 }
                             }
                         }
@@ -857,20 +843,10 @@ Dialog {
                                     Layout.alignment: Qt.AlignRight
                                     variant: "danger"
                                     text: Theme.tr("Restore from Backup")
-                                    enabledState: root.canRestore
                                     onClicked: {
                                         root.close();
                                         root.restoreRequested();
                                     }
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    visible: !root.canRestore
-                                    text: Theme.tr("psql not found — restore unavailable")
-                                    color: Theme.error
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    wrapMode: Text.WordWrap
                                 }
                             }
                         }
@@ -1028,7 +1004,8 @@ Dialog {
                                     Rectangle {
                                         Layout.alignment: Qt.AlignVCenter
                                         width: 10; height: 10; radius: 5
-                                        color: syncManager.busy ? Theme.statusReading : Theme.statusRead
+                                        color: syncManager.busy ? Theme.statusReading
+                                             : syncManager.undecided ? Theme.priority : Theme.statusRead
 
                                         SequentialAnimation on opacity {
                                             running: syncManager.busy
@@ -1071,6 +1048,16 @@ Dialog {
                                     Layout.fillWidth: true
                                     height: 1
                                     color: Theme.divider
+                                }
+
+                                Text {
+                                    objectName: "undecided"
+                                    Layout.fillWidth: true
+                                    visible: syncManager.undecided
+                                    text: Theme.tr("Nothing is synchronised until you have chosen which library wins. “Sync now” asks again.")
+                                    color: Theme.textOnSurface
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    wrapMode: Text.WordWrap
                                 }
 
                                 Text {
@@ -1218,6 +1205,11 @@ Dialog {
                             function onFirstSyncDecisionRequired(localBooks, serverBooks) {
                                 firstSyncDialog.localBooks = localBooks
                                 firstSyncDialog.serverBooks = serverBooks
+                                // Asked from the Library as well, and a window inside
+                                // a closed one does not show. One that is closing is
+                                // still visible.
+                                if (!root.opened)
+                                    root.openCategory("Sync")
                                 firstSyncDialog.open()
                             }
                         }
@@ -1267,71 +1259,23 @@ Dialog {
     // different machines carry different identities, so "upload everything"
     // against a populated server produces a duplicate library rather than a
     // merge — and nothing here can tell the two situations apart.
-    Dialog {
+    AppDialog {
         id: firstSyncDialog
 
         property int localBooks: 0
         property int serverBooks: 0
 
-        anchors.centerIn: Overlay.overlay
-        width: 520
-        modal: true
+        width: 560
         closePolicy: Dialog.NoAutoClose
         title: Theme.tr("Which library should win?")
+        text: Theme.tr("The server already has %1 book(s) and this computer has %2. They cannot be matched automatically — books added on different machines get different identities, so uploading would create duplicates rather than merge.")
+                  .arg(serverBooks).arg(localBooks)
+        otherText: Theme.tr("Download from server")
+        acceptText: Theme.tr("Upload from here")
 
-        // Inset the body through the dialog's own padding rather than a margin
-        // on the text. Padding covers the footer's top edge too, so the buttons
-        // sit a consistent distance from the paragraph above them.
-        padding: Theme.spacingLarge
-        bottomPadding: 0   // the footer supplies its own, see below
-
-        contentItem: ColumnLayout {
-            spacing: Theme.spacingLarge
-
-            Text {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: Theme.textOnSurface
-                font.pixelSize: Theme.fontSizeMedium
-                text: Theme.tr("The server already has %1 book(s) and this computer has %2. They cannot be matched automatically — books added on different machines get different identities, so uploading would create duplicates rather than merge.")
-                          .arg(firstSyncDialog.serverBooks)
-                          .arg(firstSyncDialog.localBooks)
-            }
-        }
-
-        // An Item wrapping the row, not a bare RowLayout. A layout used directly
-        // as a footer is stretched to the dialog's edges and has nowhere to put
-        // margins — which is how the buttons ended up against the frame. The
-        // wrapper is what the dialog stretches; the row insets itself inside it.
-        footer: Item {
-            implicitHeight: firstSyncButtons.implicitHeight + Theme.spacingLarge * 2
-
-            RowLayout {
-                id: firstSyncButtons
-                anchors.fill: parent
-                anchors.margins: Theme.spacingLarge
-                spacing: Theme.spacingMedium
-
-                Item { Layout.fillWidth: true }
-
-                // Cancel first and focused: a wrong answer here silently doubles
-                // a library, and the user knows which side is authoritative.
-                AppButton {
-                    variant: "outline"
-                    text: Theme.tr("Cancel")
-                    onClicked: { syncManager.resolveFirstSync("cancel"); firstSyncDialog.close() }
-                }
-                AppButton {
-                    variant: "outline"
-                    text: Theme.tr("Download from server")
-                    onClicked: { syncManager.resolveFirstSync("download"); firstSyncDialog.close() }
-                }
-                AppButton {
-                    text: Theme.tr("Upload from here")
-                    onClicked: { syncManager.resolveFirstSync("upload"); firstSyncDialog.close() }
-                }
-            }
-        }
+        onRejected: syncManager.resolveFirstSync("cancel")
+        onOtherChosen: { syncManager.resolveFirstSync("download"); close(); }
+        onAccepted: syncManager.resolveFirstSync("upload")
     }
 
     // ── Small pieces used only by this dialog ──

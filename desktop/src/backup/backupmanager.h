@@ -14,66 +14,51 @@ class BackupManager : public QObject
 public:
     explicit BackupManager(QObject *parent = nullptr);
 
-    // Absolute path to pg_dump, or an empty string when it cannot be found.
-    // Exposed so the UI can explain why backup is unavailable instead of failing later.
-    Q_INVOKABLE QString pgDumpPath() const;
-
-    // Absolute path to psql, or empty when it cannot be found.
-    Q_INVOKABLE QString psqlPath() const;
-
     // Directory the app writes safety backups into. Created on demand.
     Q_INVOKABLE QString safetyBackupDir() const;
 
-    // Writes a complete archive to filePath. Emits backupFinished with a message
-    // describing what happened, and returns the same success value.
+    // Writes a ZIP holding a copy of the library, the covers and a manifest. A file
+    // already at filePath is replaced only by an archive that passed its check.
+    // Emits backupFinished with a message describing what happened, and returns the
+    // same success value.
     Q_INVOKABLE bool backupTo(const QString &filePath);
 
-    // Validates an archive and trial-loads it into a scratch database to find out
-    // what it holds. Never touches the live database. Returns:
+    // Whether an archive can be restored, and what is in it. Touches nothing but a
+    // temporary directory. Returns:
     //   valid (bool), error (QString), bookCount (int), hasCovers (bool)
     Q_INVOKABLE QVariantMap inspectArchive(const QString &filePath);
 
-    // Replaces the current database with the archive's contents. Takes a safety
-    // backup first and refuses to proceed if that fails.
-    Q_INVOKABLE bool restoreFrom(const QString &filePath);
+    // Replaces the library with that of an archive, made by this version or by 1.9
+    // and earlier. All of it or nothing: whenever this fails, the library and its
+    // covers are as they were. A backup of the present library is made first, into
+    // safetyBackupDir(), and without it nothing is replaced; only a library with
+    // nothing in it can do without. Emits restoreStarted, and restoreFinished once,
+    // as backupTo() does.
+    Q_INVOKABLE bool restoreFrom(const QString &filePath, bool withSafetyBackup = true);
 
 signals:
     void backupFinished(bool ok, const QString &message);
+    void restoreStarted();
+    // The library is another one now. Emitted before restoreFinished, so that
+    // whoever keeps a part of it in memory reads it again before the window hears.
+    void libraryReplaced();
     void restoreFinished(bool ok, const QString &message);
 
 private:
-    QString locatePgDump() const;
-    QString locatePsql() const;
-    QString locateCreatedb() const;
-    QString locateDropdb() const;
-
-    // Host/port/user, passed explicitly to every libpq tool. The app can be launched
-    // from Finder, where none of the PG* variables a terminal shell provides exist —
-    // relying on ambient defaults works in development and fails for the user.
-    QStringList connectionArgs() const;
-
-    bool runProcess(const QString &program, const QStringList &arguments, QString *errorOut);
-    bool copyCovers(const QString &coversDir, QVariantList *entries, int *missing);
+    // On failure `error` says why, and `uncopied` names the cover if it was one.
+    bool copyCovers(const QString &coversDir, QVariantList *entries, int *missing,
+                    QString *uncopied, QString *error);
     bool writeManifest(const QString &path, const QVariantList &covers, int missing);
-    bool verifyArchive(const QString &zipPath, int expectedCovers, QString *errorOut);
-
-    // Best-effort cleanup of a scratch database created for inspection. Never fatal —
-    // "--if-exists" means this is safe to call whether or not the database was ever
-    // created, including on early-exit paths.
-    void dropScratchDatabase(const QString &name);
-
-    // Opens a short-lived QSqlDatabase connection under a name distinct from the
-    // application's default connection, counts books, then closes and removes it.
-    int scratchBookCount(const QString &name);
-
-    // Copies each covers/<id>.<ext> found under unpackedDir into
-    // <AppDataLocation>/covers and points the matching book at it. Never aborts on a
-    // per-file failure — the database is already restored by the time this runs, so a
-    // bad cover must only be counted, not allowed to look like the whole restore failed.
-    void restoreCoversFromArchive(const QString &unpackedDir, int *restored, int *failed);
-
-    QString m_pgDumpPath;
-    QString m_psqlPath;
-    QString m_createdbPath;
-    QString m_dropdbPath;
+    // The steps of a restore. `error` is a message for the user; the log has more.
+    bool restore(const QString &filePath, bool withSafetyBackup, QString *message);
+    bool unpack(const QString &archive, const QString &directory, QString *error);
+    // Makes the library in an unpacked archive, of either kind, into a complete file
+    // of the current schema at outPath, and counts its books.
+    bool buildLibrary(const QString &unpackedDir, const QString &outPath, qint64 *books, QString *error);
+    // Puts the contents of that file in the place of the live ones.
+    bool replaceContents(const QString &builtPath, QString *error);
+    // Copies covers/<id>.<ext> into the application's data and points the books at
+    // them. The library is already restored by then, so what cannot be copied is
+    // only counted.
+    void restoreCovers(const QString &unpackedDir, int *restored, int *failed);
 };

@@ -44,6 +44,10 @@ QtObject {
         return Translations.seriesCount(count, language);
     }
 
+    function backupMessage(message) {
+        return Translations.backupMessage(message, language);
+    }
+
     function getMonthLabels() {
         return Translations.monthLabels(language);
     }

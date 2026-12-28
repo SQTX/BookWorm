@@ -7,6 +7,7 @@
 #include <QString>
 
 #include <functional>
+#include <memory>
 #include <vector>
 
 /**
@@ -57,8 +58,9 @@ public:
     /** Forget the tokens locally and tell the server to revoke the session. */
     void logOut(Callback done = nullptr);
 
-    /** Take tokens read elsewhere — the Keychain is read off the main thread. */
-    void adoptTokens(const QString &access, const QString &refresh);
+    /** Take tokens read elsewhere — the Keychain is read off the main thread.
+     *  @p email says where the ones that replace them are to be stored. */
+    void adoptTokens(const QString &email, const QString &access, const QString &refresh);
 
     /**
      * A session exists while a refresh token does.
@@ -72,6 +74,14 @@ public:
     bool hasSession() const { return !m_refreshToken.isEmpty() || !m_accessToken.isEmpty(); }
     QString account() const { return m_email; }
 
+    /** Whose session it is, before its tokens are here: signing out then still
+     *  empties the Keychain. */
+    void setAccount(const QString &email) { m_email = email; }
+
+    /** Another number for every session: it changes when one is taken over, and
+     *  when it ends. What was started under the old number is about the old one. */
+    quint64 session() const { return m_session; }
+
     /**
      * True while a token rotation is in flight.
      *
@@ -79,7 +89,7 @@ public:
      * cost the user their session: the server has issued a new refresh token
      * and this process is about to exit without having stored it.
      */
-    bool isRefreshing() const { return m_refreshing; }
+    bool isRefreshing() const { return m_refreshWaiters != nullptr; }
 
     /**
      * Authenticated request.
@@ -115,6 +125,16 @@ public:
      */
     void getBytes(const QString &path, std::function<void(const QByteArray &)> done);
 
+    /**
+     * Forget the four kinds of request above that are still under way: their
+     * callers hear nothing more, and what waits for a token is not sent.
+     *
+     * Signing in is not affected, and a rotation under way finishes and is
+     * stored. The server has retired the old token by then, so losing the new
+     * one would sign the user out.
+     */
+    void abandonRequests() { ++m_round; }
+
 signals:
     /** The refresh token was rejected. The user has to log in again — which
      *  also happens when the server detects a replayed token and revokes every
@@ -125,9 +145,24 @@ signals:
      *  offline. */
     void sessionExpired();
 
+    /** The rotation of this session has ended, whatever came of it. A new token
+     *  has been handed to the Keychain queue by then. */
+    void rotationFinished();
+
 private:
     void send(const QByteArray &verb, const QString &path, const QJsonObject &body,
               Callback done, bool allowRetry);
+    /** Answer an authenticated request that has no session to be sent with. */
+    void refuse(Callback done);
+    /** @p done, unless the request is abandoned before it has an answer. */
+    template <typename Done>
+    Done unlessAbandoned(Done done) const
+    {
+        return [this, round = m_round, done](const auto &answer) {
+            if (round == m_round && done)
+                done(answer);
+        };
+    }
     /** Issue the request as it stands, with whatever token is currently held. */
     void dispatch(const QByteArray &verb, const QString &path, const QJsonObject &body,
                   Callback done, bool allowRetry);
@@ -148,6 +183,11 @@ private:
      */
     void withFreshToken(std::function<void(bool)> then);
 
+    /** From here on it is another session, or none. */
+    void beginSession();
+    /** Tell this server to revoke a token that is not kept. */
+    void revoke(const QString &server, const QString &refreshToken);
+
     void storeTokens(const QJsonObject &tokens);
     void clearTokens();
 
@@ -165,6 +205,10 @@ private:
     /** When the held access token stops being accepted, read from its own `exp`
      *  claim. Invalid when unknown, which falls back to the 401 path. */
     QDateTime m_accessExpiry;
-    bool m_refreshing = false;
-    std::vector<std::function<void(bool)>> m_refreshWaiters;
+    quint64 m_session = 0;
+    /** Requests of an earlier round than this one have been abandoned. */
+    quint64 m_round = 0;
+    using Waiters = std::vector<std::function<void(bool)>>;
+    /** Who waits for the rotation of this session; null while there is none. */
+    std::shared_ptr<Waiters> m_refreshWaiters;
 };

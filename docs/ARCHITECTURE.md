@@ -17,22 +17,21 @@ see [`INSTALL-DESKTOP.md`](INSTALL-DESKTOP.md) or [`INSTALL-FULL.md`](INSTALL-FU
 │  desktop/           │        │  server/             │        │  ios/            │
 │  Qt6 C++/QML, macOS │◄──────►│  Node + Fastify      │◄──────►│  SwiftUI, iPhone │
 │                     │  /v1/  │  PostgreSQL          │  /v1/  │                  │
-│  local PostgreSQL   │  sync  │                      │  REST  │  no local library│
-│  `wormbook`         │        │  `bookworm` (its own)│        │                  │
+│  one SQLite file    │  sync  │  `bookworm`          │  REST  │  no local library│
+│  `library.sqlite`   │        │                      │        │                  │
 └─────────────────────┘        └──────────────────────┘        └──────────────────┘
      curates a library              holds the networked copy         records reading
 ```
 
 **`desktop/`** — the whole application. Adding books, editing metadata, covers,
-quotes, highlights, statistics, challenges, backups. It owns a PostgreSQL
-database on the same machine and **works completely without a server**; sync is
-off by default and says nothing about it.
+quotes, highlights, statistics, challenges, backups. It keeps the library in one
+SQLite file and **works completely without a server**; sync is off by default and
+says nothing about it.
 
 **`server/`** — a single-user API. It exists so a second device can exist. It
-has its **own** database, deliberately not the desktop's: the ownership
-migration adds a `NOT NULL user_id` the desktop knows nothing about, so pointing
-the server at `wormbook` would stop the desktop being able to insert a book.
-`npm run migrate` refuses to run against `wormbook` for that reason.
+keeps its data in PostgreSQL, with a schema of its own. `npm run migrate` refuses
+to run against a database called `wormbook`: that is where version 1.9 of the
+desktop kept its library, and it may still be somebody's way back.
 
 **`ios/`** — one screen, one job: move the page count on books being read. It
 holds no library of its own, writes one field through one endpoint, and
@@ -44,7 +43,7 @@ design decision rather than an accident:
 | | desktop | iOS |
 | --- | --- | --- |
 | Protocol | `/v1/sync` — whole-library exchange | plain REST — `/v1/books`, `/v1/books/:id/progress` |
-| Local store | full PostgreSQL copy | a cache and a small write queue |
+| Local store | the full library, in SQLite | a cache and a small write queue |
 | Offline | fully usable | reads from cache, queues writes |
 | Identity of a row | `uuid`, minted by whichever client created it | `id`, the server's integer |
 
@@ -53,14 +52,16 @@ design decision rather than an accident:
 ## 2. The desktop application
 
 ```
-User → QML signal → BookController (Q_INVOKABLE) → DatabaseManager → PostgreSQL
+User → QML signal → BookController (Q_INVOKABLE) → DatabaseManager → library.sqlite
                                                  ↓
                                    BookModel::setBooks() → QML bindings → UI
 ```
 
-- **DatabaseManager** — singleton. One connection, all SQL, and idempotent
-  schema migrations that run on every launch (`ALTER TABLE … ADD COLUMN IF NOT
-  EXISTS`). There is no migration tool; the schema catches up by itself.
+- **Library** (`src/database/library.*`) — the file: where it is, how it is
+  opened, every table, and the version of the schema.
+- **DatabaseManager** — singleton. The one connection to it, and the queries of
+  the interface. Loans, achievements and sync have their own, on the same
+  connection.
 - **Book** — a plain struct, 25 fields.
 - **BookModel** — `QAbstractListModel`, 23 roles. The Library grid uses several
   of these at once: a priority model and one per status, so the page can render
@@ -70,8 +71,11 @@ User → QML signal → BookController (Q_INVOKABLE) → DatabaseManager → Pos
 - **StatisticsProvider** — every statistic is a SQL query, not a loop over the
   model; year filtering happens in the database.
 - **SyncManager** — everything network. Off unless configured.
-- **BackupManager** — `pg_dump` + covers + manifest, zipped and verified before
-  it reaches the destination.
+- **BackupManager** — a copy of the library + covers + manifest, zipped and read
+  back before it reaches the destination; and the way back from such a ZIP.
+- **DumpImporter** — reads the PostgreSQL dump in a backup of version 1.9 or
+  earlier, without PostgreSQL.
+- **FirstStart** — keeps sync paused until the user has chosen a library.
 - **AchievementManager** — 39 definitions as data, each a metric and a target,
   re-measured whenever the library changes. Earning and announcing are
   separate columns, because they come apart: a book finished on the phone is
@@ -84,6 +88,62 @@ User → QML signal → BookController (Q_INVOKABLE) → DatabaseManager → Pos
   read, or still being read. Local, and for a different reason than
   achievements — a loan is primary data that exists nowhere else, and the ZIP
   backup is what makes keeping it on one machine safe.
+
+### The library file
+
+`library.sqlite` in `~/Library/Application Support/sqtx/BookWorm`.
+`BOOKWORM_PROFILE` gives a run a data directory of its own, and so its own library;
+`BOOKWORM_DB_FILE` names another file.
+
+- **Version.** `PRAGMA user_version` holds the schema's, now 1. A change to the
+  schema is a new numbered step in `library.cpp`, run in a transaction together
+  with the new number. A file from a newer version is recognised before SQLite
+  opens it, and left exactly as it is.
+- **One file, no WAL.** The journal mode is `DELETE`, so everything is in
+  `library.sqlite`; a `library.sqlite-journal` exists only while something is being
+  written, or after a crash. A file that another tool has switched to WAL is
+  switched back.
+- **Transactions.** `BookWorm::Transaction` (`transaction.h`) wraps every write that
+  is more than one statement. It takes the write lock at once; one inside another is
+  a savepoint. After an error that is not simply a refused row, stop: SQLite may have
+  rolled back by itself, and the next statement would be stored on its own.
+- **Days and instants.** Instants are UTC text with milliseconds, always in the same
+  form, because they are compared as text. "Today" comes from the application as a
+  local date, never from SQL, where it would be the date in UTC.
+- **Limits** are `CHECK (length(…) <= n)`, since SQLite ignores the number in
+  `VARCHAR(n)` and the server does not. Foreign keys are switched on when the file is
+  opened.
+- **Names** are sorted in C++ by the rules of the interface language
+  (`nameorder.h`). SQLite would put "Łódź" after "Zoo".
+
+### The first start
+
+A new file has no `chosen` row in `library_info`, and the window asks: a new library,
+or one from a backup. Until that row is stored, sync is paused, no automatic backup is
+made and the pages are disabled. Without the pause, an empty library would meet the
+server with the settings of the one the user is about to load. A restore pauses sync
+too, because an exchange under way names books by ids that may be other books
+afterwards.
+
+### Backup and restore
+
+| Archive | Library in it |
+| --- | --- |
+| This version (`"format": 2` in the manifest) | `library.sqlite`, made with `VACUUM INTO` |
+| 1.9 and earlier | `database.sql`, written by `pg_dump` |
+
+Both have `covers/<book id>.<ext>` and `manifest.json`. `VACUUM INTO` refuses to run
+while any query is unfinished, so a query left open anywhere stops every backup.
+
+Either kind first becomes a complete library file of the current schema in a temporary
+directory, and is checked there. Then comes the safety backup, and only then are the
+contents of the live library replaced, in one transaction. A failure at any point
+leaves the library as it was. Of a dump, only the `COPY` blocks are read; one that is
+cut short or has a value that cannot be read is an error, not a partial library.
+
+Covers go back to where they came from: those that sync had downloaded into `covers`,
+those the user had chosen into `restored-covers`. The folder decides what sync does
+with them; see rule 5.
 
 ### Sync on the desktop, in order
 
@@ -152,7 +212,8 @@ scrolling cannot rewrite a page.
 Every synced row carries two timestamps and they answer different questions.
 
 - **`updated_at`** — server time. It drives the **pull cursor**: "give me
-  everything that changed after this".
+  everything that changed after this". The desktop does not use one: it always asks
+  for everything.
 - **`client_updated_at`** — when the *user* made the edit. It decides
   **last-write-wins**, and both sides apply the same comparison.
 
@@ -163,11 +224,17 @@ Three consequences, each of which has bitten:
    as the row they already hold. Nothing errors. This is what made a book
    starred on the phone never appear on the Mac.
 2. A local edit that moves neither is never even selected for the push
-   (`WHERE client_updated_at > cursor`). This is what made the Mac's edits never
+   (`WHERE client_updated_at >= cursor`). This is what made the Mac's edits never
    reach the phone — forty-seven of them, silently.
 3. Therefore: **every local write stamps `client_updated_at`; the sync apply
    path never does.** A row from the server keeps the edit time it came with, or
-   both sides stop agreeing about who won.
+   both sides stop agreeing about who won. Tags have one exception, in rule 2.
+
+The **desktop's own cursor** (`sync/cursor`) selects what to push. It is this Mac's
+time from just before the rows were collected, because it is compared with times this
+Mac wrote. It used to be the server's time, and with the server's clock ahead, edits
+were never sent. A cursor later than now is not trusted: everything is sent once, and
+the server keeps what is newer.
 
 ### Rule 2 — rows are matched by `uuid`, never by `id`
 
@@ -176,6 +243,12 @@ travels with it. This is also why two libraries that both already hold data
 **cannot be merged automatically**: the same book added on two machines has two
 uuids, and nothing can distinguish that from two different books. The desktop
 asks the user which side wins rather than guessing.
+
+**A tag is the exception: it is its name.** The server keeps one row per tag name,
+deleted or not. A tag made on both sides, or deleted and made again here, would have
+two uuids for good, so the desktop takes over the uuid the server has for that name.
+A deletion counts only when it is newer than the tag. A tag that is newer here than on
+the server gets a new edit time while doing so, so that the next push carries it.
 
 ### Rule 3 — progress is not a field, it is an operation
 
@@ -212,13 +285,14 @@ Covers deduplicate, so two books routinely share one file. Both sides treat
 Both can take arbitrarily long, and one of them can put a system dialog in front
 of the user. The desktop once failed to draw its window at all because a
 Keychain read on the main thread was waiting behind a panel nobody could see.
-The desktop reads it on a worker thread with interaction refused; iOS reads it
-off the main actor.
+The desktop reads it on a worker thread, where the panel may wait for its answer;
+iOS reads it off the main actor.
 
-Practical consequence on both platforms: **the app is unsigned or personally
-signed, so every rebuild is a new identity and the stored token is unreadable.
-Reconnecting once after a rebuild is a normal path, not an error** — and both
-apps word it that way.
+On the Mac, a build without a signing certificate is a new identity to macOS, so
+after a rebuild the system may ask once whether it may read the stored token.
+"Always Allow" is enough; there is no need to connect again. On the iPhone, a
+rebuild can reinstall the app and take the token with it. Signing in again is then
+a normal path, not an error, and the app words it that way.
 
 ### Rule 7 — a failed write stays queued; a refused one does not
 
@@ -252,7 +326,12 @@ books ──┬── book_tags ── tags
 `book_loans` and `achievements_unlocked` exist only in the desktop database and
 never cross the wire: the first because the phone has nowhere to show it, the
 second because it is recomputable from the library and each client does so on
-its own.
+its own. The desktop also has `sync_tombstones`, the deletions still to be sent, and
+`library_info`, which belongs to the file and not to the library: a restore leaves it
+alone.
+
+The desktop sends quotes, highlights and challenges, but does not take them from the
+server. A library filled by sync alone therefore lacks them; a backup has them.
 
 Book fields: `title`, `author`, `genre`, `pageCount`, `startDate`, `endDate`,
 `rating` (1–6), `status` (`reading` | `read` | `planned` | `abandoned`),

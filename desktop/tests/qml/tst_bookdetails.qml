@@ -284,6 +284,18 @@ Item {
             compare(page.calls, []);
         }
 
+        // After a restore the number of the book may be another book's.
+        function test_an_abandoned_page_saves_nothing() {
+            var view = details.createObject(page);
+            waitForRendering(view);
+            mouseClick(part(view, "tab-notes"));
+            part(view, "noteText").text = "abc";
+            view.abandon();
+            view.destroy();
+            wait(0);
+            compare(page.calls, []);
+        }
+
         function test_a_failed_finish_keeps_the_review() {
             var view = make();
             var dialog = part(view, "markAsReadDialog");
@@ -292,7 +304,7 @@ Item {
             var field = name => findChild(dialog.contentItem, name);
             field("finishReview").text = "good";
             mouseClick(field("star-5"));
-            var ok = findChild(dialog.footer, "finishButtons").standardButton(DialogButtonBox.Ok);
+            var ok = findChild(dialog.contentItem, "dialogAccept");
             page.refusal = "Failed to update book";
             mouseClick(ok);
             compare(page.calls, ["read 5 good"]);

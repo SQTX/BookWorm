@@ -2,6 +2,7 @@
 #include "syncrepository.h"
 #include "keychain.h"
 #include "../database/databasemanager.h"
+#include "../database/library.h"
 
 #include <QFileInfo>
 #include <memory>
@@ -21,10 +22,11 @@ constexpr const char *KEY_ENABLED = "sync/enabled";
 constexpr const char *KEY_URL = "sync/serverUrl";
 constexpr const char *KEY_EMAIL = "sync/email";
 constexpr const char *KEY_CURSOR = "sync/cursor";
+constexpr const char *KEY_UNDECIDED = "sync/undecided";
 
 /** Held between the decision prompt and the user's answer. */
 QJsonObject g_pendingServerChanges;
-QString g_pendingServerTime;
+QDateTime g_pendingSince;   // When they were asked for.
 
 /**
  * How long shutdown waits for an exchange. Long enough for a slow connection,
@@ -135,7 +137,8 @@ SyncManager::SyncManager(QObject *parent)
     // especially — waits until the interface exists.
     if (m_enabled && !m_email.isEmpty()) {
         m_api.setBaseUrl(m_serverUrl);
-        setStatus(tr("Connected"));
+        m_api.setAccount(m_email);
+        setStatus(idleStatus());
     } else {
         setStatus(QString());
     }
@@ -153,6 +156,8 @@ void SyncManager::loadSettings()
     m_enabled = s.value(QString::fromLatin1(KEY_ENABLED), false).toBool();
     m_serverUrl = s.value(QString::fromLatin1(KEY_URL)).toString();
     m_email = s.value(QString::fromLatin1(KEY_EMAIL)).toString();
+    // Missing in the settings of 1.9, whose library has been exchanged already.
+    m_undecided = s.value(QString::fromLatin1(KEY_UNDECIDED), false).toBool();
 }
 
 void SyncManager::saveSettings()
@@ -163,6 +168,7 @@ void SyncManager::saveSettings()
     // The address and the login live here; the tokens never do — QSettings on
     // macOS is a plaintext plist.
     s.setValue(QString::fromLatin1(KEY_EMAIL), m_email);
+    s.setValue(QString::fromLatin1(KEY_UNDECIDED), m_undecided);
     emit configChanged();
 }
 
@@ -174,15 +180,15 @@ QDateTime SyncManager::cursor() const
                          : QDateTime::fromString(iso, Qt::ISODateWithMs);
 }
 
-void SyncManager::setCursor(const QString &serverTime)
+void SyncManager::setCursor(const QDateTime &collected)
 {
-    // Always the server's clock. A cursor taken from this machine's would skip
-    // every row written in the gap if the two disagree by even a second — and
-    // skip it permanently, because the next pull starts after it.
-    if (serverTime.isEmpty())
-        return;
+    // By this machine's clock, never the server's. It is not the cursor of
+    // docs/API.md, which a client sends as `since`: nothing is, and every answer
+    // brings everything. This one chooses which rows here have been edited since
+    // they were last sent, and those carry the time of this clock. When it lies in
+    // the future, pushAndPull() does not trust it.
     QSettings s;
-    s.setValue(QString::fromLatin1(KEY_CURSOR), serverTime);
+    s.setValue(QString::fromLatin1(KEY_CURSOR), BookWorm::Library::instant(collected));
 }
 
 void SyncManager::setStatus(const QString &status, bool busy)
@@ -192,14 +198,60 @@ void SyncManager::setStatus(const QString &status, bool busy)
     emit statusChanged();
 }
 
+QString SyncManager::idleStatus() const
+{
+    if (!m_enabled)
+        return QString();
+    return m_undecided ? tr("Connected — not synchronised") : tr("Connected");
+}
+
+void SyncManager::decided()
+{
+    m_undecided = false;
+    saveSettings();
+}
+
 int SyncManager::pendingDeletions() const
 {
     return m_repo ? m_repo->pendingTombstones().size() : 0;
 }
 
+void SyncManager::setPaused(bool paused)
+{
+    if (paused == m_paused)
+        return;
+    m_paused = paused;
+    emit pausedChanged();
+
+    if (paused) {
+        m_api.abandonRequests();
+        if (m_busy) {
+            setStatus(idleStatus());
+            emit syncFinished(false, tr("Synchronisation is paused"));
+        }
+        return;
+    }
+
+    // What the pause held back or broke off. A session still being read has an
+    // exchange waiting for it already.
+    if (m_deciding)
+        decideFirstSync();
+    else if (m_enabled && m_api.hasSession())
+        syncSoon();
+    else if (m_enabled && !m_sessionReading)
+        syncOnStart();
+}
+
 void SyncManager::connectToServer(const QString &url, const QString &email,
                                   const QString &password)
 {
+    if (m_paused) {
+        emit syncFinished(false, tr("Synchronisation is paused"));
+        return;
+    }
+
+    // What is under way is about the server and the account of before.
+    m_api.abandonRequests();
     m_serverUrl = url;
     m_email = email;
     m_api.setBaseUrl(url);
@@ -215,6 +267,9 @@ void SyncManager::connectToServer(const QString &url, const QString &email,
         }
 
         m_enabled = true;
+        // Before anything else can start an exchange, and kept if the application
+        // quits before there is an answer.
+        m_undecided = true;
         saveSettings();
         decideFirstSync();
     });
@@ -222,19 +277,28 @@ void SyncManager::connectToServer(const QString &url, const QString &email,
 
 void SyncManager::decideFirstSync()
 {
+    m_deciding = true;
+    if (m_paused) {
+        setStatus(idleStatus());   // Asked when the pause ends.
+        return;
+    }
     setStatus(tr("Checking the server…"), true);
 
     // A full pull, cursor-free. It answers both "what is there" and "what do we
     // need", so the decision costs no extra request.
-    m_api.get(QStringLiteral("/v1/sync"), [this](const ApiClient::Response &res) {
+    m_api.get(QStringLiteral("/v1/sync"),
+              [this, asked = QDateTime::currentDateTimeUtc()](const ApiClient::Response &res) {
+        m_deciding = false;
         if (!res.ok) {
+            if (stopSignedOut())
+                return;
             setStatus(tr("Could not read the server: %1").arg(res.error));
             emit syncFinished(false, m_status);
             return;
         }
 
         g_pendingServerChanges = res.body.value("changes").toObject();
-        g_pendingServerTime = res.body.value("serverTime").toString();
+        g_pendingSince = asked;
 
         // Live rows only. A pull returns tombstones too — that is the point of
         // them — but a server holding nothing except deletions is empty as far
@@ -248,13 +312,18 @@ void SyncManager::decideFirstSync()
                 ++serverBooks;
         }
         const int localBooks = m_repo->bookCount();
+        if (localBooks < 0) {
+            stopUnreadable();
+            return;
+        }
 
         if (localBooks > 0 && serverBooks == 0) {
             performUpload();
         } else if (localBooks == 0 && serverBooks > 0) {
             performDownload();
         } else if (localBooks == 0 && serverBooks == 0) {
-            setCursor(g_pendingServerTime);
+            decided();
+            setCursor(g_pendingSince);
             setStatus(tr("Connected"));
             emit syncFinished(true, tr("Connected. Nothing to synchronise yet."));
         } else {
@@ -262,6 +331,7 @@ void SyncManager::decideFirstSync()
             // different UUIDs, so nothing here can tell whether these are the
             // same library twice or two different ones — and guessing wrong
             // silently doubles it.
+            m_deciding = true;
             setStatus(tr("Waiting for a decision"));
             emit firstSyncDecisionRequired(localBooks, serverBooks);
         }
@@ -270,20 +340,28 @@ void SyncManager::decideFirstSync()
 
 void SyncManager::resolveFirstSync(const QString &choice)
 {
+    // The question is asked again after the pause, about the library of then.
+    // While the server is being read there is no question to answer.
+    if (m_paused || !m_deciding || m_busy)
+        return;
+    m_deciding = false;
+
     if (choice == QLatin1String("upload")) {
         performUpload();
     } else if (choice == QLatin1String("download")) {
         performDownload();
     } else {
-        // Cancel leaves both sides exactly as they were. The session stays, so
-        // the user can decide later without signing in again.
-        setStatus(tr("Connected — not synchronised"));
+        // Cancel leaves both sides exactly as they were, and nothing is exchanged
+        // until syncNow() has asked again. The session stays, so the user can
+        // decide later without signing in again.
+        setStatus(idleStatus());
         emit syncFinished(false, tr("Cancelled. Nothing was changed."));
     }
 }
 
 void SyncManager::performUpload()
 {
+    decided();   // Should it fail, the next exchange sends everything as well.
     setStatus(tr("Uploading your library…"), true);
 
     // Covers first, and collectAll() only afterwards, so the hashes the upload
@@ -293,33 +371,76 @@ void SyncManager::performUpload()
     uploadCovers([this]() { sendWholeLibrary(); });
 }
 
+void SyncManager::stopUnreadable()
+{
+    logSync(QStringLiteral("the library could not be read; nothing was sent"));
+    setStatus(tr("The library could not be read"));
+    // Later, as every other end of an exchange: syncOnQuit() waits for the
+    // signal only once it has started the exchange.
+    QTimer::singleShot(0, this, [this, message = m_status]() { emit syncFinished(false, message); });
+}
+
+bool SyncManager::stopSignedOut()
+{
+    if (m_api.hasSession())
+        return false;
+    setStatus(tr("Signed out — sign in again"));
+    emit syncFinished(false, m_status);
+    return true;
+}
+
 void SyncManager::sendWholeLibrary()
 {
-    const QJsonObject batch = m_repo->collectAll();
+    bool failed = false;
+    const QDateTime collected = QDateTime::currentDateTimeUtc();   // Edits from now on go next time.
+    const QJsonObject batch = m_repo->collectAll(&failed);
+    if (failed) {
+        stopUnreadable();
+        return;
+    }
     const int books = batch.value("books").toArray().size();
 
     // Same endpoint as an incremental push, on purpose. A separate bootstrap
     // path would run once per installation and therefore never be debugged.
-    m_api.post(QStringLiteral("/v1/sync"), batch, [this, books](const ApiClient::Response &res) {
+    m_api.post(QStringLiteral("/v1/sync"), batch, [this, books, collected](const ApiClient::Response &res) {
         if (!res.ok) {
+            if (stopSignedOut())
+                return;
             setStatus(tr("Upload failed: %1").arg(res.error));
             emit syncFinished(false, m_status);
             return;
         }
 
-        setCursor(res.body.value("serverTime").toString());
+        setCursor(collected);
         setStatus(tr("Connected"));
         emit syncFinished(true, tr("Sent %n book(s) to the server.", nullptr, books));
     });
+}
+
+int SyncManager::applyFromServer(const QJsonObject &changes)
+{
+    const bool empty = m_repo->bookCount() == 0;
+    const int written = m_repo->applyChanges(changes);
+    if (empty && written > 0 && m_repo->bookCount() > 0)
+        emit firstBooksArrived();
+    return written;
 }
 
 void SyncManager::performDownload()
 {
     setStatus(tr("Downloading…"), true);
 
-    const int written = m_repo->applyChanges(g_pendingServerChanges);
-    setCursor(g_pendingServerTime);
+    const int written = applyFromServer(g_pendingServerChanges);
     g_pendingServerChanges = {};
+    if (written < 0) {
+        logSync(QStringLiteral("download: the changes could not be stored"));
+        setStatus(tr("The changes from the server could not be saved"));
+        emit syncFinished(false, m_status);
+        return;
+    }
+    // Only now: an exchange after a failure would send the library from here.
+    decided();
+    setCursor(g_pendingSince);
 
     setStatus(tr("Connected"));
     emit remoteChangesApplied();
@@ -351,17 +472,24 @@ void SyncManager::withSession(std::function<void(bool)> then)
     // here while a token rotation is being written — would stack panels on the
     // user. Nothing waits on it, and the result comes back by hopping to the
     // main thread, where the ApiClient lives.
-    BookWorm::Keychain::runSerial([this, email, then]() {
+    BookWorm::Keychain::runSerial([this, email, server = m_serverUrl, session = m_api.session(), then]() {
         const QString access = BookWorm::Keychain::retrieve(email, QStringLiteral("accessToken"));
         const QString refresh = BookWorm::Keychain::retrieve(email, QStringLiteral("refreshToken"));
 
-        QMetaObject::invokeMethod(this, [this, access, refresh, then]() {
-            m_api.adoptTokens(access, refresh);
+        QMetaObject::invokeMethod(this, [this, email, server, session, access, refresh, then]() {
             m_sessionReading = false;
-            m_sessionChecked = true;
 
-            const bool ok = m_api.hasSession();
-            if (!ok)
+            // A permission panel can take minutes. Signed out by now, or in
+            // elsewhere: these are the tokens of a session that has ended.
+            const bool current = m_enabled && email == m_email && server == m_serverUrl
+                                 && session == m_api.session();
+            if (current) {
+                m_api.adoptTokens(email, access, refresh);
+                m_sessionChecked = true;
+            }
+
+            const bool ok = current && m_api.hasSession();
+            if (current && !ok)
                 setStatus(tr("Sign in required"));
 
             then(ok);
@@ -377,6 +505,14 @@ void SyncManager::syncOnStart()
 {
     if (!m_enabled) {
         logSync(QStringLiteral("start: sync is off"));
+        return;
+    }
+    if (m_paused) {
+        logSync(QStringLiteral("start: paused until a library has been chosen"));
+        return;
+    }
+    if (m_undecided) {
+        logSync(QStringLiteral("start: waiting for the decision about the first exchange"));
         return;
     }
     // Claimed before the Keychain read, which runs on a worker thread and takes
@@ -404,7 +540,20 @@ void SyncManager::syncOnStart()
 
 void SyncManager::syncOnQuit()
 {
-    if (!m_enabled || !m_api.hasSession()) {
+    if (!mayExchange() && m_api.isRefreshing()) {
+        // Nothing may be exchanged, and what waits for the new token is not sent.
+        // The token itself is waited for: the server has retired the old one.
+        logSync(QStringLiteral("quit: waiting for a token rotation to finish"));
+        m_api.abandonRequests();
+        QEventLoop loop;
+        QObject::connect(&m_api, &ApiClient::rotationFinished, &loop, &QEventLoop::quit);
+        QTimer::singleShot(SHUTDOWN_SYNC_TIMEOUT_MS, &loop, &QEventLoop::quit);
+        loop.exec(QEventLoop::ExcludeUserInputEvents);
+        logSync(m_api.isRefreshing() ? QStringLiteral("quit: timed out")
+                                     : QStringLiteral("quit: the token rotation has finished"));
+        return;
+    }
+    if (!mayExchange() || !m_api.hasSession()) {
         // No blocking read here: shutdown is the worst possible moment for a
         // permission panel. If launch could not restore a session, this one
         // simply does not run.
@@ -450,22 +599,29 @@ void SyncManager::syncNow()
         emit syncFinished(false, tr("Not connected"));
         return;
     }
+    if (m_paused) {
+        emit syncFinished(false, tr("Synchronisation is paused"));
+        return;
+    }
     withSession([this](bool ok) {
         if (!ok) { emit syncFinished(false, tr("Not connected")); return; }
-        performIncremental();
+        if (!m_undecided)
+            performIncremental();
+        else if (!m_busy)
+            decideFirstSync();
     });
 }
 
 void SyncManager::syncSoon()
 {
-    if (!m_enabled)
+    if (!mayExchange())
         return;
     m_afterEditTimer->start();   // restarts it, so a burst of edits is one exchange
 }
 
 void SyncManager::afterLocalEdit()
 {
-    if (!m_enabled || !m_api.hasSession())
+    if (!mayExchange() || !m_api.hasSession())
         return;
     if (m_busy) {
         // An exchange is already running and may have read the database before
@@ -480,7 +636,7 @@ void SyncManager::afterLocalEdit()
 
 void SyncManager::syncIfStale()
 {
-    if (!m_enabled || m_busy)
+    if (!mayExchange() || m_busy)
         return;
     // A session read in progress means launch is already arranging an exchange;
     // m_busy does not cover it, because the read happens before the exchange
@@ -499,7 +655,7 @@ void SyncManager::autoSync()
 {
     // Skipped rather than queued when one is already running: a slow exchange
     // must not accumulate a backlog of identical ones behind it.
-    if (!m_enabled || m_busy || !m_api.hasSession())
+    if (!mayExchange() || m_busy || !m_api.hasSession())
         return;
     logSync(QStringLiteral("timer: exchanging"));
     performIncremental();
@@ -515,6 +671,11 @@ void SyncManager::updateAutoSyncTimer()
 
 void SyncManager::performIncremental()
 {
+    // The Keychain answered during a pause.
+    if (m_paused) {
+        emit syncFinished(false, tr("Synchronisation is paused"));
+        return;
+    }
     m_lastExchange = QDateTime::currentDateTime();
     setStatus(tr("Synchronising…"), true);
     uploadCovers([this]() { pushAndPull(); });
@@ -522,8 +683,17 @@ void SyncManager::performIncremental()
 
 void SyncManager::pushAndPull()
 {
-    QJsonObject batch = m_repo->collectChangedSince(cursor());
-    const QJsonArray tombstones = m_repo->pendingTombstones();
+    bool batchFailed = false, tombstonesFailed = false;
+    const QDateTime collected = QDateTime::currentDateTimeUtc();   // Edits from now on go next time.
+    // A cursor still to come would skip edits made before it: this clock has been
+    // set back, or 1.9 stored the time of a server ahead. Then everything goes.
+    const QDateTime since = cursor() > collected ? QDateTime::fromSecsSinceEpoch(0) : cursor();
+    QJsonObject batch = m_repo->collectChangedSince(since, &batchFailed);
+    const QJsonArray tombstones = m_repo->pendingTombstones(&tombstonesFailed);
+    if (batchFailed || tombstonesFailed) {
+        stopUnreadable();
+        return;
+    }
 
     // Deletions ride along as tombstoned rows: the server's push handler reads
     // deletedAt on an ordinary row rather than taking a separate list.
@@ -552,12 +722,14 @@ void SyncManager::pushAndPull()
     }
 
     m_api.post(QStringLiteral("/v1/sync"), batch,
-               [this, tombstones](const ApiClient::Response &res) {
+               [this, tombstones, collected](const ApiClient::Response &res) {
         if (!res.ok) {
             // The queue is deliberately not cleared: a failed push must not
             // lose the deletions it was carrying. Offline is a normal state
             // here, not an error worth shouting about.
             logSync(QStringLiteral("push failed: %1").arg(res.error));
+            if (stopSignedOut())
+                return;
             setStatus(res.isNetworkError ? tr("Offline — will retry")
                                          : tr("Sync failed: %1").arg(res.error));
             emit syncFinished(false, m_status);
@@ -567,8 +739,14 @@ void SyncManager::pushAndPull()
         logSync(QStringLiteral("push ok"));
         m_repo->clearTombstones(tombstones);
 
-        const int written = m_repo->applyChanges(res.body.value("changes").toObject());
-        setCursor(res.body.value("serverTime").toString());
+        const int written = applyFromServer(res.body.value("changes").toObject());
+        if (written < 0) {
+            logSync(QStringLiteral("the changes could not be stored; asking again next time"));
+            setStatus(tr("The changes from the server could not be saved"));
+            emit syncFinished(false, m_status);
+            return;
+        }
+        setCursor(collected);
 
         setStatus(tr("Connected"));
         if (written > 0)
@@ -582,9 +760,13 @@ void SyncManager::pushAndPull()
 
 void SyncManager::disconnectFromServer()
 {
+    // A late answer would bring books, and the cursor removed below.
+    m_api.abandonRequests();
     m_api.logOut();
 
     m_enabled = false;
+    m_deciding = false;
+    m_undecided = false;
     saveSettings();
 
     QSettings s;
@@ -643,6 +825,10 @@ void SyncManager::uploadCovers(std::function<void()> then)
                 (*step)();
                 return;
             }
+
+            // What follows the covers is the library itself.
+            if (stopSignedOut())
+                return;
 
             if (res.isNetworkError || res.httpStatus == 429) {
                 // Offline, or asked to slow down. Both mean stop trying now and
