@@ -145,6 +145,10 @@ signals:
      *  offline. */
     void sessionExpired();
 
+    /** The rotation of this session has ended, whatever came of it. A new token
+     *  has been handed to the Keychain queue by then. */
+    void rotationFinished();
+
 private:
     void send(const QByteArray &verb, const QString &path, const QJsonObject &body,
               Callback done, bool allowRetry);

@@ -602,6 +602,50 @@ private slots:
         QCOMPARE(m_server->requests.size(), 1);
     }
 
+    void quitting_waits_for_a_rotation_data()
+    {
+        QTest::addColumn<QString>("state");
+        QTest::newRow("the question is being asked again") << "undecided";
+        QTest::newRow("paused") << "paused";
+        QTest::newRow("no answer") << "silent";
+        QTest::newRow("refused") << "refused";
+    }
+
+    // The new token is kept although nothing may be exchanged, and nothing is.
+    void quitting_waits_for_a_rotation()
+    {
+        QFETCH(QString, state);
+        connected(oldToken());
+        QSettings().setValue(QStringLiteral("sync/undecided"), state != QLatin1String("paused"));
+        addLocalBook();
+        if (state == QLatin1String("refused"))
+            m_server->statuses[REFRESH] = 401;
+        m_server->held = { REFRESH };
+        SyncManager sync;
+        hurry(sync);
+        sync.syncNow();
+        QTRY_COMPARE(m_server->waiting.size(), 1);
+        if (state == QLatin1String("paused"))
+            sync.setPaused(true);
+        if (state != QLatin1String("silent"))
+            QTimer::singleShot(300, m_server.get(), [this] { m_server->release(); });
+        QElapsedTimer clock;
+        clock.start();
+        sync.syncOnQuit();
+        if (state == QLatin1String("silent")) {
+            QVERIFY(clock.elapsed() >= 5500 && clock.elapsed() < 7000);
+        } else {
+            QVERIFY(clock.elapsed() < 2000);
+            // At once: the application ends here.
+            QCOMPARE(FakeKeychain::items.value(EMAIL + QStringLiteral(":refreshToken")),
+                     state == QLatin1String("refused") ? QString() : QStringLiteral("second"));
+        }
+        settle();
+        QCOMPARE(m_server->lines(), QStringList(QString::fromLatin1(REFRESH)));
+        QCOMPARE(cursor(), OLD_CURSOR);
+        QCOMPARE(sync.undecided(), state != QLatin1String("paused"));
+    }
+
     // Who wins is asked about the library that is there after the pause.
     void the_first_exchange_is_decided_after_a_pause_data()
     {

@@ -540,6 +540,19 @@ void SyncManager::syncOnStart()
 
 void SyncManager::syncOnQuit()
 {
+    if (!mayExchange() && m_api.isRefreshing()) {
+        // Nothing may be exchanged, and what waits for the new token is not sent.
+        // The token itself is waited for: the server has retired the old one.
+        logSync(QStringLiteral("quit: waiting for a token rotation to finish"));
+        m_api.abandonRequests();
+        QEventLoop loop;
+        QObject::connect(&m_api, &ApiClient::rotationFinished, &loop, &QEventLoop::quit);
+        QTimer::singleShot(SHUTDOWN_SYNC_TIMEOUT_MS, &loop, &QEventLoop::quit);
+        loop.exec(QEventLoop::ExcludeUserInputEvents);
+        logSync(m_api.isRefreshing() ? QStringLiteral("quit: timed out")
+                                     : QStringLiteral("quit: the token rotation has finished"));
+        return;
+    }
     if (!mayExchange() || !m_api.hasSession()) {
         // No blocking read here: shutdown is the worst possible moment for a
         // permission panel. If launch could not restore a session, this one

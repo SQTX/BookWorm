@@ -450,6 +450,7 @@ void ApiClient::withFreshToken(std::function<void(bool)> then)
              const bool ok = res.ok;
              for (const auto &waiter : *waiters)
                  waiter(ok);
+             emit rotationFinished();
          },
          /*allowRetry=*/false);
 }
