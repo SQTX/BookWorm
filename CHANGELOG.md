@@ -9,6 +9,18 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ---
 
+## v2.1.0-beta.2 — 2026-12-28
+
+The download now works on macOS 14.4 and newer, and on Macs with an Intel processor.
+The first beta needed macOS 27.3 and Apple silicon.
+
+- The public DMG is built with The Qt Company's own Qt 6.12.1 instead of Homebrew's.
+- The list of licences names the third-party code inside Qt, with its authors.
+- The tests can run on that Qt, natively or as on an Intel Mac.
+
+Known limits: not notarised, so the first start needs **Open Anyway** in System
+Settings; the achievement notification is silent.
+
 ## v2.1.0-beta.1 — 2026-12-28
 
 The first version with a ready download, for anybody with a recent Mac.

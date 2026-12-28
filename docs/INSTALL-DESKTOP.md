@@ -76,6 +76,19 @@ for handing to others: a development certificate also carries its owner's e-mail
 `desktop/dist/public/`. It is signed ad-hoc, carries every licence and a page of
 instructions, and is checked for personal data.
 
+It is built with an official Qt, for macOS 14.4 and newer on both processors, because
+Homebrew's libraries work only on the kind of Mac and macOS they were installed on. That
+Qt is expected in `~/Qt/6.12.1/macos` (or where `BOOKWORM_QT` says). Get it with the
+[Qt Online Installer](https://www.qt.io/download-qt-installer): Qt 6.12.1 for macOS, with
+Qt Charts, Qt Multimedia, Qt Shader Tools and Qt Image Formats.
+
+The tests can use the same Qt, also as on an Intel Mac, which needs Rosetta:
+
+```bash
+BOOKWORM_QT=~/Qt/6.12.1/macos desktop/tests/run-db-tests.sh
+BOOKWORM_QT=~/Qt/6.12.1/macos BOOKWORM_ARCH=x86_64 desktop/tests/run-db-tests.sh
+```
+
 ---
 
 ## 3. The first start

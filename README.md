@@ -29,9 +29,9 @@ the network only when you look a book up in an open catalogue.
 
 ## Download
 
-A test version for Macs with Apple silicon is on the
+A test version for Macs with Apple silicon or an Intel processor is on the
 [releases page](https://github.com/SQTX/BookWorm/releases). It needs no Homebrew, no
-Qt and no account. Each release says which macOS it needs. Apple has not checked this
+Qt and no account. Each release says which macOS it needs, 14.4 at the oldest. Apple has not checked this
 version, so macOS blocks it the first time:
 [how to open it](docs/INSTALL-DESKTOP.md#opening-a-downloaded-version).
 
@@ -226,7 +226,7 @@ Copyright &copy; 2023–2026 SQTX.
 
 The source code is under the [MIT licence](LICENSE). The packaged application also
 contains Qt Charts, which is under the GNU General Public License, version 3, so the
-application as a whole is distributed [under that licence](desktop/licenses/GPL-3.0.txt).
+application as a whole is distributed [under that licence](desktop/licenses/GPL-3.0-only.txt).
 
 Every download carries the licences of all libraries inside it and the addresses of
 their source: in the folder `Licences` of the DMG, and in

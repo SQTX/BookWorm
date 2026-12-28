@@ -169,6 +169,15 @@ with open(os.path.join(app, "Contents/Info.plist"), "rb") as f:
 notices = os.path.join(app, "Contents/Resources/licenses/NOTICES.txt")
 if not os.path.isfile(notices):
     print("there are no licences")
+for root, dirs, names in os.walk(app):
+    for n in names:
+        p = os.path.join(root, n)
+        with open(p, "rb") as f:
+            binary = f.read(4) in (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
+        if binary and not os.path.islink(p):
+            archs = subprocess.run(["lipo", "-archs", p], capture_output=True, text=True, check=True).stdout
+            if not {"arm64", "x86_64"} <= set(archs.split()):
+                print("only for " + archs.strip() + ": " + os.path.relpath(p, app))
 signature = subprocess.run(["codesign", "-dv", app], capture_output=True, text=True, check=True).stderr
 if "Signature=adhoc" not in signature:
     print("signed with a personal certificate")
@@ -196,7 +205,7 @@ if not seen:
     print("the resources could not be searched")
 PY
     then
-        report "fit to hand to others: licences, macOS version, nothing personal" "$OUT/public"
+        report "fit to hand to others: licences, both processors, nothing personal" "$OUT/public"
     else
         fail "the bundle could be checked for handing out"
         tail -3 "$OUT/public" | sed 's/^/        /'
