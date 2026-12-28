@@ -3,12 +3,12 @@
 #
 #   desktop/tools/check-bundle.sh path/to/BookWorm.app
 #
-# Reads the bundle, then starts it with /opt/homebrew unreadable — which is what
-# an upgrade that removed Qt would look like. The start uses an empty database
-# and a settings profile made for the purpose, both removed afterwards, so the
-# user's library, settings, Keychain and server are never involved.
+# Reads the bundle first, and goes no further when anything is wrong with it. Then
+# starts it with Homebrew, the user's library and the network out of reach, which
+# is what a Mac that never had Homebrew looks like. The start gets a new library
+# and a settings profile made for the purpose, both removed afterwards.
 #
-# Needs the PostgreSQL service running. Exits 0 only when every check passes.
+# Exits 0 only when every check passes.
 set -uo pipefail
 
 [[ $# -eq 1 && -d "$1/Contents/MacOS" ]] || { echo "usage: $0 path/to/BookWorm.app" >&2; exit 2; }
@@ -18,11 +18,9 @@ EXE="$APP/Contents/MacOS/BookWorm"
 
 PROFILE=PackageCheck
 DATA="$HOME/Library/Application Support/sqtx/BookWorm-$PROFILE"
-DB="bookworm_package_check_$$"
-PG=/opt/homebrew/opt/postgresql@16/bin
-OUT="$(mktemp -d -t bookworm-check)"
+HOME_REAL="$(cd "$HOME" && pwd -P)"   # The sandbox compares real paths.
+OUT="$(mktemp -d -t bookworm-check)" || exit 1
 PID=""
-DB_CREATED=""
 
 cleanup() {
     if [[ -n "$PID" ]] && kill -0 "$PID" 2>/dev/null; then
@@ -31,7 +29,6 @@ cleanup() {
         kill -KILL "$PID" 2>/dev/null
     fi
     [[ -n "$PID" ]] && wait "$PID" 2>/dev/null
-    [[ -n "$DB_CREATED" ]] && "$PG/dropdb" --if-exists "$DB" 2>/dev/null
     rm -rf "$DATA" "$OUT"
     defaults delete "com.sqtx.BookWorm-$PROFILE" 2>/dev/null
 }
@@ -43,7 +40,9 @@ ok()   { echo "ok:   $1"; }
 fail() { echo "FAIL: $1"; FAILED=1; }
 # report <description> <file listing the problems>
 report() {
-    if [[ -s "$2" ]]; then
+    if [[ ! -f "$2" ]]; then
+        fail "$1 (could not be checked)"
+    elif [[ -s "$2" ]]; then
         fail "$1"
         head -10 "$2" | sed 's/^/        /'
         local n; n=$(wc -l < "$2")
@@ -133,18 +132,36 @@ fi
 codesign --verify --deep --strict "$APP" > "$OUT/sign" 2>&1 && : > "$OUT/sign"
 report "the signature is valid" "$OUT/sign"
 
+# The library is one SQLite file. A driver for anything else would bring back the
+# libraries of a database server.
+find "$APP" \( -iname 'libpq*' -o -iname 'libqsqlpsql*' \) | sed "s|^$APP/||" > "$OUT/server"
+report "nothing of PostgreSQL is in the bundle" "$OUT/server"
+DRIVERS="$APP/Contents/PlugIns/sqldrivers"
+{
+    [[ -f "$DRIVERS/libqsqlite.dylib" ]] || echo "sqldrivers/libqsqlite.dylib is missing"
+    find "$DRIVERS" -mindepth 1 ! -name libqsqlite.dylib 2>/dev/null | sed "s|^$APP/||"
+} > "$OUT/drivers"
+report "SQLite is the only database driver" "$OUT/drivers"
+
 # ── What happens when it starts ──
 
-if ! "$PG/createdb" "$DB" 2> "$OUT/db"; then
-    fail "a test database could be created (is PostgreSQL running?)"
-    sed 's/^/        /' "$OUT/db"
+# Never a bundle that failed above. Version 1.9 and earlier ignore BOOKWORM_DB_FILE
+# and open the user's library on the PostgreSQL server instead.
+if [[ $FAILED -ne 0 ]]; then
+    echo "The application was not started, because its files did not pass."
     exit 1
 fi
-DB_CREATED=1
+
 rm -rf "$DATA"
 
-BOOKWORM_PROFILE=$PROFILE BOOKWORM_DB_NAME=$DB sandbox-exec -p \
-    '(version 1)(allow default)(deny file-read* (subpath "/opt/homebrew"))' \
+# The PostgreSQL address is for such an old bundle, should one ever get this far:
+# nothing answers there, and the sandbox lets nothing through anyway.
+BOOKWORM_PROFILE=$PROFILE BOOKWORM_DB_FILE="$OUT/library.sqlite" \
+BOOKWORM_DB_HOST=127.0.0.1 BOOKWORM_DB_PORT=1 BOOKWORM_DB_NAME=bookworm_must_not_exist \
+    sandbox-exec -p "(version 1)(allow default)
+        (deny network*)
+        (deny file-read* (subpath \"/opt/homebrew\") (subpath \"/usr/local\"))
+        (deny file-read* file-write* (subpath \"$HOME_REAL/Library/Application Support/sqtx/BookWorm\"))" \
     "$EXE" > "$OUT/run" 2>&1 &
 PID=$!
 
@@ -157,18 +174,23 @@ for _ in {1..120}; do
 done
 [[ -n "$started" ]] && sleep 3
 if [[ -n "$started" ]] && kill -0 "$PID" 2>/dev/null; then
-    ok "starts with Homebrew unreadable"
+    ok "starts without Homebrew, the network or the user's library"
+    if [[ "$(head -c 15 "$OUT/library.sqlite" 2>/dev/null)" == "SQLite format 3" ]]; then
+        ok "a new library was made in the file it was given"
+    else
+        fail "a new library was made in the file it was given"
+    fi
     # Matched from the bundle's name on: vmmap shortens /private/tmp to /tmp.
     if vmmap -w "$PID" > "$OUT/maps" 2>/dev/null \
             && grep -q "/$(basename "$APP")/Contents/Frameworks/" "$OUT/maps"; then
-        grep -oE '/opt/homebrew/.*' "$OUT/maps" | sort -u > "$OUT/loaded"
+        grep -oE '/(opt/homebrew|usr/local)/.*' "$OUT/maps" | sort -u > "$OUT/loaded"
         report "nothing from Homebrew is in the running process" "$OUT/loaded"
     else
         fail "the running process could be inspected"
     fi
 else
-    fail "starts with Homebrew unreadable"
-    grep -v NOTICE "$OUT/run" | tail -8 | sed 's/^/        /'
+    fail "starts without Homebrew, the network or the user's library"
+    tail -8 "$OUT/run" | sed 's/^/        /'
 fi
 
 exit $FAILED
