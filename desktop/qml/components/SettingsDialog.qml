@@ -45,11 +45,6 @@ Dialog {
         open();
     }
 
-    // Resolved once here rather than at each use site — the backup and restore
-    // pages both gate several controls on these.
-    readonly property bool canBackup:  backupManager.pgDumpPath() !== ""
-    readonly property bool canRestore: backupManager.psqlPath() !== ""
-
     readonly property var categories: [
         { key: "General",    icon: "qrc:/qt/qml/BookWorm/src/img/icons/settings.svg" },
         { key: "Appearance", icon: "qrc:/qt/qml/BookWorm/src/img/icons/library-view.svg" },
@@ -812,21 +807,11 @@ Dialog {
                                     AppButton {
                                         variant: "primary"
                                         text: Theme.tr("Back Up Now")
-                                        enabledState: root.canBackup
                                         onClicked: {
                                             root.close();
                                             root.backupRequested();
                                         }
                                     }
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    visible: !root.canBackup
-                                    text: Theme.tr("pg_dump not found — backup unavailable")
-                                    color: Theme.error
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    wrapMode: Text.WordWrap
                                 }
                             }
                         }
@@ -857,20 +842,10 @@ Dialog {
                                     Layout.alignment: Qt.AlignRight
                                     variant: "danger"
                                     text: Theme.tr("Restore from Backup")
-                                    enabledState: root.canRestore
                                     onClicked: {
                                         root.close();
                                         root.restoreRequested();
                                     }
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    visible: !root.canRestore
-                                    text: Theme.tr("psql not found — restore unavailable")
-                                    color: Theme.error
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    wrapMode: Text.WordWrap
                                 }
                             }
                         }

@@ -12,7 +12,7 @@ trap 'rm -rf "$WORK"' EXIT
 # The zone expected-1.9.json was recorded in.
 export TZ=Europe/Warsaw
 
-programs=(tst_library tst_database tst_bookcontroller)
+programs=(tst_library tst_database tst_bookcontroller tst_backup)
 case "${1:-}" in
     tst_*) programs=("$1"); shift ;;
 esac

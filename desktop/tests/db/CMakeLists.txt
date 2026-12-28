@@ -67,3 +67,26 @@ target_include_directories(tst_database PRIVATE ${SRC} ${SRC}/achievements ${SRC
 target_compile_definitions(tst_database PRIVATE
     DESKTOP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 target_link_libraries(tst_database PRIVATE Qt6::Core Qt6::Qml Qt6::Sql Qt6::Test)
+
+# The archive a backup writes.
+add_executable(tst_backup
+    tst_backup.cpp
+    snapshot.h
+    ${SRC}/achievements/achievementcatalog.h
+    ${SRC}/achievements/achievementcatalog.cpp
+    ${SRC}/achievements/achievementmanager.h
+    ${SRC}/achievements/achievementmanager.cpp
+    ${SRC}/backup/backupmanager.h
+    ${SRC}/backup/backupmanager.cpp
+    ${SRC}/backup/dumpimporter.h
+    ${SRC}/backup/dumpimporter.cpp
+    ${SRC}/loans/loanmanager.h
+    ${SRC}/loans/loanmanager.cpp
+    ${SRC}/sync/syncrepository.h
+    ${SRC}/sync/syncrepository.cpp
+    ${DATABASE}
+)
+target_include_directories(tst_backup PRIVATE ${SRC} ${SRC}/achievements ${SRC}/loans)
+target_compile_definitions(tst_backup PRIVATE
+    DESKTOP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+target_link_libraries(tst_backup PRIVATE Qt6::Core Qt6::Qml Qt6::Sql Qt6::Test)

@@ -566,7 +566,6 @@ ApplicationWindow {
                 Layout.margins: Theme.pageMargin
                 Layout.bottomMargin: 0
                 libraryHasBooks: root.libraryHasBooks
-                canBackUp: backupManager.pgDumpPath() !== ""
                 lastRun: root.backupLastRun
                 automatic: root.backupAutomatic && root.backupFolder !== ""
                 intervalValue: root.backupIntervalValue
@@ -1228,7 +1227,7 @@ ApplicationWindow {
         onAccepted: {
             var info = backupManager.inspectArchive(selectedFile);
             if (!info.valid) {
-                csvToast.show(info.error);
+                csvToast.show(Theme.tr(info.error));
                 return;
             }
             restoreConfirmDialog.archivePath = selectedFile;
@@ -1447,7 +1446,7 @@ ApplicationWindow {
         property string message: ""
         // Recognizes every path-bearing failure message restoreFrom() emits:
         // "SAFETY BACKUP: <path>", "(safety backup: <path>)", "(attempted: <path>)".
-        // Messages with no recoverable path (e.g. "psql not found") leave this empty
+        // Messages with no recoverable path leave this empty
         // and the copy field below simply does not appear.
         readonly property string safetyPath: {
             var m = message.match(/SAFETY BACKUP:\s*(.+?)(?:\n|$)/);
@@ -1498,7 +1497,7 @@ ApplicationWindow {
                     Text {
                         id: failureMessageText
                         width: parent.width
-                        text: restoreFailureDialog.message
+                        text: Theme.tr(restoreFailureDialog.message)
                         color: Theme.textOnSurface
                         font.pixelSize: Theme.fontSizeMedium
                         wrapMode: Text.WordWrap
@@ -1567,7 +1566,7 @@ ApplicationWindow {
     Connections {
         target: backupManager
         function onBackupFinished(ok, message) {
-            csvToast.show(message);
+            csvToast.show(Theme.tr(message));
             if (ok)
                 root.backupLastRun = new Date().toISOString();
         }

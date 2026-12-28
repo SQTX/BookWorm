@@ -121,11 +121,15 @@ var _pl = {
     "No backup yet": "Brak kopii",
     "No backup for %1 days": "Brak kopii zapasowej od %1 dni",
     "Not available in this build": "Niedostępne w tej wersji",
-    "pg_dump not found — backup unavailable": "Nie znaleziono pg_dump — kopia niedostępna",
+    "Could not create a temporary directory": "Nie udało się utworzyć katalogu tymczasowego",
+    "Could not copy the library": "Nie udało się skopiować biblioteki",
+    "Could not read cover paths": "Nie udało się odczytać ścieżek okładek",
+    "Could not write the manifest": "Nie udało się zapisać manifestu",
+    "Could not create the archive": "Nie udało się utworzyć archiwum",
+    "The archive failed its check": "Archiwum nie przeszło weryfikacji",
 
     // ── Restore ──
     "Restore from Backup": "Przywróć z kopii",
-    "psql not found — restore unavailable": "Nie znaleziono psql — przywracanie niedostępne",
     "Restore replaces everything": "Przywracanie zastąpi wszystko",
     "Every book currently in your library will be permanently replaced by the contents of this archive. This action cannot be undone.":
         "Każda książka w Twojej biblioteczce zostanie trwale zastąpiona zawartością tej kopii. Ta operacja jest nieodwracalna.",

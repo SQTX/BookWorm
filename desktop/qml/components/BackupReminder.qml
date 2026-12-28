@@ -12,7 +12,6 @@ Panel {
     id: strip
 
     property bool libraryHasBooks: false
-    property bool canBackUp: true
     property string lastRun: ""
     property bool automatic: false
     property int intervalValue: 7
@@ -53,7 +52,6 @@ Panel {
         AppButton {
             objectName: "backUp"
             text: Theme.tr("Back Up Now")
-            enabledState: strip.canBackUp
             onClicked: strip.backUpRequested()
         }
         AppButton {

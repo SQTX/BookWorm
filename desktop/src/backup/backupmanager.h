@@ -14,18 +14,17 @@ class BackupManager : public QObject
 public:
     explicit BackupManager(QObject *parent = nullptr);
 
-    // Backup and restore worked on PostgreSQL and are being rebuilt for the library
-    // file. Until then all three fail and touch nothing. The two paths are what the
-    // interface asks before offering them: empty means unavailable.
-    Q_INVOKABLE QString pgDumpPath() const { return QString(); }
-    Q_INVOKABLE QString psqlPath() const { return QString(); }
-
     // Directory the app writes safety backups into. Created on demand.
     Q_INVOKABLE QString safetyBackupDir() const;
 
+    // Writes a ZIP holding a copy of the library, the covers and a manifest. A file
+    // already at filePath is replaced only by an archive that passed its check.
     // Emits backupFinished with a message describing what happened, and returns the
     // same success value.
     Q_INVOKABLE bool backupTo(const QString &filePath);
+
+    // Restore worked on PostgreSQL and is being rebuilt for the library file.
+    // Until then both fail and touch nothing.
 
     // What an archive holds. Returns:
     //   valid (bool), error (QString), bookCount (int), hasCovers (bool)
