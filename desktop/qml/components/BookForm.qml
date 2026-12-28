@@ -8,6 +8,7 @@ import BookWorm
 import "../logic/bookform.js" as Form
 import "../logic/booklookup.js" as Lookup
 
+// Saves the book itself and stays open when that fails; `accepted` means it is saved.
 Dialog {
     id: formDialog
 
@@ -19,6 +20,9 @@ Dialog {
     property string coverPath: ""
     property string status: "planned"
     property int rating: 0
+
+    // Why the last attempt to save failed, as a translation key.
+    property string _failure: ""
 
     readonly property bool isRead: status === "read"
     readonly property bool isReading: status === "reading"
@@ -115,6 +119,7 @@ Dialog {
         isbnField.text        = book.isbn || "";
         notesField.text       = book.notes || "";
 
+        _failure = "";
         scroller.contentY = 0;
     }
     onOpened: if (mode === "add") titleField.forceActiveFocus()
@@ -750,10 +755,13 @@ Dialog {
             spacing: Theme.spacingMedium
 
             Text {
+                objectName: "problem"
                 Layout.fillWidth: true
-                text: formDialog.problem
+                text: formDialog.problem || (formDialog._failure !== "" ? Theme.tr(formDialog._failure) : "")
                 color: Theme.error
                 font.pixelSize: Theme.fontSizeSmall
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
                 elide: Text.ElideRight
             }
 
@@ -769,6 +777,9 @@ Dialog {
                 enabledState: formDialog.problem === ""
                 onClicked: {
                     formDialog.collectData();
+                    formDialog._failure = bookController.saveBook(formDialog.bookData, mode === "add");
+                    if (formDialog._failure !== "")
+                        return;
                     formDialog.accepted();
                     formDialog.close();
                 }

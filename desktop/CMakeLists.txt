@@ -129,6 +129,7 @@ qt_add_qml_module(BookWorm
         qml/components/common/IconButton.qml
         qml/components/common/PageHeader.qml
         qml/components/common/EmptyState.qml
+        qml/components/common/Toast.qml
     RESOURCES
         src/img/png/main_icon.png
         src/img/png/main_icon_radius.png

@@ -12,6 +12,7 @@ Item {
     property var book: ({})
     property var sessions: []
     property var quotes: []
+    property string refusal: ""
 
     property QtObject bookController: QtObject {
         signal booksChanged()
@@ -22,6 +23,12 @@ Item {
         function updateSummary(id, text) { page.calls.push("summary " + text); return true; }
         function updateReview(id, text) { page.calls.push("review " + text); return true; }
         function updateBook(data) { page.calls.push("update " + data.status + " " + data.notes + " " + data.readCount); return true; }
+        function saveBook(data, isNew) {
+            page.calls.push("save " + data.id + " " + data.title + " " + isNew);
+            if (page.refusal === "")
+                page.book = data;
+            return page.refusal;
+        }
         function updateReadingProgress(id, p) { page.calls.push("progress " + p); }
         function markAsRead(id, rating, review) { page.calls.push("read " + rating); }
         function addQuote(id, text, p) { page.calls.push("quote " + text + " " + p); page.quotes = [{ id: 1, quote: text, page: p }]; }
@@ -53,7 +60,7 @@ Item {
 
         function init() {
             Theme.language = "pl";
-            page.calls = []; page.sessions = []; page.quotes = [];
+            page.refusal = ""; page.calls = []; page.sessions = []; page.quotes = [];
             page.book = page.solaris;
         }
         function make(changes) {
@@ -63,6 +70,28 @@ Item {
             return view;
         }
         function part(view, name) { var p = findChild(view, name); verify(p, name); return p; }
+
+        function test_an_edit_is_saved_once_and_shown() {
+            var view = make({});
+            var form = part(view, "editForm");
+            form.editData = page.book;
+            form.open();
+            tryCompare(form, "opened", true);
+            findChild(form.contentItem, "title").text = "Eden";
+
+            page.refusal = "Failed to update book";
+            mouseClick(findChild(form.contentItem, "save"));
+            compare(page.calls, ["save 7 Eden false"]);
+            verify(form.visible);
+            compare(view.bookData.title, "Solaris");
+
+            page.refusal = "";
+            page.calls = [];
+            mouseClick(findChild(form.contentItem, "save"));
+            compare(page.calls, ["save 7 Eden false"]);
+            compare(view.bookData.title, "Eden");
+            tryCompare(form, "visible", false);
+        }
 
         function test_panels_side_by_side_are_equal_data() {
             return [{ tag: "reading" }, { tag: "read" }, { tag: "planned" }, { tag: "abandoned" }];

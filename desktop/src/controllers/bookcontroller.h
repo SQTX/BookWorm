@@ -41,7 +41,11 @@ public:
     BookModel *abandonedModel() const;
 
     Q_INVOKABLE void loadBooks();
-    Q_INVOKABLE bool addBook(const QVariantMap &bookData);
+    // Saves what the book form holds. Returns an empty string on success, otherwise a
+    // translation key saying why not, which the form shows without closing. There is
+    // no errorOccurred: the form has already told the user.
+    Q_INVOKABLE QString saveBook(const QVariantMap &bookData, bool isNew);
+    // The same for an edit made outside the form; a failure goes to errorOccurred.
     Q_INVOKABLE bool updateBook(const QVariantMap &bookData);
     Q_INVOKABLE bool deleteBook(int id);
     // Restore the most recently deleted book (and its tags, quotes, highlights and
@@ -141,6 +145,7 @@ signals:
     void filterMinRatingChanged();
     void filterTagChanged();
     void booksChanged();
+    // `message` is a whole translation key: the window shows it through Theme.tr().
     void errorOccurred(const QString &message);
     // Emitted after a delete so the UI can offer an undo affordance.
     void bookDeletedUndoable(const QString &title);

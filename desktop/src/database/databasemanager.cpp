@@ -405,7 +405,7 @@ int DatabaseManager::insertBook(const Book &book)
     return q.value(0).toInt();
 }
 
-bool DatabaseManager::updateBook(const Book &book)
+bool DatabaseManager::updateBook(const Book &book, bool *found)
 {
     QSqlQuery q(m_db);
     q.prepare(
@@ -450,6 +450,12 @@ bool DatabaseManager::updateBook(const Book &book)
 
     if (!q.exec()) {
         qWarning() << "updateBook error:" << q.lastError().text();
+        return false;
+    }
+    if (q.numRowsAffected() == 0) {
+        qWarning() << "updateBook: no book" << book.id;
+        if (found)
+            *found = false;
         return false;
     }
     return true;

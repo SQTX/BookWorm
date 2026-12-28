@@ -273,11 +273,9 @@ Item {
 
     BookForm {
         id: editDialog
+        objectName: "editForm"
         mode: "edit"
-        onAccepted: {
-            bookController.updateBook(bookData);
-            detailsPage.loadData();
-        }
+        onAccepted: detailsPage.loadData()
     }
 
     // ── Delete confirmation ──

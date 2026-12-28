@@ -554,8 +554,5 @@ Item {
     BookForm {
         id: addDialog
         mode: "add"
-        onAccepted: {
-            bookController.addBook(bookData);
-        }
     }
 }

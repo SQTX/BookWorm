@@ -47,64 +47,69 @@ void BookController::loadBooks()
     applyFilters();
 }
 
-bool BookController::addBook(const QVariantMap &bookData)
+// The first text that does not fit its column, as a translation key; empty when all do.
+static QString textTooLong(const Book &book)
+{
+    const struct { const QString &text; int limit; const char *message; } columns[] = {
+        { book.title, 512, "The title is too long (up to 512 characters)" },
+        { book.author, 512, "The author is too long (up to 512 characters)" },
+        { book.genre, 128, "The genres are too long (up to 128 characters together)" },
+        { book.isbn, 20, "The ISBN is too long (up to 20 characters)" },
+        { book.publisher, 256, "The publisher is too long (up to 256 characters)" },
+        { book.series, 256, "The series name is too long (up to 256 characters)" },
+        { book.coverImagePath, 1024, "The path to the cover is too long (up to 1024 characters)" },
+    };
+    for (const auto &column : columns) {
+        // PostgreSQL counts whole characters, QString counts UTF-16 units.
+        if (column.text.toUcs4().size() > column.limit)
+            return QString::fromLatin1(column.message);
+    }
+    return QString();
+}
+
+QString BookController::saveBook(const QVariantMap &bookData, bool isNew)
 {
     Book book = Book::fromVariantMap(bookData);
 
-    if (book.title.isEmpty() || book.author.isEmpty()) {
-        emit errorOccurred("Title and author are required");
-        return false;
+    if (book.title.isEmpty() || book.author.isEmpty())
+        return QStringLiteral("Title and author are required");
+
+    const QString tooLong = textTooLong(book);
+    if (!tooLong.isEmpty())
+        return tooLong;
+
+    DatabaseManager &db = DatabaseManager::instance();
+
+    if (isNew) {
+        const int newId = db.insertBook(book);
+        if (newId < 0)
+            return QStringLiteral("Failed to add book");
+
+        book.id = newId;
+        if (!book.tags.isEmpty())
+            db.syncTagsForBook(newId, book.tags);
+
+        m_allBooks.prepend(book);
+        applyFilters();
+        emit booksChanged();
+        return QString();
     }
 
-    int newId = DatabaseManager::instance().insertBook(book);
-    if (newId < 0) {
-        emit errorOccurred("Failed to add book");
-        return false;
-    }
+    bool found = true;
+    if (!db.updateBook(book, &found))
+        return found ? QStringLiteral("Failed to update book") : QStringLiteral("Book not found");
 
-    book.id = newId;
-
-    if (!book.tags.isEmpty())
-        DatabaseManager::instance().syncTagsForBook(newId, book.tags);
-
-    m_allBooks.prepend(book);
-    applyFilters();
-    emit booksChanged();
-    return true;
+    db.syncTagsForBook(book.id, book.tags);
+    updateCachedBook(book);
+    return QString();
 }
 
 bool BookController::updateBook(const QVariantMap &bookData)
 {
-    Book book = Book::fromVariantMap(bookData);
-
-    if (book.id < 0) {
-        emit errorOccurred("Invalid book ID");
-        return false;
-    }
-
-    if (book.title.isEmpty() || book.author.isEmpty()) {
-        emit errorOccurred("Title and author are required");
-        return false;
-    }
-
-    if (!DatabaseManager::instance().updateBook(book)) {
-        emit errorOccurred("Failed to update book");
-        return false;
-    }
-
-    DatabaseManager::instance().syncTagsForBook(book.id, book.tags);
-
-    // Update local cache
-    for (int i = 0; i < m_allBooks.size(); ++i) {
-        if (m_allBooks[i].id == book.id) {
-            m_allBooks[i] = book;
-            break;
-        }
-    }
-
-    applyFilters();
-    emit booksChanged();
-    return true;
+    const QString error = saveBook(bookData, false);
+    if (!error.isEmpty())
+        emit errorOccurred(error);
+    return error.isEmpty();
 }
 
 bool BookController::deleteBook(int id)
@@ -899,7 +904,7 @@ bool BookController::exportToCsv(const QString &filePath)
 
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        emit errorOccurred("Cannot open file for writing: " + path);
+        emit errorOccurred("Export failed: cannot write to the chosen file");
         return false;
     }
 
@@ -1024,7 +1029,7 @@ bool BookController::exportBookNotesToMarkdown(int bookId, const QString &filePa
 
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        emit errorOccurred("Cannot open file for writing: " + path);
+        emit errorOccurred("Export failed: cannot write to the chosen file");
         return false;
     }
     QTextStream out(&file);
@@ -1044,7 +1049,7 @@ int BookController::exportAllNotesToMarkdown(const QString &filePath)
 
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        emit errorOccurred("Cannot open file for writing: " + path);
+        emit errorOccurred("Export failed: cannot write to the chosen file");
         return -1;
     }
 
@@ -1077,7 +1082,7 @@ int BookController::importFromCsv(const QString &filePath)
 
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        emit errorOccurred("Cannot open file for reading: " + path);
+        emit errorOccurred("Import failed: cannot read the chosen file");
         return -1;
     }
 

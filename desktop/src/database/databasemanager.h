@@ -31,7 +31,8 @@ public:
     // True also when the question fails: the caller deletes on "no".
     bool coverInUse(const QString &path) const;
     int  insertBook(const Book &book);
-    bool updateBook(const Book &book);
+    // False also when there is no such book, which `found` then says.
+    bool updateBook(const Book &book, bool *found = nullptr);
     bool deleteBook(int id);
 
     /** Record a pending deletion for sync. Must run before the row is removed. */
