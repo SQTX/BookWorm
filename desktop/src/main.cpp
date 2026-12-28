@@ -20,6 +20,7 @@
 #include "achievements/achievementmanager.h"
 #include "loans/loanmanager.h"
 #include "backup/backupmanager.h"
+#include "catalog/catalogclient.h"
 #include "sync/keychain.h"
 #include "sync/syncmanager.h"
 
@@ -207,6 +208,10 @@ int main(int argc, char *argv[])
     SyncManager syncManager;
     AchievementManager achievementManager;
     LoanManager loanManager;
+    CatalogClient catalogClient(
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+            + QStringLiteral("/catalog-covers"),
+        [&db](const QString &path) { return db.coverInUse(path); });
 
     bookController.loadBooks();
     statsProvider.refresh();
@@ -258,6 +263,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("syncManager", &syncManager);
     engine.rootContext()->setContextProperty("achievements", &achievementManager);
     engine.rootContext()->setContextProperty("loans", &loanManager);
+    engine.rootContext()->setContextProperty("catalog", &catalogClient);
 
     using namespace Qt::StringLiterals;
     const QUrl url(u"qrc:/qt/qml/BookWorm/qml/Main.qml"_s);

@@ -58,6 +58,8 @@ qt_add_executable(BookWorm
     src/achievements/achievementmanager.cpp
     src/loans/loanmanager.h
     src/loans/loanmanager.cpp
+    src/catalog/catalogclient.h
+    src/catalog/catalogclient.cpp
 )
 
 qt_add_qml_module(BookWorm
@@ -75,11 +77,13 @@ qt_add_qml_module(BookWorm
         qml/logic/challenges.js
         qml/logic/series.js
         qml/logic/achievements.js
+        qml/logic/booklookup.js
         qml/components/BookCard.qml
         qml/components/BookContextMenu.qml
         qml/components/BackupReminder.qml
         qml/components/UpdatePageDialog.qml
         qml/components/BookForm.qml
+        qml/components/BookLookupBar.qml
         qml/components/GenrePicker.qml
         qml/components/BookDetails.qml
         qml/components/BookHero.qml
@@ -190,6 +194,7 @@ target_include_directories(BookWorm PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/sync
     ${CMAKE_CURRENT_SOURCE_DIR}/src/achievements
     ${CMAKE_CURRENT_SOURCE_DIR}/src/loans
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/catalog
 )
 
 if(APPLE)

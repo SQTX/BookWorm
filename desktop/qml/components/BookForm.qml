@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import BookWorm
 import "../logic/bookform.js" as Form
+import "../logic/booklookup.js" as Lookup
 
 // Saves the book itself and stays open when that fails; `accepted` means it is saved.
 Dialog {
@@ -25,6 +26,15 @@ Dialog {
 
     readonly property bool isRead: status === "read"
     readonly property bool isReading: status === "reading"
+
+    // The edition taken from a catalogue, and what it changed: { field: { was, now } }.
+    property var _edition: null
+    property var _filled: ({})
+    // A downloaded cover belongs to nobody until the book is saved.
+    property string _downloadedCover: ""
+    property string _coverSource: ""
+    property int _coverRequest: -1
+    property bool _languagePicked: false
 
     // Why the form cannot be saved yet; empty when it can.
     readonly property string problem: {
@@ -77,6 +87,15 @@ Dialog {
     onAboutToShow: {
         var book = (mode === "edit" && editData) ? editData : {};
 
+        doubleClick.stop();
+        _dropCover();
+        _edition = null;
+        _filled = {};
+        _languagePicked = false;
+        // One author is enough, and a comma would be read as part of the title.
+        lookupBar.reset([book.title, (book.author || "").split(",")[0].trim()]
+            .filter(part => part).join(", "));
+
         genrePicker.suggestions = Form.split(bookController.getDefaultGenres().join(","));
 
         titleField.text       = book.title || "";
@@ -104,6 +123,13 @@ Dialog {
         scroller.contentY = 0;
     }
     onOpened: if (mode === "add") titleField.forceActiveFocus()
+    // Saving closes the form as well; from here on the cover is the book's.
+    onAccepted: _downloadedCover = ""
+    onClosed: {
+        _dropCover();
+        lookupBar.reset("");
+    }
+    Component.onDestruction: _dropCover()
 
     // Starts from the book as it was, so what the form does not show (rereads,
     // tags, review…) is saved back unchanged.
@@ -131,6 +157,148 @@ Dialog {
             isbn:            isbnField.text,
             notes:           notesField.text
         });
+    }
+
+    // ── Filling in from a catalogue ──
+
+    readonly property var _inputs: ({
+        title: titleField, author: authorField, publisher: publisherField,
+        publicationYear: yearField, pageCount: pagesField, isbn: isbnField
+    })
+
+    function _value(key) { return key === "language" ? languageSelect.value : _inputs[key].text; }
+    function _setValue(key, value) {
+        if (key === "language") {
+            languageSelect.value = value;
+        } else {
+            _inputs[key].text = value;
+            // A long name would otherwise show its end.
+            _inputs[key].cursorPosition = 0;
+        }
+    }
+
+    function _applyEdition(edition) {
+        _takeBack();
+
+        var current = {};
+        Object.keys(_inputs).forEach(key => current[key] = _value(key));
+        // The form proposes a language, which is not the user's choice.
+        current.language = _languagePicked ? languageSelect.value
+            : mode === "edit" && editData ? editData.language : "";
+
+        var filled = {};
+        var offered = Lookup.fill(current, edition);
+        Object.keys(offered).forEach(key => {
+            var was = _value(key);
+            var now = String(offered[key]);
+            if (now === was)
+                return;
+            _setValue(key, now);
+            filled[key] = { was: was, now: now };
+        });
+        _filled = filled;
+        _edition = edition;
+        if (coverPath === "")
+            _findCover(edition);
+    }
+
+    // Undoes the last edition, except where the user has changed something since.
+    function _takeBack() {
+        Object.keys(_filled).forEach(key => {
+            if (_value(key) === _filled[key].now && !(key === "language" && _languagePicked))
+                _setValue(key, _filled[key].was);
+        });
+        if (_downloadedCover !== "")
+            coverPath = "";
+        _dropCover();
+        _filled = {};
+        _edition = null;
+    }
+
+    function _findCover(edition) {
+        var named = { source: edition.source, url: edition.coverUrl };
+        if (edition.isbn === "") {
+            _fetchCovers([named]);
+        } else {
+            _fetchCovers([{ source: "openlibrary", url: Lookup.openLibraryCover(edition.isbn) }, named],
+                         edition.coverUrl === "" ? edition.isbn : "");
+        }
+    }
+
+    // Tries the addresses in turn; then e-ISBN, when given a number to ask it about.
+    function _fetchCovers(addresses, isbn) {
+        var next = addresses.find(address => address.url !== "");
+        if (next) {
+            var rest = addresses.slice(addresses.indexOf(next) + 1);
+            var id = catalog.fetchCover(next.url, path => {
+                if (id !== _coverRequest || coverPath !== "") {
+                    if (path !== "")
+                        catalog.discardCover(path);
+                } else if (path !== "") {
+                    _coverRequest = -1;
+                    _downloadedCover = path;
+                    _coverSource = next.source;
+                    coverPath = path;
+                } else {
+                    _fetchCovers(rest, isbn);
+                }
+            });
+            _coverRequest = id;
+        } else if (isbn) {
+            var request = catalog.get(Lookup.coverRequest(isbn), (ok, body) => {
+                if (request !== _coverRequest)
+                    return;
+                var editions = ok ? Lookup.parse("eisbn", body, isbn) : null;
+                _fetchCovers((editions || []).map(e => ({ source: "eisbn", url: e.coverUrl })));
+            });
+            _coverRequest = request;
+        } else {
+            _coverRequest = -1;
+        }
+    }
+
+    // Forgets a cover that is on its way or was downloaded and not saved.
+    function _dropCover() {
+        if (_coverRequest >= 0)
+            catalog.cancel(_coverRequest);
+        if (_downloadedCover !== "")
+            catalog.discardCover(_downloadedCover);
+        _coverRequest = -1;
+        _downloadedCover = "";
+        _coverSource = "";
+    }
+
+    // The user's own choice of cover; "" removes it.
+    function setCover(path) {
+        coverPath = path;
+        _dropCover();
+        if (Object.keys(_filled).length === 0)
+            _edition = null;
+    }
+
+    readonly property string _summary: {
+        if (!_edition)
+            return "";
+        var catalogues = { bn: "Biblioteka Narodowa", openlibrary: "Open Library", eisbn: "e-ISBN" };
+        var labels = { title: "Title *", author: "Author *", publisher: "Publisher",
+                       publicationYear: "Published Year", pageCount: "Pages", language: "Language" };
+        var names = Object.keys(_filled).map(key => key === "isbn" ? "ISBN"
+            : Theme.tr(labels[key]).replace(" *", "").toLowerCase());
+        var parts = [];
+        if (_coverSource === _edition.source)
+            names.push(Theme.tr("cover"));
+        if (names.length)
+            parts.push(catalogues[_edition.source] + ": " + names.join(", "));
+        if (_coverSource !== "" && _coverSource !== _edition.source)
+            parts.push(catalogues[_coverSource] + ": " + Theme.tr("cover"));
+
+        var notes = [];
+        if (parts.length)
+            notes.push(Theme.tr("Filled in from %1").arg(parts.join("; ")));
+        // Saving does not wait for the cover, so it must show that one is coming.
+        if (_coverRequest >= 0)
+            notes.push(Theme.tr("Looking for a cover\u2026"));
+        return notes.length ? notes.join(" \u00B7 ") : Theme.tr("The catalogue had nothing to add");
     }
 
     ColumnLayout {
@@ -189,6 +357,58 @@ Dialog {
                 // Everything below sits on three equal columns.
                 readonly property real columnWidth: (width - 2 * Theme.spacingLarge) / 3
 
+                // ── Open catalogues ──
+                ColumnLayout {
+                    id: lookupSection
+                    Layout.fillWidth: true
+                    spacing: Theme.spacingMedium
+
+                    BookLookupBar {
+                        id: lookupBar
+                        objectName: "lookup"
+                        Layout.fillWidth: true
+                        onChosen: edition => {
+                            doubleClick.restart();
+                            formDialog._applyEdition(edition);
+                        }
+                    }
+
+                    RowLayout {
+                        objectName: "lookupResult"
+                        Layout.fillWidth: true
+                        visible: formDialog._edition !== null
+                        spacing: Theme.spacingMedium
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingXS
+
+                            LookupNote { objectName: "lookupSummary"; text: formDialog._summary }
+                            LookupNote {
+                                readonly property string genre: formDialog._edition ? formDialog._edition.genre : ""
+                                objectName: "lookupGenre"
+                                visible: genre !== ""
+                                text: Theme.tr("Genre in the catalogue") + ": " + genre
+                            }
+                        }
+
+                        // As wide as the Search button above it.
+                        AppButton {
+                            objectName: "lookupUndo"
+                            Layout.preferredWidth: 110
+                            Layout.preferredHeight: Theme.chipHeight
+                            Layout.alignment: Qt.AlignTop
+                            // Level with the first line of text, which is lower than a button.
+                            Layout.topMargin: -Theme.spacingSmall
+                            visible: Object.keys(formDialog._filled).length > 0
+                                     || formDialog._coverSource !== "" || formDialog._coverRequest >= 0
+                            variant: "ghost"
+                            text: Theme.tr("Undo")
+                            onClicked: formDialog._takeBack()
+                        }
+                    }
+                }
+
                 // ── What the book is ──
                 RowLayout {
                     Layout.fillWidth: true
@@ -201,6 +421,7 @@ Dialog {
 
                         Rectangle {
                             id: coverArea
+                            objectName: "coverArea"
                             anchors.fill: parent
                             radius: Theme.radiusMedium
                             color: Theme.surfaceVariant
@@ -262,6 +483,7 @@ Dialog {
                         }
 
                         ToolButton {
+                            objectName: "removeCover"
                             anchors.top: parent.top
                             anchors.right: parent.right
                             anchors.topMargin: -6
@@ -275,8 +497,10 @@ Dialog {
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
-                            onClicked: coverPath = ""
+                            onClicked: formDialog.setCover("")
                         }
+
+                        ClickShield { anchors.fill: parent; anchors.margins: -6 }
                     }
 
                     ColumnLayout {
@@ -447,6 +671,7 @@ Dialog {
                         FormSelect {
                             id: languageSelect
                             objectName: "language"
+                            onActivated: formDialog._languagePicked = true
                             options: ["Polish", "English", "German", "French", "Spanish", "Italian",
                                       "Russian", "Japanese", "Chinese", "Korean", "Other"]
                                 .map(name => ({ value: name, label: Theme.tr(name) }))
@@ -511,6 +736,12 @@ Dialog {
                     }
                 }
             }
+
+            ClickShield {
+                objectName: "clickShield"
+                width: scroller.width
+                height: content.y + lookupSection.height + content.spacing
+            }
         }
 
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
@@ -556,9 +787,26 @@ Dialog {
         }
     }
 
+    // Choosing a result moves the form up, and the second click of a double-click
+    // would press whatever has come under the pointer.
+    Timer { id: doubleClick; interval: Application.styleHints.mouseDoubleClickInterval }
+
+    component ClickShield: MouseArea {
+        visible: doubleClick.running
+    }
+
     component Section: SectionLabel {
         Layout.topMargin: Theme.spacingMedium
         accent: Theme.primary
+    }
+
+    component LookupNote: Text {
+        Layout.fillWidth: true
+        // Catalogue text is shown as it is, never as markup.
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        color: Theme.textSecondary
+        font.pixelSize: Theme.fontSizeSmall
     }
 
     // A row of equal cells, whatever their contents would like to be.
@@ -614,13 +862,14 @@ Dialog {
 
     FileDialog {
         id: fileDialog
+        objectName: "coverDialog"
         title: Theme.tr("Select Cover Image")
         nameFilters: ["Image files (*.png *.jpg *.jpeg *.webp)"]
         onAccepted: {
             var path = selectedFile.toString();
             if (path.startsWith("file://"))
                 path = path.substring(7);
-            formDialog.coverPath = path;
+            formDialog.setCover(path);
         }
     }
 }

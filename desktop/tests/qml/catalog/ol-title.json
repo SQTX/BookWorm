@@ -1,0 +1,97 @@
+{
+ "numFound": 54,
+ "docs": [
+  {
+   "author_name": [
+    "Frank Herbert"
+   ],
+   "cover_i": 11481354,
+   "language": [
+    "spa",
+    "rum",
+    "ukr",
+    "gre",
+    "fre",
+    "rus",
+    "ger",
+    "eng",
+    "tur",
+    "pol",
+    "dut",
+    "por",
+    "heb",
+    "ita"
+   ],
+   "title": "Dune",
+   "editions": {
+    "numFound": 137,
+    "docs": [
+     {
+      "key": "/books/OL7500941M",
+      "title": "Dune",
+      "cover_i": 9705237,
+      "language": [
+       "eng"
+      ],
+      "publisher": [
+       "Berkley"
+      ],
+      "publish_year": [
+       1978
+      ],
+      "isbn": [
+       "9780425038918",
+       "0425038912"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "author_name": [
+    "Frank Herbert"
+   ],
+   "cover_i": 980253,
+   "language": [
+    "spa",
+    "fre",
+    "rus",
+    "ger",
+    "und",
+    "eng",
+    "pol",
+    "tur",
+    "dut",
+    "por",
+    "heb",
+    "vie"
+   ],
+   "title": "Dune Messiah",
+   "editions": {
+    "numFound": 85,
+    "docs": [
+     {
+      "key": "/books/OL24669863M",
+      "title": "Dune Messiah",
+      "subtitle": "book two in the Dune chronicles",
+      "cover_i": 15316213,
+      "language": [
+       "eng"
+      ],
+      "publisher": [
+       "Berkley Books",
+       "Berkley"
+      ],
+      "publish_year": [
+       1986
+      ],
+      "isbn": [
+       "9780425074985",
+       "0425074986"
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}
