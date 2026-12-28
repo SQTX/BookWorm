@@ -7,7 +7,7 @@ namespace BookWorm::Config {
     inline constexpr auto DB_DRIVER   = "QPSQL";
 
     inline constexpr auto APP_NAME    = "BookWorm";
-    inline constexpr auto APP_VERSION = "1.8.0";
+    inline constexpr auto APP_VERSION = "1.9.0";
     inline constexpr auto APP_ORG     = "sqtx";
 
     /**

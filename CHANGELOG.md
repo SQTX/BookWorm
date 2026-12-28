@@ -9,7 +9,10 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ---
 
-## Unreleased
+## v1.9.0 — 2026-12-28
+
+Books filled in from open catalogues, and nothing typed is lost when a save fails
+(#78, #79, #80).
 
 ### Added
 
@@ -20,7 +23,8 @@ Kept from v1.5.0 onward; earlier releases are described in their
   editing too. A missing cover is looked for as well, though many Polish books
   have none.
 - `desktop/tests/run-cpp-tests.sh` tests the part that talks to the catalogues,
-  against a server on this machine.
+  against a server on this machine, and `desktop/tests/run-db-tests.sh` tests saving
+  against a database of its own.
 
 ### Fixed
 
