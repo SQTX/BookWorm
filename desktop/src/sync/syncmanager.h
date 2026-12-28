@@ -167,7 +167,7 @@ private:
     void performDownload();
     /** Stores them, and says so when they are the first books here.
      *  @returns what SyncRepository::applyChanges() does. */
-    int applyFromServer(const QJsonObject &changes);
+    int applyFromServer(const QJsonObject &changes, const QString &serverTime);
     void performIncremental();
     void pushAndPull();
 

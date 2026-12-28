@@ -101,6 +101,145 @@ int apply(const QJsonArray &books)
 }
 
 /**
+ * What the server does with tags and with the tags of one book: pushTags(),
+ * pushBooks(), replaceTags() and the pull in server/src/sync/repository.js.
+ */
+struct TagServer
+{
+    struct Tag { QString name, color, updated, deleted; };
+    QMap<QString, Tag> tags;
+    QSet<QString> links;      // Tag uuids; a deleted tag keeps its link.
+    QJsonObject book;
+    qint64 ahead = 0;         // Its clock against ours, in milliseconds.
+    QString cursor = QStringLiteral("1970-01-01T00:00:00.000Z");
+    QJsonArray sentTags;      // By the last exchange, deletions included.
+    QString broken;           // A constraint that would fail the whole push.
+
+    QString now() const { return Library::instant(QDateTime::currentDateTimeUtc().addMSecs(ahead)); }
+    QString uuidOf(const QString &name) const
+    {
+        for (auto it = tags.begin(); it != tags.end(); ++it) {
+            if (it->name == name)
+                return it.key();
+        }
+        return {};
+    }
+    QStringList listed() const
+    {
+        QStringList names;
+        for (const QString &uuid : links) {
+            if (tags[uuid].deleted.isEmpty())
+                names << tags[uuid].name;
+        }
+        names.sort();
+        return names;
+    }
+
+    void push(const QJsonObject &batch)
+    {
+        for (const QJsonValue &v : batch["tags"].toArray()) {
+            const QJsonObject row = v.toObject();
+            const QString uuid = row["uuid"].toString(), name = row["name"].toString(), at = row["updatedAt"].toString();
+            if (row.contains("deletedAt")) {
+                if (tags.contains(uuid))
+                    tags[uuid].deleted = tags[uuid].updated = row["deletedAt"].toString();
+                continue;
+            }
+            const QString owner = uuidOf(name);
+            if (tags.contains(uuid) && at > tags[uuid].updated) {
+                if (!owner.isEmpty() && owner != uuid)
+                    broken = QStringLiteral("name ") + name;
+                tags[uuid] = { name, row["color"].toString(), at, {} };
+            } else if (owner.isEmpty()) {
+                if (tags.contains(uuid))
+                    broken = QStringLiteral("uuid of ") + name;
+                tags[uuid] = { name, row["color"].toString(), at, {} };
+            }
+        }
+        for (const QJsonValue &v : batch["books"].toArray()) {
+            const QJsonObject row = v.toObject();
+            if (row["updatedAt"].toString() > book["updatedAt"].toString())
+                book = row;
+            links.clear();
+            for (const QJsonValue &name : row["tags"].toArray()) {
+                if (uuidOf(name.toString()).isEmpty())
+                    tags[QUuid::createUuid().toString(QUuid::WithoutBraces)] = { name.toString(), {}, now(), {} };
+                links << uuidOf(name.toString());
+            }
+        }
+    }
+
+    QJsonObject pull() const
+    {
+        QJsonArray rows;
+        for (auto it = tags.begin(); it != tags.end(); ++it) {
+            rows << QJsonObject{ { "uuid", it.key() }, { "name", it->name }, { "updatedAt", it->updated },
+                                 { "color", it->color.isEmpty() ? QJsonValue() : it->color },
+                                 { "deletedAt", it->deleted.isEmpty() ? QJsonValue() : it->deleted } };
+        }
+        QJsonObject shown = book;
+        shown["tags"] = QJsonArray::fromStringList(listed());
+        return { { "tags", rows }, { "books", book.isEmpty() ? QJsonArray() : QJsonArray{ shown } } };
+    }
+
+    /** One exchange, as SyncManager::pushAndPull() makes it. @returns the rows written here. */
+    int exchange(const std::function<void()> &meanwhile = {})
+    {
+        SyncRepository repository(db().database());
+        QJsonObject batch = repository.collectChangedSince(QDateTime::fromString(cursor, Qt::ISODateWithMs));
+        const QJsonArray tombstones = repository.pendingTombstones();
+        sentTags = batch["tags"].toArray();
+        for (const QJsonValue &t : tombstones) {
+            if (t["entity"].toString() == QLatin1String("tags"))
+                sentTags << QJsonObject{ { "uuid", t["uuid"] }, { "updatedAt", t["deletedAt"] }, { "deletedAt", t["deletedAt"] } };
+        }
+        batch["tags"] = sentTags;
+        push(batch);
+        const QString time = now();
+        const QJsonObject changes = pull();
+        if (meanwhile)
+            meanwhile();
+        repository.clearTombstones(tombstones);
+        const int written = repository.applyChanges(changes, time);
+        cursor = time;
+        return written;
+    }
+
+    /** A page moved on the phone: a newer book, whose tags the phone leaves alone. */
+    void movePage()
+    {
+        book["currentPage"] = book["currentPage"].toInt() + 1;
+        const QString later = Library::instant(QDateTime::currentDateTimeUtc().addSecs(60));
+        book["updatedAt"] = std::max(later, Library::instant(
+            QDateTime::fromString(book["updatedAt"].toString(), Qt::ISODateWithMs).addMSecs(1)));
+    }
+};
+
+const QString TAG_ROW = QStringLiteral("SELECT group_concat(uuid || ' ' || name || ' ' || coalesce(color, '')) FROM tags");
+
+int bookId() { return value(QStringLiteral("SELECT id FROM books")).toInt(); }
+QStringList linkedTags() { return db().fetchTagsForBook(bookId()); }
+int tagId(const QString &name)
+{
+    return value(QStringLiteral("SELECT id FROM tags WHERE name = '%1'").arg(name)).toInt();
+}
+/** As the form saves a book. */
+bool saveWithTags(const QStringList &tags)
+{
+    std::optional<Book> book = db().fetchBookById(bookId());
+    return book && db().updateBook(*book) && db().syncTagsForBook(bookId(), tags);
+}
+bool newBook(const QStringList &tags)
+{
+    Book book;
+    book.title = QStringLiteral("Solaris");
+    book.author = QStringLiteral("Lem");
+    book.status = QStringLiteral("reading");
+    const int id = db().insertBook(book);
+    return id > 0 && db().syncTagsForBook(id, tags);
+}
+
+/**
  * The part of today_is_the_local_day that runs in a zone of its own.
  * 0: stored the local day, which is the UTC one too; 10: which is another; 1: wrong.
  */
@@ -410,6 +549,248 @@ private slots:
         QCOMPARE(linked(1), QStringList());
     }
 
+    void a_tag_deleted_and_made_again_lives_data()
+    {
+        QTest::addColumn<bool>("told");
+        QTest::addColumn<int>("ahead");
+        for (int ahead : { 0, 3600 * 1000, -3600 * 1000 }) {
+            QTest::addRow("in one go, server %d ms ahead", ahead) << false << ahead;
+            QTest::addRow("the server knew of the deletion, %d ms ahead", ahead) << true << ahead;
+        }
+    }
+
+    // The server keeps the deleted row and its name, and refuses another under it.
+    void a_tag_deleted_and_made_again_lives()
+    {
+        QFETCH(bool, told);
+        QFETCH(int, ahead);
+        const QStringList sf{ QStringLiteral("sf") };
+        TagServer server;
+        QVERIFY(newBook(sf));
+        server.exchange();
+        QCOMPARE(server.listed(), sf);
+        const QString uuid = server.uuidOf(sf.first());
+        server.ahead = ahead;
+        server.exchange();
+
+        QVERIFY(db().deleteTag(tagId(sf.first())));
+        if (told)
+            server.exchange();
+        QVERIFY(saveWithTags(sf));
+        QVERIFY(value(TAG_ROW).toString().left(36) != uuid);
+        server.movePage();
+        server.exchange();
+        QCOMPARE(db().fetchBookById(bookId())->currentPage, 1);
+        QCOMPARE(linkedTags(), sf);
+        QCOMPARE(value(TAG_ROW).toString().left(36), uuid);
+
+        // The next exchange tells the server, and the one after has nothing to say.
+        server.movePage();
+        server.exchange();
+        QCOMPARE(server.sentTags.size(), 1);
+        QCOMPARE(server.listed(), sf);
+        QCOMPARE(linkedTags(), sf);
+        server.ahead = qMax(0, ahead);   // While it is behind, edits are sent again and again.
+        QCOMPARE(server.exchange(), 0);
+        QCOMPARE(server.exchange(), 0);
+        QCOMPARE(server.sentTags, QJsonArray());
+        QCOMPARE(server.broken, QString());
+
+        // And what an edit here sends.
+        QVERIFY(saveWithTags(linkedTags()));
+        server.cursor = QStringLiteral("1970-01-01T00:00:00.000Z");
+        server.exchange();
+        QCOMPARE(server.listed(), sf);
+    }
+
+    void a_tag_made_on_both_sides_is_one_data()
+    {
+        QTest::addColumn<QString>("theirs");
+        QTest::addColumn<QString>("color");
+        QTest::newRow("older there") << "2025-01-01T00:00:00.000Z" << "#111111";
+        QTest::newRow("newer there") << "2025-03-01T00:00:00.000Z" << "#222222";
+    }
+
+    void a_tag_made_on_both_sides_is_one()
+    {
+        QFETCH(QString, theirs);
+        QFETCH(QString, color);
+        const QString sf = QStringLiteral("sf");
+        TagServer server;
+        server.tags[UUID.arg(1)] = { sf, QStringLiteral("#222222"), theirs, {} };
+        QVERIFY(db().addTagWithColor(sf, QStringLiteral("#111111")));
+        QVERIFY(run(QStringLiteral("UPDATE tags SET client_updated_at = '2025-02-01T00:00:00.000Z'")));
+        QVERIFY(newBook({ sf }));
+        server.exchange();
+        QCOMPARE(value(TAG_ROW).toString(), UUID.arg(1) + QStringLiteral(" sf ") + color);
+        QCOMPARE(linkedTags(), QStringList(sf));
+        server.exchange();
+        QCOMPARE(server.tags[UUID.arg(1)].color, color);
+        QCOMPARE(server.exchange(), 0);
+        QCOMPARE(server.sentTags, QJsonArray());
+        QCOMPARE(server.tags.size(), 1);
+        QCOMPARE(server.broken, QString());
+    }
+
+    void a_tag_made_on_both_sides_can_be_renamed_and_deleted()
+    {
+        const QString sf = QStringLiteral("sf"), lem = QStringLiteral("Lem");
+        TagServer server;
+        server.tags[UUID.arg(1)] = { sf, {}, QStringLiteral("2025-01-01T00:00:00.000Z"), {} };
+        QVERIFY(newBook({ sf }));
+        server.exchange();
+        server.exchange();
+
+        QTest::qWait(5);
+        QVERIFY(db().updateTag(tagId(sf), lem, QStringLiteral("#333333")));
+        server.exchange();
+        QCOMPARE(server.tags.size(), 1);
+        QCOMPARE(server.tags[UUID.arg(1)].name, lem);
+        QCOMPARE(server.listed(), QStringList(lem));
+        QCOMPARE(linkedTags(), QStringList(lem));
+
+        QTest::qWait(5);
+        QVERIFY(db().deleteTag(tagId(lem)));
+        server.exchange();
+        QCOMPARE(server.listed(), QStringList());
+        QCOMPARE(server.exchange(), 0);
+        QCOMPARE(db().fetchAllTags(), QStringList());
+        QCOMPARE(server.broken, QString());
+    }
+
+    void a_later_deletion_there_deletes_the_tag_here_data()
+    {
+        QTest::addColumn<bool>("sameUuid");
+        QTest::newRow("its uuid") << true;
+        QTest::newRow("its name") << false;
+    }
+
+    void a_later_deletion_there_deletes_the_tag_here()
+    {
+        QFETCH(bool, sameUuid);
+        const QString sf = QStringLiteral("sf");
+        QVERIFY(newBook({ sf }));
+        const QString uuid = sameUuid ? value(TAG_ROW).toString().left(36) : UUID.arg(1);
+        const auto gone = [&](const QString &when) {
+            return QJsonObject{ { "tags", QJsonArray{ QJsonObject{ { "uuid", uuid }, { "name", sf }, { "updatedAt", when },
+                                                                   { "deletedAt", when } } } } };
+        };
+        SyncRepository repository(db().database());
+        const QString serverTime = QStringLiteral("2100-01-01T00:00:00.000Z");
+        // An earlier one does not: the tag is to be sent again, once.
+        QCOMPARE(repository.applyChanges(gone(QStringLiteral("2025-01-01T00:00:00.000Z")), serverTime), 1);
+        QCOMPARE(linkedTags(), QStringList(sf));
+        QCOMPARE(value(QStringLiteral("SELECT uuid || client_updated_at FROM tags")).toString(),
+                 uuid + QStringLiteral("2100-01-01T00:00:00.001Z"));
+        QCOMPARE(repository.applyChanges(gone(QStringLiteral("2025-01-01T00:00:00.000Z")), serverTime), 0);
+
+        QCOMPARE(repository.applyChanges(gone(QStringLiteral("2100-01-02T00:00:00.000Z")), serverTime), 1);
+        QCOMPARE(db().fetchAllTags(), QStringList());
+        QCOMPARE(linkedTags(), QStringList());
+        QCOMPARE(repository.applyChanges(gone(QStringLiteral("2100-01-02T00:00:00.000Z")), serverTime), 0);
+        QCOMPARE(repository.pendingTombstones(), QJsonArray());
+    }
+
+    // Without an exchange that lands in between, all of it comes twice.
+    void the_same_answer_twice_changes_nothing()
+    {
+        const QStringList sf{ QStringLiteral("sf") };
+        QVERIFY(newBook(sf));
+        QJsonObject book = remoteBook(1, QStringLiteral("Solaris"), QStringLiteral("2100-01-01T00:00:00.000Z"));
+        book["uuid"] = value(QStringLiteral("SELECT uuid FROM books")).toString();
+        book["tags"] = QJsonArray();
+        const QString past = QStringLiteral("2025-01-01T00:00:00.000Z");
+        const QJsonObject changes{ { "books", QJsonArray{ book } },
+                                   { "tags", QJsonArray{ QJsonObject{ { "uuid", UUID.arg(1) }, { "name", "sf" },
+                                                                      { "updatedAt", past }, { "deletedAt", past } } } } };
+        SyncRepository repository(db().database());
+        QCOMPARE(repository.applyChanges(changes, past), 2);
+        const QJsonObject after = repository.collectAll();
+        QCOMPARE(repository.applyChanges(changes, past), 0);
+        QCOMPARE(repository.collectAll(), after);
+        QCOMPARE(linkedTags(), sf);
+        // Later books too, for as long as the server has not heard of the tag.
+        book["updatedAt"] = QStringLiteral("2100-01-02T00:00:00.000Z");
+        QCOMPARE(repository.applyChanges({ { "books", QJsonArray{ book } }, { "tags", changes["tags"] } }, past), 1);
+        QCOMPARE(linkedTags(), sf);
+        // Once it has, its list counts again.
+        const QJsonObject alive{ { "uuid", UUID.arg(1) }, { "name", "sf" },
+                                 { "updatedAt", value(QStringLiteral("SELECT client_updated_at FROM tags")).toString() } };
+        book["updatedAt"] = QStringLiteral("2100-01-03T00:00:00.000Z");
+        QCOMPARE(repository.applyChanges({ { "books", QJsonArray{ book } }, { "tags", QJsonArray{ alive } } }, past), 1);
+        QCOMPARE(linkedTags(), QStringList());
+    }
+
+    // The name goes from one tag to another there. Whatever the order of the
+    // rows, the books here keep the tag that they had.
+    void a_renamed_tag_is_not_taken_for_the_new_one()
+    {
+        QVERIFY(newBook({ QStringLiteral("sf") }));
+        const QString mine = value(TAG_ROW).toString().left(36);
+        const QString later = QStringLiteral("2100-01-01T00:00:00.000Z");
+        const QJsonArray rows{ QJsonObject{ { "uuid", UUID.arg(5) }, { "name", "sf" }, { "updatedAt", later } },
+                               QJsonObject{ { "uuid", mine }, { "name", "Lem" }, { "updatedAt", later } } };
+        QCOMPARE(SyncRepository(db().database()).applyChanges({ { "tags", rows } }, later), 2);
+        QCOMPARE(linkedTags(), QStringList("Lem"));
+        QCOMPARE(db().fetchAllTags(), QStringList({ "Lem", "sf" }));
+    }
+
+    void a_tag_deleted_during_an_exchange_stays_deleted_data()
+    {
+        QTest::addColumn<int>("ahead");
+        QTest::newRow("same clock") << 0;
+        QTest::newRow("server ahead") << 3600 * 1000;
+    }
+
+    // Its answer brings the tag once more, perhaps with a time still to come here.
+    void a_tag_deleted_during_an_exchange_stays_deleted()
+    {
+        QFETCH(int, ahead);
+        const QString sf = QStringLiteral("sf");
+        TagServer server;
+        server.ahead = ahead;
+        server.tags[UUID.arg(1)] = { sf, {}, server.now(), {} };
+        QVERIFY(newBook({}));
+        server.exchange();
+        QCOMPARE(db().fetchAllTags(), QStringList(sf));
+        QTest::qWait(5);
+        server.exchange([&] { QVERIFY(db().deleteTag(tagId(sf))); });
+        server.exchange();
+        QCOMPARE(db().fetchAllTags(), QStringList());
+        QCOMPARE(server.exchange(), 0);
+        QVERIFY(!server.tags[UUID.arg(1)].deleted.isEmpty());
+    }
+
+    // Made again before the server has heard of the deletion: that is off then.
+    void a_tag_made_again_during_an_exchange()
+    {
+        const QStringList sf{ QStringLiteral("sf") };
+        TagServer server;
+        QVERIFY(newBook(sf));
+        server.exchange();
+        QTest::qWait(5);
+        server.exchange([&] { QVERIFY(db().deleteTag(tagId(sf.first())) && saveWithTags(sf)); });
+        QCOMPARE(SyncRepository(db().database()).pendingTombstones(), QJsonArray());
+        QCOMPARE(linkedTags(), sf);
+        server.exchange();
+        QCOMPARE(server.listed(), sf);
+        QCOMPARE(server.tags.size(), 1);
+        QCOMPARE(server.broken, QString());
+    }
+
+    // Nothing has come back, so nothing has changed: not once per exchange.
+    void a_refused_tag_is_no_repair()
+    {
+        const QString time = QStringLiteral("2025-01-02T10:00:00.500Z");
+        QJsonObject remote = remoteBook(1, "Solaris", time);
+        QCOMPARE(apply({ remote }), 1);
+        remote["tags"] = QJsonArray{ QString(200, 'x') };
+        for (int i = 0; i < 2; ++i) {
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^applyBookTags:.*CHECK")));
+            QCOMPARE(apply({ remote }), 0);
+        }
+    }
+
     void a_refused_tag_does_not_cost_the_book()
     {
         QJsonObject remote = remoteBook(1, "Solaris", "2025-01-02T10:00:00.500Z");
@@ -516,7 +897,8 @@ private slots:
                                 { "pageEnd", n }, { "source", "manual" }, { "updatedAt", time } };
         };
         const auto gone = [&time](int n) {
-            return QJsonObject{ { "uuid", UUID.arg(n) }, { "bookUuid", UUID.arg(1) }, { "deletedAt", time } };
+            return QJsonObject{ { "uuid", UUID.arg(n) }, { "bookUuid", UUID.arg(1) },
+                                { "deletedAt", "2025-01-02T10:00:00.600Z" } };
         };
         const auto tagged = [](QJsonObject book, const QString &name) {
             book["tags"] = QJsonArray{ name };
@@ -577,11 +959,11 @@ private slots:
             return QJsonObject{ { "uuid", UUID.arg(n) }, { "bookUuid", UUID.arg(book) }, { "sessionDate", "2025-01-02" },
                                 { "pageStart", 0 }, { "pageEnd", n }, { "source", "manual" }, { "updatedAt", time } };
         };
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^applyTags:.*UNIQUE")));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^applyTags:.*CHECK")));
         QCOMPARE(SyncRepository(db().database()).applyChanges(
                      { { "books", QJsonArray{ remoteBook(1, "Solaris", time) } },
-                       { "tags", QJsonArray{ tag(1, "a"), tag(2, "b") } },
-                       { "readingSessions", QJsonArray{ session(1, 9), session(2, 1) } } }), 3);
+                       { "tags", QJsonArray{ tag(1, "a"), tag(3, QString(200, 'x')), tag(2, "b") } },
+                       { "readingSessions", QJsonArray{ session(1, 9), session(2, 1) } } }), 4);
         QCOMPARE(db().fetchAllTags(), QStringList({ "a", "b" }));
         QCOMPARE(value(QStringLiteral("SELECT color FROM tags WHERE name = 'a'")).toString(), QStringLiteral("#111111"));
         QCOMPARE(db().totalSessionPages(), 2);

@@ -296,9 +296,13 @@ bool DatabaseManager::updateBook(const Book &book, bool *found)
 bool DatabaseManager::recordTombstone(const QString &entity, int id)
 {
     QSqlQuery q(m_db);
-    q.prepare(QStringLiteral("INSERT INTO sync_tombstones (entity, uuid) "
-                             "SELECT :entity, uuid FROM %1 WHERE id = :id "
-                             "ON CONFLICT (entity, uuid) DO NOTHING").arg(entity));
+    // Later than the row, whose time may come from a clock ahead of this one.
+    // Otherwise the deletion would be the older edit of the two.
+    q.prepare(QStringLiteral("INSERT INTO sync_tombstones (entity, uuid, deleted_at) "
+                             "SELECT :entity, uuid, "
+                             "       max(%2, strftime('%Y-%m-%dT%H:%M:%fZ', client_updated_at, '+0.001 seconds')) "
+                             "  FROM %1 WHERE id = :id "
+                             "ON CONFLICT (entity, uuid) DO NOTHING").arg(entity, NOW));
     q.bindValue(":entity", entity);
     q.bindValue(":id", id);
 

@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QHash>
+#include <QSet>
 #include <QVector>
 #include <QSqlDatabase>
 #include <QString>
@@ -37,13 +38,14 @@ public:
     QJsonObject collectChangedSince(const QDateTime &since, bool *failed = nullptr) const;
 
     /**
-     * Apply a `changes` object from the server. A row the schema refuses is left
+     * Apply a `changes` object from the server; `serverTime` came with it and
+     * will be the cursor. A row the schema refuses is left
      * out; any other error undoes everything.
      *
      * @returns rows written, or -1 when nothing was stored. The caller must not
      *   move its cursor then: the changes have to be asked for again.
      */
-    int applyChanges(const QJsonObject &changes);
+    int applyChanges(const QJsonObject &changes, const QString &serverTime = {});
 
     /** Deletions waiting to be told to the server. */
     QJsonArray pendingTombstones(bool *failed = nullptr) const;
@@ -112,13 +114,24 @@ private:
     QJsonArray collectChallenges(const QDateTime &since, bool *failed) const;
 
     // False when the changes must not be stored; `written` counts the rows.
-    // `tags` gets the tag names of each book written, by its uuid. A book that
-    // only gets back tags that were lost here counts as written.
-    bool applyBooks(const QJsonArray &rows, int *written, QHash<QString, QStringList> *tags);
-    /** Gives these books exactly these tags, as the server does with ours. */
-    bool applyBookTags(const QHash<QString, QStringList> &tags);
+    struct BookTags {
+        QStringList names;
+        bool repair = false;   ///< The book was not written, it only lost its tags here.
+    };
+    // `tags` gets those of each book written, by its uuid.
+    bool applyBooks(const QJsonArray &rows, int *written, QHash<QString, BookTags> *tags);
+    /**
+     * Gives these books exactly these tags, as the server does with ours. Except
+     * for the tags `unknownThere`: a list without them says nothing.
+     */
+    bool applyBookTags(const QHash<QString, BookTags> &tags, const QSet<QString> &unknownThere, int *written);
     bool applySessions(const QJsonArray &rows, int *written);
-    bool applyTags(const QJsonArray &rows, int *written);
+    /**
+     * A tag is its name: one made on both sides takes the uuid of the server.
+     * `unknownThere` gets the names of those that live here, but not there yet.
+     */
+    bool applyTags(const QJsonArray &rows, const QString &serverTime, int *written,
+                   QSet<QString> *unknownThere);
 
     /** The local id for a book UUID, -1 when there is none. False on an error. */
     bool bookIdForUuid(const QString &uuid, int *id) const;

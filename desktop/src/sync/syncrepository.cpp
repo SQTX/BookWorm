@@ -17,6 +17,7 @@
 #include <QStandardPaths>
 #include <QUrl>
 #include <QSqlError>
+#include <QSet>
 #include <QSqlQuery>
 #include <QSqlRecord>
 
@@ -406,7 +407,7 @@ bool SyncRepository::bookIdForUuid(const QString &uuid, int *id) const
     return false;
 }
 
-int SyncRepository::applyChanges(const QJsonObject &changes)
+int SyncRepository::applyChanges(const QJsonObject &changes, const QString &serverTime)
 {
     // Together, so the disk is written once rather than once a row.
     BookWorm::Transaction transaction(m_db);
@@ -414,21 +415,22 @@ int SyncRepository::applyChanges(const QJsonObject &changes)
         return -1;
 
     int written = 0;
-    QHash<QString, QStringList> bookTags;
+    QHash<QString, BookTags> bookTags;
+    QSet<QString> unknownThere;
 
     // Same ordering rule as pushing: a session referencing a book that has not
     // been written yet cannot be placed.
     // The links come after the tags, which bring their own uuid and colour.
     const bool ok = applyBooks(changes.value("books").toArray(), &written, &bookTags)
-                    && applyTags(changes.value("tags").toArray(), &written)
-                    && applyBookTags(bookTags)
+                    && applyTags(changes.value("tags").toArray(), serverTime, &written, &unknownThere)
+                    && applyBookTags(bookTags, unknownThere, &written)
                     && applySessions(changes.value("readingSessions").toArray(), &written);
 
     return ok && transaction.commit() ? written : -1;
 }
 
 bool SyncRepository::applyBooks(const QJsonArray &rows, int *written,
-                                QHash<QString, QStringList> *tags)
+                                QHash<QString, BookTags> *tags)
 {
     QSqlQuery q(m_db);
 
@@ -525,7 +527,8 @@ bool SyncRepository::applyBooks(const QJsonArray &rows, int *written,
 
         // A row that lost keeps its tags along with everything else, unless it
         // is the same edit without any: version 1.9 lost them on the way here.
-        if (*written == before) {
+        const bool repair = *written == before;
+        if (repair) {
             if (names.isEmpty())
                 continue;
             q.prepare("SELECT 1 FROM books WHERE uuid = :uuid AND client_updated_at = :updated "
@@ -538,14 +541,14 @@ bool SyncRepository::applyBooks(const QJsonArray &rows, int *written,
             }
             if (!q.next())
                 continue;
-            ++*written;   // The book shows something else now.
         }
-        tags->insert(uuid, names);
+        tags->insert(uuid, { names, repair });
     }
     return true;
 }
 
-bool SyncRepository::applyBookTags(const QHash<QString, QStringList> &tags)
+bool SyncRepository::applyBookTags(const QHash<QString, BookTags> &tags,
+                                   const QSet<QString> &unknownThere, int *written)
 {
     const char *const what = "applyBookTags:";
     int links = 0;   // Part of a book, not rows of their own.
@@ -557,12 +560,28 @@ bool SyncRepository::applyBookTags(const QHash<QString, QStringList> &tags)
             continue;   // Deleted further down the same list.
 
         QSqlQuery q(m_db);
+        QStringList names = it->names;
+        if (!unknownThere.isEmpty()) {
+            q.prepare("SELECT t.name FROM book_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.book_id = :book");
+            q.bindValue(":book", bookId);
+            if (!q.exec()) {
+                qWarning() << what << q.lastError().text();
+                return false;
+            }
+            while (q.next()) {
+                const QString name = q.value(0).toString();
+                if (unknownThere.contains(name) && !names.contains(name))
+                    names << name;
+            }
+        }
+
         q.prepare("DELETE FROM book_tags WHERE book_id = :book");
         q.bindValue(":book", bookId);
         if (!applied(q, what, &links))
             return false;
 
-        for (const QString &name : it.value()) {
+        int made = 0;
+        for (const QString &name : std::as_const(names)) {
             q.prepare("INSERT INTO tags (name) VALUES (:name) ON CONFLICT (name) DO NOTHING");
             q.bindValue(":name", name);
             if (!applied(q, what, &links))
@@ -571,34 +590,111 @@ bool SyncRepository::applyBookTags(const QHash<QString, QStringList> &tags)
             q.prepare("INSERT INTO book_tags (book_id, tag_id) SELECT :book, id FROM tags WHERE name = :name");
             q.bindValue(":book", bookId);
             q.bindValue(":name", name);
-            if (!applied(q, what, &links))
+            if (!applied(q, what, &made))
                 return false;
         }
+        if (it->repair && made > 0)
+            ++*written;   // The book shows something else now.
     }
     return true;
 }
 
-bool SyncRepository::applyTags(const QJsonArray &rows, int *written)
+bool SyncRepository::applyTags(const QJsonArray &rows, const QString &serverTime, int *written,
+                               QSet<QString> *unknownThere)
 {
+    // Those known by their uuid first. A tag renamed there frees its old name
+    // before another one arrives under it.
     QSqlQuery q(m_db);
-
+    if (!q.exec("SELECT uuid FROM tags")) {
+        qWarning() << "applyTags:" << q.lastError().text();
+        return false;
+    }
+    QSet<QString> here, there;
+    while (q.next())
+        here << q.value(0).toString();
+    QList<QJsonObject> ordered, others;
     for (const QJsonValue &v : rows) {
-        const QJsonObject t = v.toObject();
+        const QString uuid = uuidFrom(v.toObject().value("uuid"));
+        there << uuid;
+        (here.contains(uuid) ? ordered : others) << v.toObject();
+    }
+    ordered << others;
 
-        if (!t.value("deletedAt").isNull() && t.contains("deletedAt")) {
-            q.prepare("DELETE FROM tags WHERE uuid = :uuid");
-            q.bindValue(":uuid", uuidFrom(t.value("uuid")));
+    const QString later = instantFrom(serverTime).toString();
+    for (const QJsonObject &t : std::as_const(ordered)) {
+        const QString uuid = uuidFrom(t.value("uuid"));
+        const bool gone = !t.value("deletedAt").isNull() && t.contains("deletedAt");
+        const QString when = instantFrom(t.value(gone ? "deletedAt" : "updatedAt")).toString();
+
+        // The same tag here: by its uuid, or else by its name. The server keeps
+        // one row for a name, deleted or not, and refuses a second one. So the
+        // uuid here gives way, or neither side would hear of the other's edits.
+        q.prepare("SELECT id, uuid, name, client_updated_at FROM tags WHERE uuid = :uuid OR name = :name "
+                  " ORDER BY uuid = :uuid DESC LIMIT 1");
+        q.bindValue(":uuid", uuid);
+        q.bindValue(":name", t.value("name").toString());
+        if (!q.exec()) {
+            qWarning() << "applyTags:" << q.lastError().text();
+            return false;
+        }
+        const bool found = q.next();
+        const int id = found ? q.value(0).toInt() : -1;
+        const bool sameUuid = found && q.value(1).toString() == uuid;
+        const QString name = found ? q.value(2).toString() : QString();
+        const QString mine = found ? q.value(3).toString() : QString();
+        // Not a tag that the server knows under another name.
+        const bool adopt = found && !sameUuid && !uuid.isEmpty() && !there.contains(q.value(1).toString());
+
+        if (!when.isEmpty() && (adopt || (gone && sameUuid))) {
+            if (gone && when > mine) {
+                q.prepare("DELETE FROM tags WHERE id = :id");
+                q.bindValue(":id", id);
+                if (!applied(q, "applyTags:", written))
+                    return false;
+                continue;
+            }
+
+            const bool theirs = !gone && when > mine;
+            QString time = theirs ? when : mine;
+            if (!theirs && time <= qMax(when, later)) {
+                // To be sent with the next exchange, which goes by the cursor of
+                // this one, and to be newer than the row it meets there.
+                time = BookWorm::Library::instant(
+                    QDateTime::fromString(qMax(when, later), Qt::ISODateWithMs).addMSecs(1));
+            }
+            if (gone)
+                unknownThere->insert(name);
+
+            if (adopt) {
+                // Deleted and made again before the server heard of either.
+                q.prepare("DELETE FROM sync_tombstones WHERE entity = 'tags' AND uuid = :uuid");
+                q.bindValue(":uuid", uuid);
+                if (!q.exec()) {
+                    qWarning() << "applyTags:" << q.lastError().text();
+                    return false;
+                }
+            }
+            q.prepare("UPDATE tags SET uuid = :uuid, client_updated_at = :time, "
+                      "       color = CASE WHEN :theirs THEN :color ELSE color END "
+                      " WHERE id = :id AND (uuid <> :uuid OR client_updated_at <> :time)");
+            q.bindValue(":uuid", uuid);
+            q.bindValue(":time", time);
+            q.bindValue(":theirs", theirs);
+            q.bindValue(":color", t.value("color").toVariant());
+            q.bindValue(":id", id);
             if (!applied(q, "applyTags:", written))
                 return false;
             continue;
         }
+        if (gone)
+            continue;
 
         q.prepare("INSERT INTO tags (uuid, name, color, client_updated_at) "
                   "VALUES (:uuid, :name, :color, :updated) "
                   "ON CONFLICT (uuid) DO UPDATE SET name = excluded.name, "
                   "  color = excluded.color, client_updated_at = excluded.client_updated_at "
                   "WHERE excluded.client_updated_at > tags.client_updated_at");
-        q.bindValue(":uuid", uuidFrom(t.value("uuid")));
+        q.bindValue(":uuid", uuid);
         q.bindValue(":name", t.value("name").toString());
         q.bindValue(":color", t.value("color").toVariant());
         q.bindValue(":updated", instantFrom(t.value("updatedAt")));
