@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Write the licences of everything a packaged BookWorm.app carries.
+"""Write the licences of everything a public BookWorm.app carries.
 
-    collect-licenses.py path/to/BookWorm.app destination
+    collect-licenses.py path/to/Qt path/to/BookWorm.app destination
 
-Each library in the bundle is traced to the installed Homebrew package it was
-copied from. The version, the licence and the address of the source are read from
-that package, not from `brew info`, which already describes the next version.
+Every library in the bundle is looked up in the lists of parts that come with an
+official Qt. Those also name the third-party code inside Qt, with its authors and
+licences. The texts are in desktop/licenses, from https://spdx.org/licenses.
 Stops at anything it cannot name: a list with a gap is not a list.
 """
 import os
@@ -13,109 +13,113 @@ import re
 import shutil
 import sys
 
-OPT = "/opt/homebrew/opt"
 REPO = os.path.realpath(os.path.join(os.path.dirname(__file__), "../.."))
 TEXTS = os.path.join(REPO, "desktop/licenses")
+SOURCE = ("https://download.qt.io/official_releases/qt/{0}/{1}/submodules/"
+          "{2}-everywhere-src-{1}.tar.xz")
 
-# Packages that install no licence text of their own.
-WITHOUT_TEXT = {"glib": ["LGPL-2.1"]}
-QT_TEXTS = ["LGPL-3.0", "GPL-3.0"]
+# Parts of Qt that are in the lists but not in the bundle: tools, tests, FFmpeg.
+NOT_INCLUDED = ("Bootstrap", "Test", "FFmpeg", "SpatialAudio", "BundledResonanceAudio")
 
 
-def packages():
-    """File or framework name -> package folder."""
-    index = {}
-    for name in sorted(os.listdir(OPT)):
-        keg = os.path.realpath(os.path.join(OPT, name))
-        if not os.path.isdir(os.path.join(keg, ".brew")):
+def plain(text):
+    return re.sub(r"</?text>", "", text).strip()
+
+
+def field(block, name):
+    m = re.search(rf"^{name}: (<text>.*?</text>|[^\n]*)", block, re.M | re.S)
+    return plain(m[1]) if m else ""
+
+
+def read_lists(qt):
+    """Module -> version, the names of its files, its parts, its own licence texts."""
+    modules = {}
+    folder = os.path.join(qt, "sbom")
+    for n in sorted(os.listdir(folder)):
+        m = re.fullmatch(r"(qt\w+)-(\d+\.\d+\.\d+)\.spdx", n)
+        if not m:
             continue
-        for part in ("lib", "share/qt/plugins", "share/qt/qml"):
-            for root, dirs, files in os.walk(os.path.join(keg, part)):
-                for n in files + dirs:
-                    if n.endswith((".dylib", ".framework")):
-                        # The package "qt" holds only links into the others.
-                        real = os.path.realpath(os.path.join(root, n))
-                        owner = re.match(r"/opt/homebrew/Cellar/[^/]+/[^/]+", real)
-                        if owner:
-                            index.setdefault(n, set()).add(owner[0])
-    return index
+        with open(os.path.join(folder, n), encoding="utf-8") as f:
+            text = f.read()
+        files = {os.path.basename(p) for p in re.findall(r"^FileName: (.*)", text, re.M)}
+        parts = {}
+        for block in re.split(r"\n(?=PackageName: )", text)[1:]:
+            name, licence = field(block, "PackageName"), field(block, "PackageLicenseConcluded")
+            if name.startswith(NOT_INCLUDED) or "LicenseRef-Qt-Commercial" in licence:
+                continue
+            if licence in ("", "NOASSERTION", "NONE"):
+                continue
+            name = re.sub(r"^.*_Attribution_|^Bundled|Private$", "", name).lower()
+            entry = (field(block, "PackageVersion"), licence, field(block, "PackageCopyrightText"))
+            parts.setdefault((name, entry[2]), entry)
+        own = {}
+        for block in re.split(r"\n(?=LicenseID: )", text)[1:]:
+            own[field(block, "LicenseID")] = field(block, "ExtractedText")
+        modules[m[1]] = (m[2], files, parts, own)
+    return modules
 
 
 def bundled(app):
     names = set()
     for root, dirs, files in os.walk(os.path.join(app, "Contents")):
-        names.update(n for n in dirs if n.endswith(".framework"))
+        names.update(d[:-len(".framework")] for d in dirs if d.endswith(".framework"))
         dirs[:] = [d for d in dirs if not d.endswith(".framework")]
         names.update(n for n in files if n.endswith(".dylib"))
     return sorted(names)
 
 
-def recipe(keg):
-    folder = os.path.join(keg, ".brew")
-    path = os.path.join(folder, sorted(os.listdir(folder))[0])
-    text = open(path, encoding="utf-8").read()
-    url = re.search(r'^\s*url "([^"]+)"', text, re.M)
-    licence = re.search(r"^  license (.*?)(?=^\s*$|^  [a-z_]+ )", text, re.M | re.S)
-    if not url or not licence:
-        sys.exit(f"no source address or licence in {path}")
-    # Homebrew's comments say which part a licence is for; on one line they would
-    # swallow what follows, and the recipe is copied beside the texts anyway.
-    plain = re.sub(r"#[^\n]*", "", licence[1])
-    return path, url[1], re.sub(r"\s+", " ", plain).strip().strip('"')
-
-
-def main(app, dest):
-    index = packages()
-    kegs, unknown = {}, []
+def main(qt, app, dest):
+    modules = read_lists(qt)
+    used, unknown = set(), []
     for name in bundled(app):
-        found = index.get(name, set())
-        if len(found) != 1:
-            unknown.append(f"{name}: {', '.join(sorted(found)) or 'no package has it'}")
-        for keg in found:
-            kegs.setdefault(keg, []).append(name)
+        owners = [m for m, (_, files, _, _) in modules.items() if name in files]
+        used.update(owners)
+        if len(owners) != 1:
+            unknown.append(f"{name}: {', '.join(owners) or 'no Qt module has it'}")
     if unknown:
         sys.exit("cannot tell where these come from:\n  " + "\n  ".join(unknown))
-    if not kegs:
+    if not used:
         sys.exit("no libraries found in the bundle")
 
     os.makedirs(dest)
-    rows = []
-    for keg in sorted(kegs):
-        name, version = keg.split("/")[-2:]
-        folder = os.path.join(dest, name.replace("@", "-"))
-        os.makedirs(folder)
-        path, url, licence = recipe(keg)
-        shutil.copy(path, folder)
-        texts = [n for n in os.listdir(keg)
-                 if re.match(r"(licen[cs]e|copying|notice)", n, re.I)
-                 and os.path.isfile(os.path.join(keg, n))]
-        for n in texts:
-            shutil.copy(os.path.join(keg, n), folder)
-        shared = QT_TEXTS if name.startswith("qt") else WITHOUT_TEXT.get(name, [])
-        if name.startswith("qt"):
-            sbom = os.path.join(keg, "share/qt/sbom")
-            lists = [n for n in os.listdir(sbom) if n.endswith(".spdx")]
-            if not lists:
-                sys.exit(f"{name} has no list of its parts")
-            for n in lists:
-                shutil.copy(os.path.join(sbom, n), folder)
-        if not texts and not shared:
-            sys.exit(f"{name} has no licence text")
-        note = f"\n    Text:    {', '.join(t + '.txt' for t in shared)}" if shared else ""
-        rows.append(f"{name} {version}\n    Licence: {licence}{note}\n    Source:  {url}\n")
+    needed, own, rows = {"GPL-3.0-only", "LGPL-3.0-only"}, {}, []
+    for module in sorted(used):
+        version, _, parts, texts = modules[module]
+        own.update(texts)
+        url = SOURCE.format(version.rsplit(".", 1)[0], version, module)
+        licence = "GPL-3.0-only" if module == "qtcharts" else "LGPL-3.0-only OR GPL-3.0-only"
+        rows.append(f"{module} {version}\n    Copyright (C) The Qt Company Ltd. and other "
+                    f"contributors.\n    Licence: {licence}\n    Source:  {url}\n")
+        for (name, _), (number, licence, authors) in sorted(parts.items()):
+            needed.update(i for i in re.findall(r"[\w.+-]+", licence)
+                          if i not in ("AND", "OR", "WITH"))
+            number = "" if number == "unknown" else " " + number
+            authors = "\n".join("      " + a.strip() for a in authors.splitlines() if a.strip())
+            rows.append(f"    contains {name}{number}\n{authors}\n      Licence: {licence}\n")
 
-    for n in sorted(os.listdir(TEXTS)):
-        shutil.copy(os.path.join(TEXTS, n), dest)
+    missing = []
+    for i in sorted(needed):
+        path = os.path.join(TEXTS, i + ".txt")
+        if os.path.isfile(path):
+            shutil.copy(path, dest)
+        elif own.get(i):
+            with open(os.path.join(dest, i + ".txt"), "w", encoding="utf-8") as f:
+                f.write(own[i] + "\n")
+        else:
+            missing.append(i)
+    if missing:
+        sys.exit("no text in desktop/licenses for: " + " ".join(missing))
+
     shutil.copy(os.path.join(REPO, "LICENSE"), os.path.join(dest, "BookWorm-MIT.txt"))
     with open(os.path.join(dest, "NOTICES.txt"), "w", encoding="utf-8") as f:
-        f.write(f"""BookWorm
+        f.write("""BookWorm
 Copyright (c) 2023-2026 SQTX
 
 BookWorm's own source code is under the MIT licence (BookWorm-MIT.txt). This
 application also contains Qt Charts, which is under the GNU General Public
 License, version 3. The application as a whole is therefore distributed under
-that licence (GPL-3.0.txt). You may use, study, share and change it under its
-terms. It comes with ABSOLUTELY NO WARRANTY.
+that licence (GPL-3.0-only.txt). You may use, study, share and change it under
+its terms. It comes with ABSOLUTELY NO WARRANTY.
 
 Source code of this version, with the script that builds and packages it:
     https://github.com/SQTX/BookWorm
@@ -124,17 +128,17 @@ Icons: Font Awesome Free by Fonticons, Inc. (https://fontawesome.com), under
 CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Some were changed.
 Achievement artwork: made for BookWorm with OpenAI's image generator.
 
-The libraries below were built by Homebrew and are included unchanged, except for
-the paths under which they find each other, and their signatures. The folder of
-each holds its licence and the Homebrew recipe, which names every patch applied
-to the source. Qt's folders also list the third-party code inside Qt.
+The Qt libraries below are The Qt Company's own builds, included unchanged except
+for their signatures and the paths under which they find each other. Under each is
+the third-party code it contains. The text of every licence is in the file of the
+same name.
 
 """)
         f.write("\n".join(rows))
-    print(f"{len(rows)} packages")
+    print(f"{len(used)} modules, {len(rows) - len(used)} parts, {len(needed)} licences")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit(f"usage: {sys.argv[0]} path/to/BookWorm.app destination")
-    main(os.path.realpath(sys.argv[1]), sys.argv[2])
+    if len(sys.argv) != 4:
+        sys.exit(f"usage: {sys.argv[0]} path/to/Qt path/to/BookWorm.app destination")
+    main(os.path.realpath(sys.argv[1]), os.path.realpath(sys.argv[2]), sys.argv[3])

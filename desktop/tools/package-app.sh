@@ -13,6 +13,11 @@
 # another Mac anyway; adds the licences and a page of instructions; states the macOS
 # it needs; and leaves out the achievement sound, whose origin is not known.
 #
+# It is built with an official Qt, for Apple silicon and Intel: Homebrew's libraries
+# are made for one processor and for the macOS of the Mac they are installed on.
+# docs/INSTALL-DESKTOP.md says what to download.
+#
+# BOOKWORM_QT=path           that Qt, if not ~/Qt/6.12.1/macos
 # BOOKWORM_SIGN_IDENTITY=-   sign ad-hoc even if a certificate is available
 set -euo pipefail
 
@@ -21,6 +26,7 @@ DESKTOP="$(dirname "$TOOLS")"
 BUILD="$DESKTOP/build/package"
 DIST="$DESKTOP/dist"
 OPT=/opt/homebrew/opt
+OLDEST_MACOS=14.4   # What Qt 6.12 supports; for --public.
 
 step() { echo "==> $1"; }
 die()  { echo "error: $1" >&2; exit 1; }
@@ -30,9 +36,11 @@ case "${1:-}" in
     "") ;;
     --public)
         PUBLIC=1
-        BUILD="$DESKTOP/build/package-public"
+        BUILD="$DESKTOP/build/public"
         DIST="$DESKTOP/dist/public"
         BOOKWORM_SIGN_IDENTITY=-
+        QT="${BOOKWORM_QT:-$HOME/Qt/6.12.1/macos}"
+        [[ -x "$QT/bin/macdeployqt" ]] || die "no official Qt in $QT; see docs/INSTALL-DESKTOP.md"
         ;;
     *) die "usage: $0 [--public]" ;;
 esac
@@ -91,15 +99,22 @@ run() {
     "$@" > "$WORK/log" 2>&1 || { tail -40 "$WORK/log" | hide_identity >&2; die "$what failed"; }
 }
 
-run "Configuring" cmake -S "$DESKTOP" -B "$BUILD" \
-    -DCMAKE_PREFIX_PATH="$OPT/qtbase;$OPT/qtdeclarative;$OPT/qtcharts;$OPT/qtshadertools;$OPT/qtmultimedia" \
-    -DQt6Qml_DIR="$OPT/qtdeclarative/lib/cmake/Qt6Qml" \
-    -DQt6Quick_DIR="$OPT/qtdeclarative/lib/cmake/Qt6Quick" \
-    -DQt6QuickControls2_DIR="$OPT/qtdeclarative/lib/cmake/Qt6QuickControls2" \
-    -DQt6Charts_DIR="$OPT/qtcharts/lib/cmake/Qt6Charts" \
-    -DQt6ChartsQml_DIR="$OPT/qtcharts/lib/cmake/Qt6ChartsQml" \
-    -DQt6Multimedia_DIR="$OPT/qtmultimedia/lib/cmake/Qt6Multimedia" \
-    -DBOOKWORM_PACKAGED=ON -DBOOKWORM_PUBLIC="${PUBLIC:-0}" -DCMAKE_BUILD_TYPE=Release -Wno-dev
+if [[ -n "$PUBLIC" ]]; then
+    MACDEPLOYQT="$QT/bin/macdeployqt"
+    QT_CMAKE=(-DCMAKE_PREFIX_PATH="$QT" -DBOOKWORM_PUBLIC=ON
+              -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET="$OLDEST_MACOS")
+else
+    MACDEPLOYQT="$OPT/qtbase/bin/macdeployqt"
+    QT_CMAKE=(-DCMAKE_PREFIX_PATH="$OPT/qtbase;$OPT/qtdeclarative;$OPT/qtcharts;$OPT/qtshadertools;$OPT/qtmultimedia"
+              -DQt6Qml_DIR="$OPT/qtdeclarative/lib/cmake/Qt6Qml"
+              -DQt6Quick_DIR="$OPT/qtdeclarative/lib/cmake/Qt6Quick"
+              -DQt6QuickControls2_DIR="$OPT/qtdeclarative/lib/cmake/Qt6QuickControls2"
+              -DQt6Charts_DIR="$OPT/qtcharts/lib/cmake/Qt6Charts"
+              -DQt6ChartsQml_DIR="$OPT/qtcharts/lib/cmake/Qt6ChartsQml"
+              -DQt6Multimedia_DIR="$OPT/qtmultimedia/lib/cmake/Qt6Multimedia")
+fi
+run "Configuring" cmake -S "$DESKTOP" -B "$BUILD" "${QT_CMAKE[@]}" \
+    -DBOOKWORM_PACKAGED=ON -DCMAKE_BUILD_TYPE=Release -Wno-dev
 run "Building" cmake --build "$BUILD" -j"$(sysctl -n hw.ncpu)"
 
 # ── Bring Qt inside ──
@@ -107,7 +122,7 @@ run "Building" cmake --build "$BUILD" -j"$(sysctl -n hw.ncpu)"
 cp -R "$BUILD/BookWorm.app" "$APP"
 PLUGINS="$APP/Contents/PlugIns"
 QML="$APP/Contents/Resources/qml"
-run "Copying Qt" "$OPT/qtbase/bin/macdeployqt" "$APP" -qmldir="$DESKTOP/qml" -verbose=1
+run "Copying Qt" "$MACDEPLOYQT" "$APP" -qmldir="$DESKTOP/qml" -verbose=1
 
 # macdeployqt also copies plugins for Qt modules this application does not use,
 # without the frameworks they need. Named one by one: anything else unresolved is
@@ -137,11 +152,17 @@ drop_other_drivers() {
                 done | sort -u)"
         unused=""
         for lib in "$APP/Contents/Frameworks"/*.dylib; do
+            [[ -e "$lib" ]] || continue   # An official Qt leaves none at all.
             grep -qxF "$(basename "$lib")" <<< "$used" || { unused=1; echo "$lib"; rm "$lib" || return 1; }
         done
         [[ -n "$unused" ]] || return 0
     done
 }
+if [[ -n "$PUBLIC" ]]; then
+    # The first would load whatever OpenSSL the Mac has, Homebrew's included, and
+    # macOS has its own. FFmpeg is for formats this application does not play.
+    rm -f "$PLUGINS"/tls/libqopensslbackend.dylib "$PLUGINS"/multimedia/libffmpegmediaplugin.dylib
+fi
 run "Removing other database drivers" drop_other_drivers
 
 # What still names Homebrew after that: search paths from how Homebrew built the
@@ -179,10 +200,10 @@ needed_macos() {
 }
 if [[ -n "$PUBLIC" ]]; then
     MACOS="$(needed_macos)"
-    [[ "$MACOS" =~ ^[0-9]+\.[0-9]+ ]] || die "cannot tell which macOS the bundle needs"
+    [[ "$MACOS" == "$OLDEST_MACOS" ]] || die "something in the bundle needs macOS ${MACOS:-?}, not $OLDEST_MACOS"
     chmod u+w "$APP/Contents/Info.plist"   # CMake writes it read-only.
     plutil -replace LSMinimumSystemVersion -string "$MACOS" "$APP/Contents/Info.plist"
-    run "Collecting licences" "$TOOLS/collect-licenses.py" "$APP" "$APP/Contents/Resources/licenses"
+    run "Collecting licences" "$TOOLS/collect-licenses.py" "$QT" "$APP" "$APP/Contents/Resources/licenses"
 fi
 
 # ── Sign, inside out ──

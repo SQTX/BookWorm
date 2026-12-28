@@ -2,7 +2,7 @@ BookWorm @VERSION@ - wersja próbna / test version
 
 POLSKI
 
-Wymagania: Mac z procesorem Apple (M1 lub nowszym) i macOS @MACOS@ lub nowszy.
+Wymagania: macOS @MACOS@ lub nowszy, Mac z procesorem Apple lub Intel.
 
 1. Przeciągnij BookWorm do folderu Applications (Aplikacje).
 2. Otwórz BookWorm. macOS go zablokuje, bo ta wersja nie jest sprawdzona przez Apple.
@@ -22,7 +22,7 @@ Błędy: https://github.com/SQTX/BookWorm/issues
 
 ENGLISH
 
-Needs a Mac with Apple silicon (M1 or newer) and macOS @MACOS@ or newer.
+Needs macOS @MACOS@ or newer, on a Mac with Apple silicon or an Intel processor.
 
 1. Drag BookWorm to the Applications folder.
 2. Open BookWorm. macOS blocks it, because Apple has not checked this version. Close the

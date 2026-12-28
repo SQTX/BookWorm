@@ -8,6 +8,7 @@
 set -euo pipefail
 
 DESKTOP="$(cd "$(dirname "$0")/.." && pwd)"
+. "$DESKTOP/tests/qt.sh"
 WORK="$(mktemp -d -t bookworm-qml)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -40,5 +41,5 @@ export TZ
 # The catalogue tests read their recorded replies from disk.
 QML_XHR_ALLOW_FILE_READ=1 \
 QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-offscreen}" QT_QUICK_CONTROLS_STYLE=Material \
-    /opt/homebrew/opt/qtdeclarative/bin/qmltestrunner \
+    ${QT_RUN[@]+"${QT_RUN[@]}"} "$QT_BIN/qmltestrunner" \
     -import "$WORK" -input "${1:-$DESKTOP/tests/qml}"

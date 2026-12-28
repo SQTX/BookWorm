@@ -926,6 +926,14 @@ private slots:
     // Counted before anything is replaced: afterwards it could only be guessed.
     void the_number_of_books_is_known()
     {
+        // An official Qt has an SQLite of its own inside. Its connection must not be
+        // given to the one of macOS: they lay it out differently.
+        {
+            QSqlQuery source(QStringLiteral("SELECT sqlite_source_id()"), db().database());
+            QVERIFY(source.next());
+            if (source.value(0).toString() != QLatin1String(sqlite3_sourceid()))
+                QSKIP("Qt does not use the SQLite this test is linked to");
+        }
         sqlite3 *live = *static_cast<sqlite3 **>(db().database().driver()->handle().data());
         const auto noCounting = [](void *, int action, const char *, const char *function,
                                    const char *, const char *) {
