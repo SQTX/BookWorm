@@ -909,6 +909,18 @@ private slots:
         QCOMPARE(db().lastOpenResult(), Library::OpenResult::Failed);
     }
 
+    void the_choice_is_remembered()
+    {
+        QVERIFY(!db().isChosen());
+        QVERIFY(db().setChosen());
+        QVERIFY(db().setChosen());
+        db().disconnect();
+        QVERIFY(db().connect());
+        QVERIFY(db().isChosen());
+        QVERIFY(db().resetAllData());
+        QVERIFY(db().isChosen());
+    }
+
     void no_query_stays_open()
     {
         import();

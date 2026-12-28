@@ -498,6 +498,7 @@ QVariantMap BackupManager::inspectArchive(const QString &filePath)
 
 bool BackupManager::restoreFrom(const QString &filePath, bool withSafetyBackup)
 {
+    emit restoreStarted();
     QString message;
     const bool ok = restore(localPath(filePath), withSafetyBackup, &message);
     if (ok)

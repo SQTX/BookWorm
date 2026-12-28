@@ -115,6 +115,16 @@ public:
      */
     void getBytes(const QString &path, std::function<void(const QByteArray &)> done);
 
+    /**
+     * Forget the four kinds of request above that are still under way: their
+     * callers hear nothing more, and what waits for a token is not sent.
+     *
+     * Signing in is not affected, and a rotation under way finishes and is
+     * stored. The server has retired the old token by then, so losing the new
+     * one would sign the user out.
+     */
+    void abandonRequests() { ++m_round; }
+
 signals:
     /** The refresh token was rejected. The user has to log in again — which
      *  also happens when the server detects a replayed token and revokes every
@@ -128,6 +138,15 @@ signals:
 private:
     void send(const QByteArray &verb, const QString &path, const QJsonObject &body,
               Callback done, bool allowRetry);
+    /** @p done, unless the request is abandoned before it has an answer. */
+    template <typename Done>
+    Done unlessAbandoned(Done done) const
+    {
+        return [this, round = m_round, done](const auto &answer) {
+            if (round == m_round && done)
+                done(answer);
+        };
+    }
     /** Issue the request as it stands, with whatever token is currently held. */
     void dispatch(const QByteArray &verb, const QString &path, const QJsonObject &body,
                   Callback done, bool allowRetry);
@@ -166,5 +185,7 @@ private:
      *  claim. Invalid when unknown, which falls back to the 401 path. */
     QDateTime m_accessExpiry;
     bool m_refreshing = false;
+    /** Requests of an earlier round than this one have been abandoned. */
+    quint64 m_round = 0;
     std::vector<std::function<void(bool)>> m_refreshWaiters;
 };

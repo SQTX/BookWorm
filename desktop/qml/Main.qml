@@ -111,6 +111,12 @@ ApplicationWindow {
         // empty library.
         root.libraryHasBooks = bookController.model.count > 0;
 
+        // An archive of the empty library would only look like a backup.
+        if (!firstStart.chosen) {
+            welcomeDialog.open();
+            return;
+        }
+
         // Runs to completion before the window is drawn, so the reminder already
         // knows how it went.
         if (backupIsDue())
@@ -120,6 +126,7 @@ ApplicationWindow {
     onAppLanguageChanged: Theme.language = root.appLanguage
 
     // ── Native macOS Menu Bar ──
+    // It works past a modal dialog, so what needs a library waits for one here.
     Platform.MenuBar {
         Platform.Menu {
             title: "BookWorm"
@@ -133,6 +140,7 @@ ApplicationWindow {
             Platform.MenuItem {
                 text: Theme.tr("Settings") + "…"
                 shortcut: "Ctrl+,"
+                enabled: firstStart.chosen
                 onTriggered: settingsDialog.open()
             }
             Platform.MenuSeparator {}
@@ -145,14 +153,17 @@ ApplicationWindow {
             title: Theme.tr("File")
             Platform.MenuItem {
                 text: Theme.tr("Import CSV")
+                enabled: firstStart.chosen
                 onTriggered: importDialog.open()
             }
             Platform.MenuItem {
                 text: Theme.tr("Export CSV")
+                enabled: firstStart.chosen
                 onTriggered: exportDialog.open()
             }
             Platform.MenuItem {
                 text: Theme.tr("Export notes (Markdown)")
+                enabled: firstStart.chosen
                 onTriggered: exportNotesDialog.open()
             }
         }
@@ -281,6 +292,8 @@ ApplicationWindow {
     RowLayout {
         anchors.fill: parent
         spacing: 0
+        // The dialog of the first start stops the mouse only; this stops the keyboard.
+        enabled: firstStart.chosen
 
         // Sidebar
         Rectangle {
@@ -565,7 +578,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.margins: Theme.pageMargin
                 Layout.bottomMargin: 0
-                libraryHasBooks: root.libraryHasBooks
+                libraryHasBooks: root.libraryHasBooks && firstStart.chosen
                 lastRun: root.backupLastRun
                 automatic: root.backupAutomatic && root.backupFolder !== ""
                 intervalValue: root.backupIntervalValue
@@ -1227,6 +1240,12 @@ ApplicationWindow {
                        : StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
 
         onAccepted: {
+            if (!firstStart.chosen) {
+                welcomeDialog.busy = true;
+                welcomeDialog.archivePath = selectedFile;
+                archiveInspectTimer.start();
+                return;
+            }
             var info = backupManager.inspectArchive(selectedFile);
             if (!info.valid) {
                 csvToast.show(Theme.backupMessage(info.error), 5000);
@@ -1385,6 +1404,43 @@ ApplicationWindow {
         }
     }
 
+    // ── First start ──
+    WelcomeDialog {
+        id: welcomeDialog
+
+        property url archivePath
+
+        function choose() {
+            if (firstStart.choose())
+                close();
+            else
+                problem = Theme.tr("Your choice could not be saved. Try again.");
+        }
+
+        onNewLibrary: { problem = ""; choose(); }
+        onLoadBackup: { problem = ""; restoreOpenDialog.open(); }
+        onBackupAccepted: {
+            busy = true;
+            restoreStartTimer.pendingPath = archivePath;
+            restoreStartTimer.start();
+        }
+    }
+
+    // Deferred for the same reason as restoreStartTimer below.
+    Timer {
+        id: archiveInspectTimer
+        interval: 50
+        onTriggered: {
+            var info = backupManager.inspectArchive(welcomeDialog.archivePath);
+            welcomeDialog.busy = false;
+            if (info.valid)
+                welcomeDialog.ask(decodeURIComponent(welcomeDialog.archivePath.toString().replace(/^.*\//, "")),
+                                  info.bookCount);
+            else
+                welcomeDialog.problem = Theme.backupMessage(info.error);
+        }
+    }
+
     // Deferred start for restoreFrom() — see the comment on restoreOverlay.visible
     // above for why this can't just be a direct call.
     Timer {
@@ -1392,7 +1448,8 @@ ApplicationWindow {
         interval: 50
         repeat: false
         property string pendingPath: ""
-        onTriggered: backupManager.restoreFrom(pendingPath)
+        // Before the choice there is nothing that a safety backup could save.
+        onTriggered: backupManager.restoreFrom(pendingPath, firstStart.chosen)
     }
 
     // ── Restore progress overlay ──
@@ -1526,6 +1583,17 @@ ApplicationWindow {
         }
         function onRestoreFinished(ok, message) {
             restoreOverlay.visible = false;
+            if (!firstStart.chosen) {
+                welcomeDialog.busy = false;
+                welcomeDialog.archiveName = "";
+                if (ok)
+                    welcomeDialog.choose();
+                else
+                    welcomeDialog.problem = Theme.backupMessage(message);
+                // Otherwise the window stays, and says why.
+                if (!firstStart.chosen)
+                    return;
+            }
             if (ok) {
                 csvToast.show(Theme.backupMessage(message), 5000);
                 undoHideTimer.stop();

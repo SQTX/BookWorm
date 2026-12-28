@@ -23,6 +23,11 @@ public:
     void disconnect();
     bool isConnected() const;
 
+    // Whether the user has said which library this file is to hold: a new one or
+    // one from a backup. False as well when that cannot be read.
+    bool isChosen() const;
+    bool setChosen();
+
     // For callers that run their own queries (e.g. BackupManager). Do not open a
     // second connection to the live file: it would wait for this one's locks, and
     // closing it can drop them.

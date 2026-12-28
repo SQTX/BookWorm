@@ -92,6 +92,25 @@ bool DatabaseManager::isConnected() const
     return m_db.isOpen();
 }
 
+bool DatabaseManager::isChosen() const
+{
+    QSqlQuery q(m_db);
+    if (!q.exec("SELECT 1 FROM library_info WHERE key = 'chosen'")) {
+        qWarning() << "isChosen error:" << q.lastError().text();
+        return false;
+    }
+    return q.next();
+}
+
+bool DatabaseManager::setChosen()
+{
+    QSqlQuery q(m_db);
+    if (q.exec("INSERT INTO library_info (key, value) VALUES ('chosen', '1') ON CONFLICT (key) DO NOTHING"))
+        return true;
+    qWarning() << "setChosen error:" << q.lastError().text();
+    return false;
+}
+
 // ─── Book CRUD ──────────────────────────────────────────────
 
 QVector<Book> DatabaseManager::fetchAllBooks(bool *failed)

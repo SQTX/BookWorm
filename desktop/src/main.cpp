@@ -23,6 +23,7 @@
 #include "backup/followrestores.h"
 #include "catalog/catalogclient.h"
 #include "sync/keychain.h"
+#include "sync/firststart.h"
 #include "sync/syncmanager.h"
 
 #include <QSocketNotifier>
@@ -156,6 +157,8 @@ int main(int argc, char *argv[])
     StatisticsProvider statsProvider;
     BackupManager backupManager;
     SyncManager syncManager;
+    // Right behind it: until a library has been chosen nothing may be exchanged.
+    FirstStart firstStart(syncManager);
     AchievementManager achievementManager;
     LoanManager loanManager;
     CatalogClient catalogClient(
@@ -194,6 +197,7 @@ int main(int argc, char *argv[])
                          applyingRemoteChanges = false;
                      });
 
+    pauseDuringRestores(backupManager, syncManager);
     followRestores(backupManager, loanManager, achievementManager, bookController, statsProvider);
 
     // An edit reaches the server on its own, a few seconds later. Before this,
@@ -213,6 +217,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("statsProvider", &statsProvider);
     engine.rootContext()->setContextProperty("backupManager", &backupManager);
     engine.rootContext()->setContextProperty("syncManager", &syncManager);
+    engine.rootContext()->setContextProperty("firstStart", &firstStart);
     engine.rootContext()->setContextProperty("achievements", &achievementManager);
     engine.rootContext()->setContextProperty("loans", &loanManager);
     engine.rootContext()->setContextProperty("catalog", &catalogClient);

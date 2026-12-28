@@ -32,11 +32,13 @@ public:
     // and earlier. All of it or nothing: whenever this fails, the library and its
     // covers are as they were. A backup of the present library is made first, into
     // safetyBackupDir(), and without it nothing is replaced; only a library with
-    // nothing in it can do without. Emits restoreFinished once, as backupTo() does.
+    // nothing in it can do without. Emits restoreStarted, and restoreFinished once,
+    // as backupTo() does.
     Q_INVOKABLE bool restoreFrom(const QString &filePath, bool withSafetyBackup = true);
 
 signals:
     void backupFinished(bool ok, const QString &message);
+    void restoreStarted();
     // The library is another one now. Emitted before restoreFinished, so that
     // whoever keeps a part of it in memory reads it again before the window hears.
     void libraryReplaced();

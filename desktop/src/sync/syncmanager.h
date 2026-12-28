@@ -28,6 +28,7 @@ class SyncManager : public QObject
     Q_PROPERTY(QString email READ email NOTIFY configChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY statusChanged)
+    Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY pausedChanged)
     Q_PROPERTY(int pendingDeletions READ pendingDeletions NOTIFY statusChanged)
 
 public:
@@ -49,6 +50,18 @@ public:
     QString status() const { return m_status; }
     bool busy() const { return m_busy; }
     int pendingDeletions() const;
+
+    /**
+     * Whether the library is one that must not be synchronised at the moment:
+     * none has been chosen yet, or a restore is replacing it.
+     *
+     * While it is, nothing is sent and the Keychain is not read, whoever asks.
+     * An exchange under way is abandoned: its replies name books by id, and the
+     * same id may be another book afterwards. The cursor has not moved, so the
+     * exchange that follows the pause makes up for it.
+     */
+    bool paused() const { return m_paused; }
+    void setPaused(bool paused);
 
     /**
      * Log in and, if that works, decide what the first exchange should do.
@@ -111,6 +124,7 @@ public:
 signals:
     void configChanged();
     void statusChanged();
+    void pausedChanged();
 
     /** Both libraries hold data and cannot be matched automatically. */
     void firstSyncDecisionRequired(int localBooks, int serverBooks);
@@ -204,6 +218,9 @@ private:
     QString m_email;
     QString m_status;
     bool m_busy = false;
+    bool m_paused = false;
+    /** From signing in until it is settled which library the first exchange takes. */
+    bool m_deciding = false;
     bool m_sessionChecked = false;
     bool m_sessionReading = false;
     std::vector<std::function<void(bool)>> m_sessionWaiters;

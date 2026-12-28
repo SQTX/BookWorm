@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Qml Sql Test)
+find_package(Qt6 REQUIRED COMPONENTS Core Network Qml Sql Test)
 
 set(SRC ${CMAKE_CURRENT_SOURCE_DIR}/../../src)
 set(DATABASE
@@ -97,3 +97,27 @@ target_include_directories(tst_backup PRIVATE ${SRC} ${SRC}/achievements ${SRC}/
 target_compile_definitions(tst_backup PRIVATE
     DESKTOP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 target_link_libraries(tst_backup PRIVATE Qt6::Core Qt6::Qml Qt6::Sql Qt6::Test)
+
+# When sync may reach the server, and what it leaves alone. With a Keychain of its
+# own: the real one would show a permission panel.
+add_executable(tst_sync
+    tst_sync.cpp
+    fakekeychain.h
+    fakekeychain.cpp
+    ${SRC}/backup/backupmanager.h
+    ${SRC}/backup/backupmanager.cpp
+    ${SRC}/backup/dumpimporter.h
+    ${SRC}/backup/dumpimporter.cpp
+    ${SRC}/sync/apiclient.h
+    ${SRC}/sync/apiclient.cpp
+    ${SRC}/sync/firststart.h
+    ${SRC}/sync/syncmanager.h
+    ${SRC}/sync/syncmanager.cpp
+    ${SRC}/sync/syncrepository.h
+    ${SRC}/sync/syncrepository.cpp
+    ${DATABASE}
+)
+target_include_directories(tst_sync PRIVATE ${SRC})
+target_compile_definitions(tst_sync PRIVATE
+    DESKTOP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+target_link_libraries(tst_sync PRIVATE Qt6::Core Qt6::Network Qt6::Qml Qt6::Sql Qt6::Test)

@@ -53,6 +53,7 @@ qt_add_executable(BookWorm
     src/sync/syncrepository.cpp
     src/sync/syncmanager.h
     src/sync/syncmanager.cpp
+    src/sync/firststart.h
     src/sync/apiclient.h
     src/sync/apiclient.cpp
     src/backup/backupmanager.h
@@ -89,6 +90,7 @@ qt_add_qml_module(BookWorm
         qml/components/BookCard.qml
         qml/components/BookContextMenu.qml
         qml/components/BackupReminder.qml
+        qml/components/WelcomeDialog.qml
         qml/components/UpdatePageDialog.qml
         qml/components/BookForm.qml
         qml/components/BookLookupBar.qml

@@ -1,0 +1,661 @@
+#include <QtTest>
+#include <QBuffer>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkProxy>
+#include <QSettings>
+#include <QSignalSpy>
+#include <QSqlQuery>
+#include <QStandardPaths>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+
+#include "backup/backupmanager.h"
+#include "database/databasemanager.h"
+#include "database/library.h"
+#include "fakekeychain.h"
+#include "sync/firststart.h"
+#include "sync/syncmanager.h"
+#include "sync/syncrepository.h"
+
+namespace Library = BookWorm::Library;
+
+namespace {
+
+const QString EMAIL = QStringLiteral("reader@example.invalid");
+const QString OLD_CURSOR = QStringLiteral("2025-06-01T10:00:00.000Z");
+const QString NEW_CURSOR = QStringLiteral("2025-06-02T10:00:00.000Z");
+const QString OLD_ARCHIVE = QStringLiteral(DESKTOP_DIR "/tests/db/archives/library-1.9.zip");
+
+DatabaseManager &db() { return DatabaseManager::instance(); }
+
+QVariant value(const QString &sql)
+{
+    QSqlQuery q(db().database());
+    if (!q.exec(sql) || !q.next())
+        return {};
+    return q.value(0);
+}
+
+QByteArray json(const QJsonObject &object)
+{
+    return QJsonDocument(object).toJson(QJsonDocument::Compact);
+}
+
+/** An access token that is good until then; the server's signature is not read. */
+QString token(const QDateTime &until)
+{
+    const QByteArray claims = json({ { "exp", until.toSecsSinceEpoch() } });
+    return QStringLiteral("a.%1.b").arg(QString::fromLatin1(
+        claims.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)));
+}
+QString goodToken() { return token(QDateTime::currentDateTimeUtc().addDays(1)); }
+QString oldToken() { return token(QDateTime::currentDateTimeUtc().addDays(-1)); }
+
+QJsonObject remoteBook(const QString &title, const QJsonObject &more = {})
+{
+    QJsonObject book{ { "uuid", "c0000000-0000-4000-8000-000000000001" }, { "title", title }, { "author", "Lem" },
+                      { "status", "planned" }, { "tags", QJsonArray{ "sf" } },
+                      { "updatedAt", "2025-05-02T10:00:00.500Z" } };
+    for (auto it = more.begin(); it != more.end(); ++it)
+        book[it.key()] = it.value();
+    return book;
+}
+
+QByteArray syncAnswer(const QJsonArray &books = {})
+{
+    return json({ { "serverTime", NEW_CURSOR }, { "changes", QJsonObject{ { "books", books } } } });
+}
+
+struct Request
+{
+    QByteArray line;   // "POST /v1/sync"
+    QByteArray head;
+    QByteArray body;
+};
+
+/** Answers by request line; those in `held` wait for release(). */
+class Server : public QTcpServer
+{
+public:
+    Server()
+    {
+        setProxy(QNetworkProxy::NoProxy);
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            ++connections;
+            QTcpSocket *socket = nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, this, [this, socket] { read(socket); });
+        });
+        listen(QHostAddress::LocalHost);
+    }
+
+    QString url() const { return QStringLiteral("http://127.0.0.1:%1").arg(serverPort()); }
+
+    void release()
+    {
+        held.clear();
+        const auto now = std::exchange(waiting, {});
+        for (const auto &[socket, line] : now)
+            answer(socket, line);
+    }
+
+    QStringList lines() const
+    {
+        QStringList out;
+        for (const Request &request : requests)
+            out << QString::fromLatin1(request.line);
+        return out;
+    }
+
+    QHash<QByteArray, QByteArray> answers;
+    QHash<QByteArray, int> statuses;
+    QSet<QByteArray> held;
+    QList<QPair<QTcpSocket *, QByteArray>> waiting;
+    QList<Request> requests;
+    int connections = 0;
+
+private:
+    void read(QTcpSocket *socket)
+    {
+        const QByteArray all = socket->property("all").toByteArray() + socket->readAll();
+        socket->setProperty("all", all);
+        const qsizetype end = all.indexOf("\r\n\r\n");
+        if (end < 0)
+            return;
+        qsizetype length = 0;
+        for (const QByteArray &header : all.left(end).split('\n')) {
+            if (header.toLower().startsWith("content-length:"))
+                length = header.mid(15).trimmed().toLongLong();
+        }
+        if (all.size() < end + 4 + length)
+            return;
+        const QByteArray line = all.left(all.indexOf(" HTTP/"));
+        requests.append({ line, all.left(end), all.mid(end + 4) });
+        if (held.contains(line))
+            waiting.append({ socket, line });
+        else
+            answer(socket, line);
+    }
+
+    void answer(QTcpSocket *socket, const QByteArray &line)
+    {
+        const QByteArray body = answers.value(line);
+        socket->write("HTTP/1.1 " + QByteArray::number(statuses.value(line, 200)) + " X\r\nConnection: close\r\nContent-Length: "
+                      + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+        socket->disconnectFromHost();
+    }
+};
+
+/** Waits for what has been started to go as far as it can. */
+void settle() { QTest::qWait(150); }
+
+/** The timers of the manager, made to fire now rather than in minutes. */
+void hurry(SyncManager &sync)
+{
+    for (QTimer *timer : sync.findChildren<QTimer *>()) {
+        if (timer->isSingleShot())
+            timer->setInterval(1);
+    }
+}
+
+QString logged()
+{
+    QFile file(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/sync.log"));
+    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+}
+
+QString cursor() { return QSettings().value(QStringLiteral("sync/cursor")).toString(); }
+
+const QByteArray SYNC = "POST /v1/sync";
+const QByteArray PULL = "GET /v1/sync";
+const QByteArray LOGIN = "POST /v1/auth/login";
+const QByteArray REFRESH = "POST /v1/auth/refresh";
+const QByteArray COVERS = "POST /v1/covers";
+
+} // namespace
+
+class TestSync : public QObject
+{
+    Q_OBJECT
+
+    std::unique_ptr<Server> m_server;
+
+    // What a user of 1.9 has: a server, a cursor, and tokens in the Keychain.
+    void connected(const QString &access = goodToken())
+    {
+        QSettings settings;
+        settings.setValue(QStringLiteral("sync/enabled"), true);
+        settings.setValue(QStringLiteral("sync/serverUrl"), m_server->url());
+        settings.setValue(QStringLiteral("sync/email"), EMAIL);
+        settings.setValue(QStringLiteral("sync/cursor"), OLD_CURSOR);
+        FakeKeychain::items = { { EMAIL + QStringLiteral(":accessToken"), access },
+                                { EMAIL + QStringLiteral(":refreshToken"), QStringLiteral("first") } };
+    }
+
+    // One exchange has been made, so that there is a session.
+    void withSession(SyncManager &sync)
+    {
+        hurry(sync);
+        QSignalSpy finished(&sync, &SyncManager::syncFinished);
+        sync.syncOnStart();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(finished.first().at(0).toBool());
+        m_server->requests.clear();
+        m_server->connections = 0;
+        QSettings().setValue(QStringLiteral("sync/cursor"), OLD_CURSOR);
+    }
+
+    static void everyWay(SyncManager &sync, const QString &url)
+    {
+        sync.syncOnStart();
+        sync.syncNow();
+        sync.syncSoon();
+        sync.syncIfStale();
+        sync.connectToServer(url, EMAIL, QStringLiteral("made up"));
+        sync.resolveFirstSync(QStringLiteral("upload"));
+        sync.resolveFirstSync(QStringLiteral("download"));
+        // The periodic exchange, and the one after an edit made before the pause.
+        for (QTimer *timer : sync.findChildren<QTimer *>()) {
+            timer->setInterval(1);
+            timer->start();
+        }
+        settle();
+        QElapsedTimer clock;
+        clock.start();
+        sync.syncOnQuit();
+        QVERIFY(clock.elapsed() < 500);
+        settle();
+    }
+
+private slots:
+    void init()
+    {
+        QTest::failOnWarning(QRegularExpression(QStringLiteral(".*")));
+        QSettings().clear();
+        FakeKeychain::items.clear();
+        FakeKeychain::reads = 0;
+        FakeKeychain::held = false;
+        QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).removeRecursively();
+        db().disconnect();
+        QFile::remove(Library::filePath());
+        QVERIFY(db().connect());
+        m_server = std::make_unique<Server>();
+        m_server->answers = {
+            { SYNC, syncAnswer() },
+            { PULL, syncAnswer() },
+            { LOGIN, json({ { "accessToken", goodToken() }, { "refreshToken", "login" } }) },
+            { REFRESH, json({ { "accessToken", goodToken() }, { "refreshToken", "second" } }) },
+            { COVERS, json({ { "hash", QString(64, 'a') } }) },
+        };
+    }
+
+    void nothing_is_sent_while_paused_data()
+    {
+        QTest::addColumn<bool>("session");
+        QTest::newRow("at the first start") << false;
+        QTest::newRow("with a session") << true;
+    }
+
+    void nothing_is_sent_while_paused()
+    {
+        QFETCH(bool, session);
+        connected();
+        SyncManager sync;
+        if (session)
+            withSession(sync);
+        FakeKeychain::reads = 0;
+        sync.setPaused(true);
+
+        everyWay(sync, m_server->url());
+        QCOMPARE(m_server->connections, 0);
+        QCOMPARE(FakeKeychain::reads, 0);
+        QCOMPARE(cursor(), OLD_CURSOR);
+        QVERIFY(!sync.busy());
+    }
+
+    void the_log_says_why_nothing_started()
+    {
+        {
+            SyncManager off;
+            off.setPaused(true);
+            off.syncOnStart();
+        }
+        QVERIFY(logged().endsWith(QStringLiteral("  start: sync is off\n")));
+        connected();
+        SyncManager sync;
+        sync.setPaused(true);
+        sync.syncOnStart();
+        QVERIFY(logged().endsWith(QStringLiteral("  start: paused until a library has been chosen\n")));
+    }
+
+    // The push goes by the old cursor, the pull has none and brings everything.
+    void a_new_library_gets_everything_and_sends_nothing()
+    {
+        connected();
+        m_server->answers[SYNC] = syncAnswer({ remoteBook(QStringLiteral("Solaris")) });
+        SyncManager sync;
+        hurry(sync);
+        FirstStart first(sync);
+        QVERIFY(!first.chosen());
+        QVERIFY(sync.paused());
+        sync.syncOnStart();
+        settle();
+        QCOMPARE(m_server->connections, 0);
+
+        QSignalSpy finished(&sync, &SyncManager::syncFinished);
+        QSignalSpy applied(&sync, &SyncManager::remoteChangesApplied);
+        QVERIFY(first.choose());
+        QVERIFY(first.chosen());
+        QVERIFY(db().isChosen());
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(finished.first().at(0).toBool());
+
+        QCOMPARE(m_server->lines(), QStringList(QString::fromLatin1(SYNC)));   // no ?since=
+        const QJsonObject sent = QJsonDocument::fromJson(m_server->requests.first().body).object();
+        QCOMPARE(sent.keys(), QStringList({ "books", "challenges", "favoriteQuotes", "highlights",
+                                            "readingSessions", "tags" }));
+        for (const QJsonValue &rows : sent)
+            QCOMPARE(rows.toArray(), QJsonArray());
+        QCOMPARE(value(QStringLiteral("SELECT title FROM books")).toString(), QStringLiteral("Solaris"));
+        QCOMPARE(applied.size(), 1);
+        QCOMPARE(cursor(), NEW_CURSOR);
+    }
+
+    void a_chosen_library_is_not_paused()
+    {
+        QVERIFY(db().setChosen());
+        SyncManager sync;
+        FirstStart first(sync);
+        QVERIFY(first.chosen());
+        QVERIFY(!sync.paused());
+    }
+
+    void a_choice_that_cannot_be_stored_is_none()
+    {
+        connected();
+        SyncManager sync;
+        hurry(sync);
+        FirstStart first(sync);
+        QSignalSpy changed(&first, &FirstStart::chosenChanged);
+        QSqlQuery(db().database()).exec(QStringLiteral("PRAGMA query_only = ON"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^setChosen error")));
+        const bool stored = first.choose();
+        QSqlQuery(db().database()).exec(QStringLiteral("PRAGMA query_only = OFF"));
+        QVERIFY(!stored);
+        QVERIFY(!first.chosen());
+        QVERIFY(sync.paused());
+        settle();
+        QCOMPARE(m_server->connections, 0);
+        QCOMPARE(changed.size(), 0);
+        // It can be tried again.
+        QVERIFY(first.choose());
+        QVERIFY(!sync.paused());
+        QCOMPARE(changed.size(), 1);
+        QTRY_COMPARE(m_server->requests.size(), 1);
+        settle();
+    }
+
+    void a_late_reply_changes_nothing()
+    {
+        connected();
+        SyncManager sync;
+        withSession(sync);
+        QVERIFY(db().addTagWithColor(QStringLiteral("t"), QStringLiteral("#111111")));
+        QVERIFY(db().deleteTag(value(QStringLiteral("SELECT id FROM tags")).toInt()));
+        m_server->answers[SYNC] = syncAnswer({ remoteBook(QStringLiteral("Solaris")) });
+        m_server->held = { SYNC };
+        QSignalSpy finished(&sync, &SyncManager::syncFinished);
+        QSignalSpy applied(&sync, &SyncManager::remoteChangesApplied);
+        sync.syncNow();
+        QTRY_COMPARE(m_server->waiting.size(), 1);
+        QVERIFY(sync.busy());
+
+        sync.setPaused(true);
+        QVERIFY(!sync.busy());
+        QCOMPARE(sync.status(), QStringLiteral("Connected"));
+        QCOMPARE(finished.size(), 1);   // Whoever waited for it need not wait on.
+        QVERIFY(!finished.first().at(0).toBool());
+        m_server->release();
+        settle();
+        QCOMPARE(db().totalBooks(), 0);
+        QCOMPARE(cursor(), OLD_CURSOR);
+        QCOMPARE(sync.pendingDeletions(), 1);
+        QCOMPARE(applied.size(), 0);
+        QCOMPARE(finished.size(), 1);
+
+        // The next one makes up for it, by itself.
+        sync.setPaused(false);
+        QTRY_COMPARE(finished.size(), 2);
+        QCOMPARE(m_server->requests.at(0).body, m_server->requests.at(1).body);
+        QCOMPARE(db().totalBooks(), 1);
+        QCOMPARE(cursor(), NEW_CURSOR);
+        QCOMPARE(sync.pendingDeletions(), 0);
+    }
+
+    // Also when the pause is over before the reply arrives, as with a restore.
+    void a_reply_after_the_pause_is_late_too()
+    {
+        connected();
+        SyncManager sync;
+        withSession(sync);
+        for (QTimer *timer : sync.findChildren<QTimer *>())
+            timer->setInterval(60000);
+        m_server->answers[SYNC] = syncAnswer({ remoteBook(QStringLiteral("Solaris")) });
+        m_server->held = { SYNC };
+        sync.syncNow();
+        QTRY_COMPARE(m_server->waiting.size(), 1);
+        sync.setPaused(true);
+        sync.setPaused(false);
+        m_server->release();
+        settle();
+        QCOMPARE(db().totalBooks(), 0);
+        QCOMPARE(cursor(), OLD_CURSOR);
+    }
+
+    void a_late_cover_reply_changes_nothing_data()
+    {
+        QTest::addColumn<bool>("upload");
+        QTest::newRow("upload") << true;
+        QTest::newRow("download") << false;
+    }
+
+    void a_late_cover_reply_changes_nothing()
+    {
+        QFETCH(bool, upload);
+        connected();
+        SyncManager sync;
+        withSession(sync);
+        QTemporaryDir pictures;
+        const QString hash(64, 'a');
+        const QByteArray line = upload ? COVERS : "GET /v1/covers/" + hash.toLatin1();
+        Book book;
+        book.title = QStringLiteral("Solaris");
+        book.author = QStringLiteral("Lem");
+        book.status = QStringLiteral("planned");
+        if (upload) {
+            // The smallest PNG that is recognised as one.
+            QFile file(pictures.filePath(QStringLiteral("cover.png")));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(QByteArray::fromHex("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de"));
+            file.close();
+            book.coverImagePath = file.fileName();
+        }
+        const int id = db().insertBook(book);
+        QVERIFY(id > 0);
+        if (!upload)
+            SyncRepository(db().database()).setCoverHash(id, hash);
+        m_server->answers["GET /v1/covers/" + hash.toLatin1()] = "picture";
+        m_server->held = { line };
+        sync.syncNow();
+        QTRY_COMPARE(m_server->waiting.size(), 1);
+        const QString row = QStringLiteral("SELECT coalesce(cover_hash, '') || cover_image_path || client_updated_at FROM books");
+        const QString before = value(row).toString();
+        const qsizetype sent = m_server->requests.size();
+
+        sync.setPaused(true);
+        m_server->release();
+        settle();
+        QCOMPARE(value(row).toString(), before);
+        QCOMPARE(m_server->requests.size(), sent);
+        QVERIFY(!sync.busy());
+        QVERIFY(QDir(SyncRepository::coverDir()).isEmpty());
+    }
+
+    // The server has retired the old token: whoever loses the new one is signed out.
+    void a_rotation_finishes_during_a_pause()
+    {
+        connected(oldToken());
+        m_server->held = { REFRESH };
+        SyncManager sync;
+        hurry(sync);
+        sync.syncOnStart();
+        QTRY_COMPARE(m_server->waiting.size(), 1);
+        sync.setPaused(true);
+        m_server->release();
+        settle();
+        QCOMPARE(m_server->lines(), QStringList(QString::fromLatin1(REFRESH)));
+        QVERIFY(!sync.busy());
+
+        sync.setPaused(false);
+        QTRY_COMPARE(cursor(), NEW_CURSOR);
+        QCOMPARE(m_server->lines(), QStringList({ QString::fromLatin1(REFRESH), QString::fromLatin1(SYNC) }));
+        QVERIFY(m_server->requests.last().head.contains(goodToken().left(20).toLatin1()));
+    }
+
+    void a_refusal_during_a_pause_asks_for_nothing()
+    {
+        connected();
+        SyncManager sync;
+        withSession(sync);
+        m_server->statuses[SYNC] = 401;
+        m_server->held = { SYNC };
+        sync.syncNow();
+        QTRY_COMPARE(m_server->waiting.size(), 1);
+        sync.setPaused(true);
+        m_server->release();
+        settle();
+        QCOMPARE(m_server->lines(), QStringList(QString::fromLatin1(SYNC)));
+    }
+
+    void the_keychain_answers_during_a_pause()
+    {
+        connected();
+        FakeKeychain::held = true;
+        SyncManager sync;
+        hurry(sync);
+        sync.syncOnStart();
+        sync.setPaused(true);
+        FakeKeychain::release();
+        settle();
+        QCOMPARE(m_server->connections, 0);
+        QVERIFY(!sync.busy());
+        sync.setPaused(false);
+        QTRY_COMPARE(cursor(), NEW_CURSOR);
+        settle();
+        QCOMPARE(m_server->requests.size(), 1);
+    }
+
+    void the_keychain_answers_after_a_pause()
+    {
+        connected();
+        FakeKeychain::held = true;
+        SyncManager sync;
+        hurry(sync);
+        sync.syncOnStart();
+        sync.setPaused(true);
+        sync.setPaused(false);
+        FakeKeychain::release();
+        QTRY_COMPARE(cursor(), NEW_CURSOR);
+        settle();
+        QCOMPARE(m_server->requests.size(), 1);
+    }
+
+    void quitting_ends_when_a_pause_begins()
+    {
+        connected();
+        SyncManager sync;
+        withSession(sync);
+        m_server->held = { SYNC };
+        QTimer::singleShot(100, &sync, [&sync] { sync.setPaused(true); });
+        QElapsedTimer clock;
+        clock.start();
+        sync.syncOnQuit();
+        QVERIFY(clock.elapsed() < 2000);
+        QCOMPARE(m_server->requests.size(), 1);
+    }
+
+    // Who wins is asked about the library that is there after the pause.
+    void the_first_exchange_is_decided_after_a_pause_data()
+    {
+        QTest::addColumn<QByteArray>("during");
+        QTest::newRow("signing in") << LOGIN;
+        QTest::newRow("reading the server") << PULL;
+    }
+
+    void the_first_exchange_is_decided_after_a_pause()
+    {
+        QFETCH(QByteArray, during);
+        m_server->answers[PULL] = syncAnswer({ remoteBook(QStringLiteral("Solaris")) });
+        m_server->held = { during };
+        SyncManager sync;
+        QSignalSpy question(&sync, &SyncManager::firstSyncDecisionRequired);
+        sync.connectToServer(m_server->url(), EMAIL, QStringLiteral("made up"));
+        QTRY_COMPARE(m_server->waiting.size(), 1);
+        sync.setPaused(true);
+        QVERIFY(!sync.busy());
+        m_server->release();
+        settle();
+        QCOMPARE(m_server->lines().last(), QString::fromLatin1(during));
+        QCOMPARE(db().totalBooks(), 0);
+        QVERIFY(!sync.busy());
+
+        Book book;
+        book.title = QStringLiteral("Eden");
+        book.author = QStringLiteral("Lem");
+        book.status = QStringLiteral("planned");
+        QVERIFY(db().insertBook(book) > 0);
+        sync.setPaused(false);
+        QTRY_COMPARE(question.size(), 1);
+        QCOMPARE(question.first().at(0).toInt(), 1);
+        QCOMPARE(m_server->lines().last(), QString::fromLatin1(PULL));
+        QCOMPARE(db().totalBooks(), 1);
+        QVERIFY(!sync.busy());
+        QCOMPARE(FakeKeychain::items.value(EMAIL + QStringLiteral(":refreshToken")), QStringLiteral("login"));
+    }
+
+    void a_restore_pauses_and_puts_back_data()
+    {
+        QTest::addColumn<bool>("paused");
+        QTest::addColumn<QString>("archive");
+        QTest::addColumn<bool>("restored");
+        QTest::newRow("from Settings") << false << OLD_ARCHIVE << true;
+        QTest::newRow("from Settings, failed") << false << QStringLiteral("/nowhere.zip") << false;
+        QTest::newRow("before the choice") << true << OLD_ARCHIVE << true;
+        QTest::newRow("before the choice, failed") << true << QStringLiteral("/nowhere.zip") << false;
+    }
+
+    void a_restore_pauses_and_puts_back()
+    {
+        QFETCH(bool, paused);
+        QFETCH(QString, archive);
+        QFETCH(bool, restored);
+        connected();
+        SyncManager sync;
+        BackupManager backup;
+        pauseDuringRestores(backup, sync);
+        withSession(sync);
+        for (QTimer *timer : sync.findChildren<QTimer *>())
+            timer->setInterval(60000);
+        m_server->answers[SYNC] = syncAnswer({ remoteBook(QStringLiteral("From the server")) });
+        m_server->held = { SYNC };
+        sync.syncNow();
+        QTRY_COMPARE(m_server->waiting.size(), 1);
+        sync.setPaused(paused);
+
+        QList<bool> during;
+        connect(&backup, &BackupManager::restoreStarted, this, [&] { during << sync.paused(); });
+        connect(&backup, &BackupManager::libraryReplaced, this, [&] { during << sync.paused(); });
+        if (!restored)
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral(".*")));
+        QCOMPARE(backup.restoreFrom(archive, false), restored);
+        QCOMPARE(during, QList<bool>(restored ? 2 : 1, true));
+        QCOMPARE(sync.paused(), paused);
+        QVERIFY(!sync.busy());
+
+        // The exchange from before is about the library from before.
+        m_server->release();
+        settle();
+        QCOMPARE(value(QStringLiteral("SELECT count(*) FROM books WHERE title = 'From the server'")).toInt(), 0);
+        QCOMPARE(cursor(), OLD_CURSOR);
+        QCOMPARE(m_server->requests.size(), 1);
+    }
+};
+
+int main(int argc, char *argv[])
+{
+    // As in tst_backup: sync writes its log and covers into the application's directory.
+    QTemporaryDir home;
+    qputenv("HOME", QFile::encodeName(home.path()));
+    qputenv("CFFIXED_USER_HOME", QFile::encodeName(home.path()));
+    QCoreApplication app(argc, argv);
+    if (qEnvironmentVariableIsEmpty("BOOKWORM_DB_FILE"))
+        qFatal("Run through tests/run-db-tests.sh");
+    QStandardPaths::setTestModeEnabled(true);
+    QTemporaryDir settings;
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+    QCoreApplication::setOrganizationName(QStringLiteral("sqtx"));
+    QCoreApplication::setApplicationName(QStringLiteral("BookWorm-tst_sync"));
+    QNetworkProxy::setApplicationProxy(QNetworkProxy::NoProxy);
+
+    const QString data = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (!home.isValid() || !settings.isValid() || !data.startsWith(home.path() + QLatin1Char('/')))
+        qFatal("The application data directory is not a temporary one: %s", qPrintable(data));
+
+    TestSync test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "tst_sync.moc"

@@ -36,6 +36,7 @@ var _pl = {
     "The library could not be read": "Nie udało się odczytać biblioteczki",
     "The changes from the server could not be saved": "Nie udało się zapisać zmian z serwera",
     "Not connected": "Brak połączenia",
+    "Synchronisation is paused": "Synchronizacja jest wstrzymana",
     "Waiting for a decision": "Oczekiwanie na decyzję",
     "Connected — not synchronised": "Połączono — bez synchronizacji",
 
@@ -130,6 +131,18 @@ var _pl = {
     "%1 missing": "brakujących: %1",
     "Could not write to %1": "Nie udało się zapisać do %1",
     "Could not copy the cover %1": "Nie udało się skopiować okładki %1",
+
+    // ── First start ──
+    "Welcome to BookWorm": "Witaj w BookWorm",
+    "Start a new library": "Nowa biblioteka",
+    "Load from a backup…": "Wczytaj z kopii…",
+    "Coming from version 1.9 or earlier? Make a backup there first (Settings → Backup), then load it here.":
+        "Masz wersję 1.9 lub starszą? Najpierw zrób w niej kopię (Ustawienia → Kopia zapasowa), a potem wczytaj ją tutaj.",
+    "Load this backup?": "Wczytać tę kopię?",
+    "Contents: %1": "Zawartość: %1",
+    "Load": "Wczytaj",
+    "One moment…": "Chwileczkę…",
+    "Your choice could not be saved. Try again.": "Nie udało się zapisać wyboru. Spróbuj ponownie.",
 
     // ── Restore ──
     "Restore from Backup": "Przywróć z kopii",

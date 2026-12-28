@@ -318,6 +318,22 @@ private slots:
         QVERIFY(db().connect());
     }
 
+    // The choice is about this file: an archive neither makes nor undoes it.
+    void a_restore_leaves_the_choice_alone()
+    {
+        const QString unchosen = at(QStringLiteral("unchosen.zip"));
+        QCOMPARE(backUp(unchosen, true), QStringLiteral("Backup saved: 0 covers"));
+        QVERIFY(db().setChosen());
+        const QString chosen = at(QStringLiteral("chosen.zip"));
+        QCOMPARE(backUp(chosen, true), QStringLiteral("Backup saved: 0 covers"));
+        QCOMPARE(restoreFrom(unchosen, true, false), QStringLiteral("Restored 0 books"));
+        QVERIFY(db().isChosen());
+
+        QVERIFY(exec(QStringLiteral("DELETE FROM library_info")));
+        QCOMPARE(restoreFrom(chosen, true, false), QStringLiteral("Restored 0 books"));
+        QVERIFY(!db().isChosen());
+    }
+
     // After the whole library has been read, as after visiting every page: a
     // query left open anywhere would stop the copy.
     void an_archive_is_complete()
