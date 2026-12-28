@@ -288,10 +288,11 @@ Keychain read on the main thread was waiting behind a panel nobody could see.
 The desktop reads it on a worker thread, where the panel may wait for its answer;
 iOS reads it off the main actor.
 
-Practical consequence on both platforms: **the app is unsigned or personally
-signed, so every rebuild is a new identity and the stored token is unreadable.
-Reconnecting once after a rebuild is a normal path, not an error** — and both
-apps word it that way.
+On the Mac, a build without a signing certificate is a new identity to macOS, so
+after a rebuild the system may ask once whether it may read the stored token.
+"Always Allow" is enough; there is no need to connect again. On the iPhone, a
+rebuild can reinstall the app and take the token with it. Signing in again is then
+a normal path, not an error, and the app words it that way.
 
 ### Rule 7 — a failed write stays queued; a refused one does not
 

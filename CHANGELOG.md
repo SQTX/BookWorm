@@ -18,21 +18,24 @@ The library is one file now, and BookWorm no longer needs a PostgreSQL server.
 **Make a backup in 1.9 before you replace the application.** The new version does not
 read the old database by itself.
 
-1. In version 1.9: Settings → Backup, while PostgreSQL is still installed.
-2. Quit BookWorm and replace the application.
-3. Start it, choose **Load from a backup…** and pick that ZIP.
+1. In version 1.9: Settings → Backup → **Back Up Now**, while PostgreSQL is still
+   installed.
+2. Quit BookWorm and keep the old application: rename it, or keep its DMG.
+3. Install the new one, start it, choose **Load from a backup…** and pick that ZIP.
 4. Check your books. Only then remove PostgreSQL, if nothing else uses it.
 
-The old database is left untouched. Starting the new version first loses nothing: 1.9
-still opens the old library and can still make the backup. More in
+The old database is left untouched. If you replaced 1.9 without a backup, you need 1.9
+and PostgreSQL once more to make it. Loading it replaces a library started meanwhile:
+books added there are then only in its safety backup. What to do in each case is in
 [docs/INSTALL-DESKTOP.md](docs/INSTALL-DESKTOP.md#4-moving-from-version-19-or-earlier).
 
 ### Added
 
 - **The first start asks what to begin with**: a new library, or one from a backup.
   Nothing is synchronised until you have chosen.
-- `BOOKWORM_DB_FILE` opens another library file. `BOOKWORM_PROFILE` now has a library of
-  its own and needs nothing else.
+- `BOOKWORM_PROFILE` now has a library of its own and needs nothing else.
+  `BOOKWORM_DB_FILE` opens another library file. Use it together with a profile: on its
+  own, the run has your usual settings and sync.
 
 ### Changed
 

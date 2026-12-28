@@ -33,7 +33,8 @@ Follow [`INSTALL-DESKTOP.md`](INSTALL-DESKTOP.md) sections 1–3 and come back
 here. Leave sync alone for now; it is configured in step 4, after there is
 something to point it at.
 
-If you have a library in version 1.9 or earlier, move it first (section 4 there).
+If you have a library in version 1.9 or earlier, move it first
+([section 4 there](INSTALL-DESKTOP.md#4-moving-from-version-19-or-earlier)).
 
 ---
 
@@ -161,10 +162,11 @@ If something looks wrong, the log is at:
 
 It records every exchange and why one did nothing.
 
-> **After rebuilding the desktop app you must connect once more.** The app is
-> unsigned, so each build is a new identity to macOS and cannot read the token
-> the previous build stored. The log says `no session could be restored`. This
-> is expected, not a fault.
+> **After rebuilding the desktop app, macOS may ask once whether it may use the
+> Keychain.** Without a signing certificate, each build is a new application to
+> macOS. Choose "Always Allow"; there is no need to connect again. If the question
+> is refused, the log says `no session could be restored`, and the next start asks
+> again.
 
 ---
 

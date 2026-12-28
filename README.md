@@ -49,7 +49,7 @@ the application: [Moving from version 1.9](docs/INSTALL-DESKTOP.md#4-moving-from
 | --- | --- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the three parts fit together, and the eight rules that keep them honest |
 | [docs/API.md](docs/API.md) | The HTTP contract, written so a client can be built without reading the server |
-| [docs/INSTALL-DESKTOP.md](docs/INSTALL-DESKTOP.md) | Desktop install, moving from version 1.9, backups, and what to do when the library is damaged |
+| [docs/INSTALL-DESKTOP.md](docs/INSTALL-DESKTOP.md) | Desktop install, moving from version 1.9, backups, and what to do when the library does not open |
 | [docs/achievements.md](docs/achievements.md) | Every achievement, its rule and its target — generated from the catalogue, so it cannot drift |
 | [docs/INSTALL-FULL.md](docs/INSTALL-FULL.md) | Server, sync and the iPhone app |
 | [server/deploy/RUNBOOK.md](server/deploy/RUNBOOK.md) | Provisioning, upgrading and operating the VPS |
@@ -113,7 +113,7 @@ the application: [Moving from version 1.9](docs/INSTALL-DESKTOP.md#4-moving-from
 | **Qt Modules** | Core, Sql, Qml, Quick, QuickControls2, Charts, ChartsQml, Widgets |
 | **Library** | One SQLite file, through the SQLite of macOS |
 | **Build system** | CMake 3.21+ |
-| **Platform** | macOS (Apple Silicon / Intel) |
+| **Platform** | macOS. The packaged application: Apple silicon only |
 | **Server** *(optional)* | Node 24 + Fastify, PostgreSQL 16, Caddy |
 | **iPhone** *(optional)* | Swift 6 + SwiftUI, iOS 17+, no third-party packages |
 | **Theme** | Material Dark / Light |

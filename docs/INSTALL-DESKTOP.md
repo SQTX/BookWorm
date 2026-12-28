@@ -18,7 +18,10 @@ before you replace the application.
 
 ## 1. Requirements
 
-- macOS on Apple Silicon or Intel, with [Homebrew](https://brew.sh)
+- A Mac with Apple silicon and [Homebrew](https://brew.sh). The packaging script of
+  section 2 expects Homebrew in `/opt/homebrew`, so it does not work on an Intel Mac.
+  There, only the build of section 5 is an option, with `/usr/local` in place of
+  `/opt/homebrew`; this has not been tried.
 - Xcode Command Line Tools — `xcode-select --install`
 
 ```bash
@@ -38,15 +41,15 @@ cd BookWorm
 desktop/tools/package-app.sh
 ```
 
-One or two minutes. It writes `BookWorm.app` and
-a DMG to `desktop/dist/`, and only after checking that nothing in them is loaded
-from Homebrew. The last check starts the application, with Homebrew, the network
+One or two minutes. It writes `BookWorm.app` and a DMG to `desktop/dist/`, and only
+after checking that nothing in them is loaded from Homebrew. The last check starts the application, with Homebrew, the network
 and your own library out of its reach.
 
 To install, open the DMG and drag BookWorm to `/Applications`. When you replace an
-older version, make a backup first (section 6) and quit BookWorm. Your library and
-settings live elsewhere and are not affected. If you use sync, macOS may ask once
-for Keychain access; choose "Always Allow".
+older version, make a backup first (section 6) and quit BookWorm; when that version is
+1.9 or earlier, follow section 4. Your library and settings live elsewhere and are not
+affected. If you use sync, macOS may ask once for Keychain access; choose "Always
+Allow". There is no need to connect again.
 
 The bundle is signed with an Apple Development certificate if you have one, and
 ad-hoc otherwise. Neither is notarised, so it is for the Mac that built it, not
@@ -77,17 +80,53 @@ keeps it in a file and **does not read the old database by itself**. A backup
 carries the library over: books, covers, tags, quotes, highlights, notes,
 challenges, reading sessions, loans and achievements.
 
-1. **In version 1.9, make a backup**: Settings → Backup. PostgreSQL has to be
-   installed and running for this, so do not remove it yet.
-2. **Quit BookWorm and replace the application** (section 2).
-3. Start it and choose **Load from a backup…**, then the ZIP from step 1.
-4. **Look through your books.** Only when everything is there, remove PostgreSQL,
-   and only if nothing else on your Mac uses it. Keep the ZIP.
+1. **In version 1.9, make a backup**: Settings → Backup → **Back Up Now**. PostgreSQL
+   has to be installed and running for this, so do not remove it yet.
+2. **Quit BookWorm and keep the old application.** Rename it in `/Applications`, for
+   example to `BookWorm 1.9`, or keep its DMG. It is the only program that reads the
+   old library.
+3. Install the new application (section 2).
+4. Start it and choose **Load from a backup…**, then the ZIP from step 1.
+5. **Look through your books.** Only when everything is there, remove PostgreSQL and
+   the old application, and PostgreSQL only if nothing else on your Mac uses it. Keep
+   the ZIP.
 
-Already started the new version without a backup? Nothing is lost. The new version
-never touches the old database, so version 1.9 still opens it: put 1.9 back, make
-the backup, and go on from step 2. If you had started a new library meanwhile, load
-the backup with Settings → Backup → **Restore from Backup**.
+### If you replaced 1.9 without a backup
+
+The new version never touches the old database, so the library is still there as long
+as nobody has removed it. You need version 1.9 once more, to make the backup:
+
+1. **If you removed PostgreSQL**, install the version you had again and start it. The
+   instructions of 1.9 used 16:
+
+   ```bash
+   brew install postgresql@16
+   brew services start postgresql@16
+   ```
+
+   Uninstalling PostgreSQL normally leaves the data behind, in
+   `/opt/homebrew/var/postgresql@16`. **Do not delete that folder**: it is your old
+   library.
+2. **Start 1.9.** If you did not keep it, build it from its tag, in a folder of its own:
+
+   ```bash
+   git clone --branch v1.9.0 https://github.com/SQTX/BookWorm.git BookWorm-1.9
+   ```
+
+   Then follow `docs/INSTALL-DESKTOP.md` **in that folder**, not this page. It includes a
+   script for the database driver, which 1.9 needs. Skip `createdb`: your database
+   exists already.
+3. Make the backup there and load it in the new version: at the first question, or, if
+   you have already started a new library, with Settings → Backup → **Restore from
+   Backup**.
+
+**Books you have already added to a new library are replaced by that restore.** They are
+then only in the copy that BookWorm saves in `safety-backups` just before it (section 6),
+so add them again afterwards.
+
+If the old data is gone, any backup made earlier with 1.9 or before can still be loaded.
+
+### Good to know
 
 If you use sync, load a backup as well instead of starting a new library and
 waiting for the server to fill it: quotes, highlights, challenges, loans and
@@ -167,7 +206,7 @@ Settings → **Backup**. One ZIP with a copy of the library, every cover image a
 manifest. It is read back and compared with the library before it reaches the
 folder you chose, and a failed run cannot destroy the previous good backup. You can
 also set an interval and have it run at launch. After 14 days without a backup, a
-reminder appears above the page.
+reminder appears above the page. With a longer automatic interval it waits that long.
 
 **Restore from Backup** is in the same place, and reads the backups of every earlier
 version. BookWorm checks the whole archive first, shows the book count on both sides,
@@ -204,17 +243,42 @@ BookWorm first, and copy every file whose name begins with `library.sqlite`.
 
 ---
 
-## 7. When the library is damaged
+## 7. When a backup or restore fails, or the library does not open
 
-You may see one of these:
+These messages do **not** by themselves mean that the library is damaged. A full disk
+causes them too, and a single cover that cannot be read stops a backup:
 
-- At the start: **"The library could not be opened."**, with the path and the reason.
+- On a backup, at the bottom of the window: "Could not copy the library", "The archive
+  failed its check" and others.
+- On a restore, in the window "Restore failed": "Could not make a safety backup". A
+  restore never replaces a library that it could not save first, so it refuses.
+- At the start: "The library could not be opened.", with the path and the reason.
   BookWorm then closes.
-- On a backup: **"The archive failed its check"** or **"Could not copy the library"**.
-- On a restore: **"Could not make a safety backup"**. A restore never replaces a
-  library that it could not save first, so it refuses.
 
-The way out is to move the damaged library away and load a backup:
+### First, try this
+
+1. **Free some disk space**, on the disk with your home folder and on the one the backup
+   goes to. A backup needs room for a few copies of the library and all covers.
+2. If the library opens, choose Settings → Backup → **Back Up Now** and read the message
+   at the bottom of the window:
+
+   | Message | What to do |
+   | --- | --- |
+   | "Backup saved: …" | The library is fine. Try the restore again |
+   | "Could not copy the cover …" | The library is fine. BookWorm may not read that picture: make it readable, or choose another cover for the book |
+   | "Could not write to …" | Choose another folder for the backup |
+   | "Could not copy the library", "The archive failed its check" | With enough free space, the library may be damaged: go on below |
+
+   If this backup works and only the safety backup fails, BookWorm cannot write to
+   `safety-backups` (section 6).
+3. If the library does not open, read the reason. Quit any other program that has the
+   file open, and start BookWorm again.
+
+### Only if that did not help
+
+Go on only if there is enough free space and the backup still says one of the two last
+messages, or the library still does not open. An older backup lacks everything you have
+changed since it was made.
 
 1. Quit BookWorm.
 2. Open the folder from section 6 and move **every file whose name begins with
@@ -227,9 +291,8 @@ The way out is to move the damaged library away and load a backup:
    `safety-backups`. In the file window, ⇧⌘G lets you paste the path of a hidden
    folder.
 
-If the reason names a cover ("Could not copy the cover …"), the library is fine:
-BookWorm may not read that picture. Make it readable, or choose another cover for the
-book.
+**You can go back.** If nothing improves, quit BookWorm, move the new `library.sqlite`
+out of the folder, and put all the files you moved back in.
 
 ---
 
