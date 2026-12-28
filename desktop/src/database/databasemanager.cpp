@@ -2,6 +2,7 @@
 #include "../constants.h"
 
 #include <QSqlQuery>
+#include <QUrl>
 #include <QSqlError>
 #include <QSqlRecord>
 #include <QVariantMap>
@@ -958,6 +959,22 @@ QVariantList DatabaseManager::fetchBooksForChallenge(int challengeId)
         }
     }
     return result;
+}
+
+bool DatabaseManager::coverInUse(const QString &path) const
+{
+    // The form stores a picked file as its URL without the scheme or with it,
+    // and either may carry the space in "Application Support" as %20.
+    const QUrl url = QUrl::fromLocalFile(path);
+    const QString encoded = url.toString(QUrl::FullyEncoded);
+
+    QSqlQuery q(m_db);
+    q.prepare("SELECT 1 FROM books WHERE cover_image_path IN (?, ?, ?, ?) LIMIT 1");
+    q.addBindValue(path);
+    q.addBindValue(url.toString());
+    q.addBindValue(encoded);
+    q.addBindValue(encoded.mid(7));
+    return !q.exec() || q.next();
 }
 
 // ─── Reading sessions ───────────────────────────────────────

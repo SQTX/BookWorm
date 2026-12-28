@@ -26,6 +26,8 @@ find "$MODULE/qml" -name '*.qml' -exec \
     done
 } > "$MODULE/qmldir"
 
+# The catalogue tests read their recorded replies from disk.
+QML_XHR_ALLOW_FILE_READ=1 \
 QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-offscreen}" QT_QUICK_CONTROLS_STYLE=Material \
     /opt/homebrew/opt/qtdeclarative/bin/qmltestrunner \
     -import "$WORK" -input "${1:-$DESKTOP/tests/qml}"

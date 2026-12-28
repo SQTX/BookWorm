@@ -57,6 +57,7 @@ guide begins from exactly that state.
 
 - **Seven views**: Library (card grid), Table (spreadsheet), Statistics, Challenges, Series, Achievements, Lending.
 - **Book CRUD** with cover images, ratings, genres, tags, series, ISBN, publisher.
+- **Filling a book in** from open catalogues, by ISBN or by title and author: the National Library of Poland, Open Library and e-ISBN. No account or key needed.
 - **Item types**: book, article, newspaper, magazine, comic, manga, thesis, workbook, other.
 - **Reading progress** with a per-book progress bar, and a priority flag that pins a book to the top.
 - **Audiobook mode**: audiobook or audiobook-supported, marked on the card.

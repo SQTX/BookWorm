@@ -11,6 +11,17 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ## Unreleased
 
+### Added
+
+- **A book can be filled in from open catalogues.** Type an ISBN, or a title and
+  author, at the top of the book form and choose an edition: the National Library
+  of Poland is asked first, then Open Library, then e-ISBN. Only empty fields are
+  filled, Undo takes it back, and nothing is saved until you save. Works when
+  editing too. A missing cover is looked for as well, though many Polish books
+  have none.
+- `desktop/tests/run-cpp-tests.sh` tests the part that talks to the catalogues,
+  against a server on this machine.
+
 ### Fixed
 
 - **A book that cannot be saved no longer takes the form with it.** The form stays

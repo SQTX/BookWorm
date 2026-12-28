@@ -1,0 +1,334 @@
+{
+ "nextPage": "https://data.bn.org.pl/api/institutions/bibs.json?author=Stanis%C5%82aw+Lem&kind=ksi%C4%85%C5%BCka&limit=50&sinceId=2827524&title=Solaris",
+ "bibs": [
+  {
+   "id": 1018707,
+   "language": "polski",
+   "isbnIssn": "830802534X",
+   "publicationYear": "1994",
+   "title": "Solaris (pol.) Solaris / ABC - Klasyka dla Każdego",
+   "author": "Lem, Stanisław (1921-2006) Wydawnictwo Literackie",
+   "publisher": "Wydawnictwo Literackie Wydaw. Literackie,",
+   "genre": "Powieść polska",
+   "marc": {
+    "leader": "02172nam a2200649 i 4500",
+    "fields": [
+     {
+      "008": "970510s1994    pl           |000 f pol  "
+     },
+     {
+      "020": {
+       "ind1": " ",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "830802534X"
+        }
+       ]
+      }
+     },
+     {
+      "100": {
+       "ind1": "1",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "Lem, Stanisław"
+        },
+        {
+         "d": "(1921-2006)"
+        }
+       ]
+      }
+     },
+     {
+      "245": {
+       "ind1": "1",
+       "ind2": "0",
+       "subfields": [
+        {
+         "a": "Solaris /"
+        },
+        {
+         "c": "Stanisław Lem."
+        }
+       ]
+      }
+     },
+     {
+      "260": {
+       "ind1": " ",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "Kraków :"
+        },
+        {
+         "b": "Wydaw. Literackie,"
+        },
+        {
+         "c": "1994"
+        },
+        {
+         "e": "(Krak. :"
+        },
+        {
+         "f": "DNar.)."
+        }
+       ]
+      }
+     },
+     {
+      "300": {
+       "ind1": " ",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "208, [4] s. ;"
+        },
+        {
+         "c": "20 cm."
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 1153508,
+   "language": "wegierski",
+   "isbnIssn": "9635480466",
+   "publicationYear": "1994",
+   "title": "Solaris / Solaris",
+   "author": "Lem, Stanisław (1921-2006) Murányi, Beatrix (1931- )",
+   "publisher": "Magyar Könyvklub,",
+   "genre": "Powieść polska",
+   "marc": {
+    "leader": "01698nam a2200541 i 4500",
+    "fields": [
+     {
+      "008": "981002s1994    hu           |000 f hun  "
+     },
+     {
+      "020": {
+       "ind1": " ",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "9635480466"
+        }
+       ]
+      }
+     },
+     {
+      "041": {
+       "ind1": "1",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "hun"
+        },
+        {
+         "h": "pol"
+        }
+       ]
+      }
+     },
+     {
+      "100": {
+       "ind1": "1",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "Lem, Stanisław"
+        },
+        {
+         "d": "(1921-2006)"
+        }
+       ]
+      }
+     },
+     {
+      "245": {
+       "ind1": "1",
+       "ind2": "0",
+       "subfields": [
+        {
+         "a": "Solaris /"
+        },
+        {
+         "c": "Stanisław Lem ; ford. Murányi Beatrix."
+        }
+       ]
+      }
+     },
+     {
+      "250": {
+       "ind1": " ",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "[2 kiad.]."
+        }
+       ]
+      }
+     },
+     {
+      "260": {
+       "ind1": " ",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "Budapest :"
+        },
+        {
+         "b": "Magyar Könyvklub,"
+        },
+        {
+         "c": "1994."
+        }
+       ]
+      }
+     },
+     {
+      "300": {
+       "ind1": " ",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "196, [7] s. ;"
+        },
+        {
+         "c": "20 cm."
+        }
+       ]
+      }
+     },
+     {
+      "700": {
+       "ind1": "1",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "Murányi, Beatrix"
+        },
+        {
+         "d": "(1931- )"
+        },
+        {
+         "e": "Tłumaczenie"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 1103714,
+   "language": "polski",
+   "isbnIssn": "8370602819 837060367X",
+   "publicationYear": "1995",
+   "title": "Solaris (pol.) Solaris / Dzieła ; 10 Lem, Stanisław",
+   "author": "Lem, Stanisław (1921-2006) Lem, Stanisław (1921-2006).",
+   "publisher": "\"Interart\",",
+   "genre": "Powieść polska",
+   "marc": {
+    "leader": "02376nam a2200721 i 4500",
+    "fields": [
+     {
+      "008": "980702s1995    pl           |000 f pol  "
+     },
+     {
+      "020": {
+       "ind1": " ",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "8370602819"
+        }
+       ]
+      }
+     },
+     {
+      "020": {
+       "ind1": " ",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "837060367X"
+        }
+       ]
+      }
+     },
+     {
+      "100": {
+       "ind1": "1",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "Lem, Stanisław"
+        },
+        {
+         "d": "(1921-2006)"
+        }
+       ]
+      }
+     },
+     {
+      "245": {
+       "ind1": "1",
+       "ind2": "0",
+       "subfields": [
+        {
+         "a": "Solaris /"
+        },
+        {
+         "c": "Stanisław Lem."
+        }
+       ]
+      }
+     },
+     {
+      "260": {
+       "ind1": " ",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "Warszawa :"
+        },
+        {
+         "b": "\"Interart\","
+        },
+        {
+         "c": "1995"
+        },
+        {
+         "e": "(Krak. :"
+        },
+        {
+         "f": "DWWLA)."
+        }
+       ]
+      }
+     },
+     {
+      "300": {
+       "ind1": " ",
+       "ind2": " ",
+       "subfields": [
+        {
+         "a": "250, [2] s. ;"
+        },
+        {
+         "c": "21 cm."
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

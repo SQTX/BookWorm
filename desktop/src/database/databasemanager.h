@@ -29,6 +29,8 @@ public:
     QVector<Book> fetchAllBooks();
     // `failed` tells a query that did not run from a book that is not there.
     std::optional<Book> fetchBookById(int id, bool *failed = nullptr);
+    // True also when the question fails: the caller deletes on "no".
+    bool coverInUse(const QString &path) const;
     int  insertBook(const Book &book);
     // False also when there is no such book, which `found` then says.
     bool updateBook(const Book &book, bool *found = nullptr);
