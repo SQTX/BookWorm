@@ -549,7 +549,7 @@ Item {
             var data = bookController.getBookDetails(bookListPage.contextBookId);
             data["status"] = "reading";
             if (!data["startDate"])
-                data["startDate"] = new Date().toISOString().substring(0, 10);
+                data["startDate"] = Qt.formatDate(new Date(), "yyyy-MM-dd");
             bookController.updateBook(data);
         }
         onUpdatePageRequested: updatePageDialog.openFor(bookListPage.contextBookTitle,

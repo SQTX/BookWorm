@@ -42,6 +42,7 @@ Item {
     }
     property QtObject syncManager: QtObject {
         property bool enabled: false
+        property bool undecided: false
         property bool busy: false
         property string status: ""
         property string email: ""

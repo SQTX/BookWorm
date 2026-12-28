@@ -3,8 +3,8 @@ import QtQuick.Layouts
 import BookWorm
 import "../logic/backupreminder.js" as Reminder
 
-// "No backup for 23 days" — a strip above the page, shown at launch when the
-// library has gone too long without one.
+// "No backup for 23 days" — a strip above the page, shown while a library with
+// books in it has gone too long without one.
 //
 // Dismissing it lasts until the next launch: a reminder that can be silenced for
 // good is the state this library was already in.

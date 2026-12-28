@@ -39,6 +39,36 @@ ApplicationWindow {
         currentPage = index;
         stackView.replace(null, component);
     }
+
+    // A window that is open over the page, such as a book form or the tags. It is
+    // about the library on show, and saves by the numbers of that one. Popups are
+    // not items; they are among what an item holds. Settings do not count.
+    function openWindow() {
+        function within(held) {
+            for (var i = 0; i < held.length; ++i) {
+                var one = held[i];
+                if (!one || one === settingsDialog)
+                    continue;
+                if (one.modal !== undefined && one.opened !== undefined) {
+                    if (one.modal && one.visible)
+                        return one;
+                } else if (one.data && !(one.delegate && one.contentItem)) {   // Not every card.
+                    var hit = within(one.data);
+                    if (hit)
+                        return hit;
+                }
+            }
+            return null;
+        }
+        return within(contentData);
+    }
+    // Says so when there is one.
+    function noWindowOpen() {
+        if (!openWindow())
+            return true;
+        csvToast.show(Theme.tr("Close the open window first."));
+        return false;
+    }
     onClosing: close => close.accepted = mayLeavePage()
 
     // Persistence for settings.
@@ -98,7 +128,7 @@ ApplicationWindow {
 
     function runAutomaticBackup() {
         var folder = root.backupFolder.toString().replace("file://", "");
-        var stamp = new Date().toISOString().substring(0, 10);
+        var stamp = Qt.formatDate(new Date(), "yyyy-MM-dd");
         var path = folder + "/bookworm-" + stamp + ".zip";
         backupManager.backupTo(path);
     }
@@ -107,9 +137,7 @@ ApplicationWindow {
         Theme.setTheme(root.appStyle);
         Theme.language = root.appLanguage;
 
-        // Read before any filter can apply: an empty search result is not an
-        // empty library.
-        root.libraryHasBooks = bookController.model.count > 0;
+        root.lookForBooks();
 
         // An archive of the empty library would only look like a backup.
         if (!firstStart.chosen) {
@@ -126,10 +154,24 @@ ApplicationWindow {
             runAutomaticBackup();
     }
 
+    // The library itself is asked: the model holds what the filters leave, and an
+    // empty search result is not an empty library.
+    function lookForBooks() { libraryHasBooks = firstStart.holdsBooks(); }
+    Connections {
+        target: bookController
+        function onBooksChanged() { root.lookForBooks(); }
+    }
+    // Books from a backup or from the server only show here.
+    Connections {
+        target: bookController.model
+        function onCountChanged() { root.lookForBooks(); }
+    }
+
     onAppLanguageChanged: Theme.language = root.appLanguage
 
     // ── Native macOS Menu Bar ──
-    // It works past a modal dialog, so what needs a library waits for one here.
+    // It works past a modal dialog, so what needs a library waits for one here, and
+    // Settings, with the restore, wait until no other window is open.
     Platform.MenuBar {
         Platform.Menu {
             title: "BookWorm"
@@ -144,7 +186,7 @@ ApplicationWindow {
                 text: Theme.tr("Settings") + "…"
                 shortcut: "Ctrl+,"
                 enabled: firstStart.chosen
-                onTriggered: settingsDialog.open()
+                onTriggered: if (root.noWindowOpen()) settingsDialog.open()
             }
             Platform.MenuSeparator {}
             Platform.MenuItem {
@@ -729,7 +771,9 @@ ApplicationWindow {
 
         onChooseBackupFolderRequested: backupFolderDialog.open()
         onBackupRequested: backupSaveDialog.open()
-        onRestoreRequested: restoreOpenDialog.open()
+        // Settings may also have come up by themselves, with the question of the
+        // first exchange.
+        onRestoreRequested: if (root.noWindowOpen()) restoreOpenDialog.open()
         onResetRequested: resetConfirmDialog.open()
         onExportCsvRequested: exportDialog.open()
         onImportCsvRequested: importDialog.open()
@@ -1251,7 +1295,8 @@ ApplicationWindow {
             }
             var info = backupManager.inspectArchive(selectedFile);
             if (!info.valid) {
-                csvToast.show(Theme.backupMessage(info.error), 5000);
+                restoreFailureDialog.message = info.error;
+                restoreFailureDialog.open();
                 return;
             }
             restoreConfirmDialog.archivePath = selectedFile;
@@ -1312,6 +1357,17 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     text: Theme.tr("Every book currently in your library will be permanently replaced by the contents of this archive. This action cannot be undone.")
                     color: Theme.textOnSurface
+                    font.pixelSize: Theme.fontSizeMedium
+                    wrapMode: Text.Wrap
+                }
+
+                Text {
+                    objectName: "syncWarning"
+                    Layout.fillWidth: true
+                    Layout.topMargin: Theme.spacingSmall
+                    visible: syncManager.enabled
+                    text: Theme.tr("Sync is on. The next exchange brings back what the server knows: books deleted since this backup can disappear again, and later edits return. To go back in time, cancel and disconnect first: Settings → Sync → Disconnect.")
+                    color: Theme.dangerHover
                     font.pixelSize: Theme.fontSizeMedium
                     wrapMode: Text.Wrap
                 }
@@ -1550,6 +1606,7 @@ ApplicationWindow {
                     Text {
                         id: failureMessageText
                         width: parent.width
+                        textFormat: Text.PlainText
                         text: Theme.backupMessage(restoreFailureDialog.message)
                               + "\n\n" + Theme.tr("Your library was not changed.")
                         color: Theme.textOnSurface

@@ -32,6 +32,11 @@ sed -i '' -e 's|^    Settings {$|    QtObject {|' \
     done
 } > "$MODULE/qmldir"
 
+# A zone where it is another day than in UTC, so that a date taken from the wrong
+# one shows at any hour.
+if [ "$(date -u +%H)" -ge 12 ]; then TZ=Pacific/Kiritimati; else TZ=Etc/GMT+12; fi
+export TZ
+
 # The catalogue tests read their recorded replies from disk.
 QML_XHR_ALLOW_FILE_READ=1 \
 QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-offscreen}" QT_QUICK_CONTROLS_STYLE=Material \
