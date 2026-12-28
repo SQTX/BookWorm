@@ -28,6 +28,19 @@ ApplicationWindow {
     // alt-tabbing does not turn into a request per focus.
     onActiveChanged: if (active) syncManager.syncIfStale()
 
+    // False while the page holds text that could not be saved; the page says why.
+    function mayLeavePage() {
+        var page = stackView.currentItem;
+        return !page || !page.mayLeave || page.mayLeave();
+    }
+    function showPage(index, component) {
+        if (!mayLeavePage())
+            return;
+        currentPage = index;
+        stackView.replace(null, component);
+    }
+    onClosing: close => close.accepted = mayLeavePage()
+
     // Persistence for settings.
     //
     // Add new entries at the end. On launch Qt writes out every entry as soon as
@@ -301,10 +314,7 @@ ApplicationWindow {
                     ToolTip.visible: hovered
                     ToolTip.text: Theme.tr("Library")
 
-                    onClicked: {
-                        currentPage = 0;
-                        stackView.replace(null, bookListComponent);
-                    }
+                    onClicked: root.showPage(0, bookListComponent)
                 }
 
                 // Table button
@@ -327,10 +337,7 @@ ApplicationWindow {
                     ToolTip.visible: hovered
                     ToolTip.text: Theme.tr("Table")
 
-                    onClicked: {
-                        currentPage = 1;
-                        stackView.replace(null, bookTableComponent);
-                    }
+                    onClicked: root.showPage(1, bookTableComponent)
                 }
 
                 // Statistics button
@@ -353,10 +360,7 @@ ApplicationWindow {
                     ToolTip.visible: hovered
                     ToolTip.text: Theme.tr("Statistics")
 
-                    onClicked: {
-                        currentPage = 2;
-                        stackView.replace(null, statisticsComponent);
-                    }
+                    onClicked: root.showPage(2, statisticsComponent)
                 }
 
                 // Challenges button
@@ -379,10 +383,7 @@ ApplicationWindow {
                     ToolTip.visible: hovered
                     ToolTip.text: Theme.tr("Challenges")
 
-                    onClicked: {
-                        currentPage = 3;
-                        stackView.replace(null, challengesComponent);
-                    }
+                    onClicked: root.showPage(3, challengesComponent)
                 }
 
                 // Series button
@@ -405,10 +406,7 @@ ApplicationWindow {
                     ToolTip.visible: hovered
                     ToolTip.text: Theme.tr("Series")
 
-                    onClicked: {
-                        currentPage = 4;
-                        stackView.replace(null, seriesComponent);
-                    }
+                    onClicked: root.showPage(4, seriesComponent)
                 }
 
                 // Achievements button
@@ -431,10 +429,7 @@ ApplicationWindow {
                     ToolTip.visible: hovered
                     ToolTip.text: Theme.tr("Achievements")
 
-                    onClicked: {
-                        currentPage = 5;
-                        stackView.replace(null, achievementsComponent);
-                    }
+                    onClicked: root.showPage(5, achievementsComponent)
                 }
 
                 // Lending button
@@ -478,10 +473,7 @@ ApplicationWindow {
                     ToolTip.visible: hovered
                     ToolTip.text: Theme.tr("Lending")
 
-                    onClicked: {
-                        currentPage = 6;
-                        stackView.replace(null, loansComponent);
-                    }
+                    onClicked: root.showPage(6, loansComponent)
                 }
 
                 Item { Layout.fillHeight: true }
@@ -840,6 +832,7 @@ ApplicationWindow {
                                     Layout.preferredHeight: 32
                                     topPadding: 4; bottomPadding: 4
                                     text: modelData.name
+                                    maximumLength: 128
                                     font.pixelSize: Theme.fontSizeMedium
                                     color: Theme.textOnSurface
                                     background: Rectangle {
@@ -929,6 +922,7 @@ ApplicationWindow {
                     Layout.preferredHeight: 32
                     topPadding: 4; bottomPadding: 4
                     placeholderText: Theme.tr("New tag...")
+                    maximumLength: 128
                     font.pixelSize: Theme.fontSizeMedium
                     Material.accent: Theme.primary
                     text: tagsPopup.newTagName

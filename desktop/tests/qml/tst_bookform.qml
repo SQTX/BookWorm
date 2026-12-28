@@ -109,7 +109,7 @@ Item {
         function test_a_failed_save_keeps_the_form(d) {
             open(d.mode, d.mode === "edit" ? page.solaris : null);
             var typed = { title: "Eden", author: "Lem", currentPage: "12", pages: "300", year: "1959",
-                          series: "S2", publisher: "Iskry", isbn: "123456789012345678901",
+                          series: "S2", publisher: "Iskry", isbn: "12345678901234567890",
                           started: "01-09-2026", finished: "02-09-2026" };
             for (var name in typed)
                 field(name).text = typed[name];
@@ -143,6 +143,38 @@ Item {
             compare(page.saved.isbn, "978");
             compare(page.saved.title, "Eden");
             tryCompare(form, "visible", false);
+        }
+
+        // Said while typing, so that such a text never gets as far as the database.
+        function test_text_too_long_cannot_be_saved_data() {
+            return [
+                { tag: "title", limit: 512, key: "The title is too long (up to 512 characters)" },
+                { tag: "author", limit: 512, key: "The author is too long (up to 512 characters)" },
+                { tag: "series", limit: 256, key: "The series name is too long (up to 256 characters)" },
+                { tag: "publisher", limit: 256, key: "The publisher is too long (up to 256 characters)" },
+                { tag: "isbn", limit: 20, key: "The ISBN is too long (up to 20 characters)" }
+            ];
+        }
+        function test_text_too_long_cannot_be_saved(d) {
+            open("edit", page.solaris);
+            field(d.tag).text = "x".repeat(d.limit + 1);
+            compare(field("problem").text, Theme.tr(d.key));
+            verify(field("problem").text !== d.key);
+            verify(!field("save").enabledState);
+            save();
+            compare(page.attempts.length, 0);
+            compare(field(d.tag).text.length, d.limit + 1);   // nothing is cut off
+            // Counted as PostgreSQL does: the emoji is one character.
+            field(d.tag).text = "x".repeat(d.limit - 1) + "\u{1F600}";
+            compare(field("problem").text, "");
+            save();
+            compare(page.attempts.length, 1);
+        }
+        function test_genres_too_long_cannot_be_saved() {
+            open("edit", page.solaris);
+            field("genres").add("x".repeat(129));
+            compare(field("problem").text, Theme.tr("The genres are too long (up to 128 characters together)"));
+            verify(!field("save").enabledState);
         }
 
         // The longest reasons, in the space left by the buttons.

@@ -1,5 +1,7 @@
 #include <QtTest>
 #include <QSettings>
+#include <QSqlError>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 
 #include "constants.h"
@@ -117,6 +119,136 @@ private slots:
         QCOMPARE(stored().size(), 0);
     }
 
+    void text_written_about_a_book_is_saved()
+    {
+        BookController books;
+        const int id = added(books)["id"].toInt();
+        QSignalSpy errors(&books, &BookController::errorOccurred);
+        QCOMPARE(books.addQuote(id, "q", 3), QString());
+        // Characters as PostgreSQL counts them: the emoji is one.
+        const QString longest = QString(255, 'x') + QStringLiteral("\U0001F600");
+        QCOMPARE(books.addHighlight(id, " " + longest + " ", 4, "n"), QString());
+        QCOMPARE(books.updateSummary(id, " s "), QString());
+        QCOMPARE(books.updateReview(id, " r "), QString());
+        QSignalSpy changed(&books, &BookController::booksChanged);
+        QCOMPARE(books.updateNotes(id, " n "), QString());
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(books.getQuotesForBook(id).first().toMap()["quote"].toString(), QStringLiteral("q"));
+        QCOMPARE(books.getHighlightsForBook(id).first().toMap()["title"].toString(), longest);
+        const Book book = stored().first();
+        QCOMPARE(book.summary, QStringLiteral("s"));
+        QCOMPARE(book.review, QStringLiteral("r"));
+        QCOMPARE(book.notes, QStringLiteral("n"));
+        QCOMPARE(book.title, QStringLiteral("Solaris"));
+        QCOMPARE(book.tags, QStringList({ "a", "b" }));
+        QCOMPARE(errors.count(), 0);
+    }
+
+    void finishing_a_book_is_saved()
+    {
+        BookController books;
+        const int id = added(books)["id"].toInt();
+        QCOMPARE(books.markAsRead(id, 5, " good "), QString());
+        const Book book = stored().first();
+        QCOMPARE(book.status, QStringLiteral("read"));
+        QCOMPARE(book.rating, 5);
+        QCOMPARE(book.review, QStringLiteral("good"));
+        QCOMPARE(book.readCount, 1);
+    }
+
+    void a_highlight_title_too_long_is_named()
+    {
+        BookController books;
+        const int id = added(books)["id"].toInt();
+        QCOMPARE(books.addHighlight(id, QString(257, 'x'), 1, "n"),
+                 QStringLiteral("The highlight title is too long (up to 256 characters)"));
+        QCOMPARE(books.addHighlight(id, " ", 1, "n"), QStringLiteral("Highlight title is required"));
+        QCOMPARE(books.getHighlightsForBook(id).size(), 0);
+    }
+
+    // The forms show the reason themselves, so there is no signal.
+    void text_the_database_refuses_is_reported()
+    {
+        BookController books;
+        const int id = added(books)["id"].toInt();
+        QSignalSpy errors(&books, &BookController::errorOccurred);
+        QSignalSpy changed(&books, &BookController::booksChanged);
+        const QString book = QStringLiteral("Failed to update book");
+        const auto refused = [&] {
+            QCOMPARE(books.updateSummary(id, "s"), book);
+            QCOMPARE(books.updateReview(id, "r"), book);
+            QCOMPARE(books.updateNotes(id, "n"), book);
+            QCOMPARE(books.markAsRead(id, 5, "r"), book);
+        };
+        // The book can be read but not written.
+        sql("ALTER TABLE books ADD CONSTRAINT refuse CHECK (title <> 'Solaris') NOT VALID");
+        refused();
+        sql("ALTER TABLE books DROP CONSTRAINT refuse");
+        // It cannot even be read, which does not mean that it is gone.
+        sql("ALTER TABLE books RENAME TO books_away");
+        refused();
+        sql("ALTER TABLE books_away RENAME TO books");
+        QCOMPARE(errors.count(), 0);
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(stored().first().status, QStringLiteral("planned"));
+        QCOMPARE(books.getBookDetails(id)["summary"].toString(), QString());
+    }
+
+    void writing_about_a_deleted_book_is_reported()
+    {
+        BookController books;
+        const int id = added(books)["id"].toInt();
+        QVERIFY(DatabaseManager::instance().deleteBook(id));
+        QSignalSpy errors(&books, &BookController::errorOccurred);
+        const QString gone = QStringLiteral("Book not found");
+        QCOMPARE(books.updateSummary(id, "s"), gone);
+        QCOMPARE(books.updateReview(id, "r"), gone);
+        QCOMPARE(books.updateNotes(id, "n"), gone);
+        QCOMPARE(books.markAsRead(id, 5, "r"), gone);
+        QCOMPARE(books.addQuote(id, "q", 1), QStringLiteral("Failed to add quote"));
+        QCOMPARE(books.addHighlight(id, "h", 1, ""), QStringLiteral("Failed to add highlight"));
+        QCOMPARE(errors.count(), 0);
+    }
+
+    void a_challenge_is_saved()
+    {
+        BookController books;
+        const QString longest(256, 'x');
+        QCOMPARE(books.addChallenge(longest, "books", 5, "", "month", 3), QString());
+        const QVariantMap made = books.getChallenges().first().toMap();
+        QCOMPARE(made["name"].toString(), longest);
+        QCOMPARE(books.updateChallenge(made["id"].toInt(), "B", "pages", 7, "2026-01-01", "2026-02-01"),
+                 QString());
+        QCOMPARE(books.getChallenges().first().toMap()["name"].toString(), QStringLiteral("B"));
+    }
+
+    void a_challenge_that_cannot_be_saved_is_explained()
+    {
+        BookController books;
+        QSignalSpy errors(&books, &BookController::errorOccurred);
+        QCOMPARE(books.addChallenge("A", "books", 5, "", "month", 3), QString());
+        const int id = books.getChallenges().first().toMap()["id"].toInt();
+        const auto add = [&](const QString &name, int target) {
+            return books.addChallenge(name, "books", target, "", "month", 3);
+        };
+        const auto update = [&](int which, const QString &name, int target) {
+            return books.updateChallenge(which, name, "books", target, "2026-01-01", "2026-02-01");
+        };
+        const QString tooLong = QStringLiteral("The challenge name is too long (up to 256 characters)");
+        QCOMPARE(add(QString(257, 'x'), 5), tooLong);
+        QCOMPARE(update(id, QString(257, 'x'), 5), tooLong);
+        QCOMPARE(add("A", 0), QStringLiteral("Invalid challenge data"));
+        QCOMPARE(update(id, "A", 0), QStringLiteral("Invalid challenge data"));
+        QCOMPARE(update(id + 1, "A", 5), QStringLiteral("Challenge not found"));
+        sql("ALTER TABLE challenges RENAME TO challenges_away");
+        const QString added = add("A", 5), updated = update(id, "A", 5);
+        sql("ALTER TABLE challenges_away RENAME TO challenges");
+        QCOMPARE(added, QStringLiteral("Failed to add challenge"));
+        QCOMPARE(updated, QStringLiteral("Failed to update challenge"));
+        QCOMPARE(errors.count(), 0);
+        QCOMPARE(books.getChallenges().size(), 1);
+    }
+
     // The rest of the application has no form to write in; it hears a signal.
     void an_edit_outside_the_form_signals_its_failure()
     {
@@ -166,6 +298,11 @@ private slots:
     }
 
 private:
+    static void sql(const char *statement)
+    {
+        QSqlQuery query;
+        QVERIFY2(query.exec(statement), qPrintable(query.lastError().text()));
+    }
     static QVariantMap book()
     {
         return { { "id", -1 }, { "title", "Solaris" }, { "author", "Lem" },

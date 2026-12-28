@@ -647,7 +647,7 @@ Item {
     // ═══════════════════════════════════════════════════
     MarkAsReadDialog {
         id: markAsReadDialog
-        onAccepted: bookController.markAsRead(bookListPage.contextBookId, rating, review)
+        bookId: bookListPage.contextBookId
     }
 
     // ═══════════════════════════════════════════════════

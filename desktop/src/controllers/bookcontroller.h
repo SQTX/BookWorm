@@ -56,7 +56,10 @@ public:
     Q_INVOKABLE QVariantList getSessionsForBook(int bookId);
     // Sets the current page to an absolute value; it does not add a delta.
     Q_INVOKABLE bool updateReadingProgress(int bookId, int newCurrentPage);
-    Q_INVOKABLE bool markAsRead(int bookId, int rating, const QString &review);
+
+    // Saving what was typed in a form: markAsRead, addQuote, addHighlight, updateSummary,
+    // updateReview, updateNotes, addChallenge and updateChallenge answer as saveBook does.
+    Q_INVOKABLE QString markAsRead(int bookId, int rating, const QString &review);
     Q_INVOKABLE bool deleteReadingSession(int sessionId);
     // Manual session edit. isoDate is "yyyy-MM-dd". Returns an empty string on
     // success, otherwise a translation key describing why it was rejected — the UI
@@ -76,16 +79,17 @@ public:
     Q_INVOKABLE QStringList getSeriesForAuthor(const QString &author);
     Q_INVOKABLE QStringList getDefaultGenres();
 
-    Q_INVOKABLE bool addQuote(int bookId, const QString &quote, int page);
+    Q_INVOKABLE QString addQuote(int bookId, const QString &quote, int page);
     Q_INVOKABLE bool removeQuote(int quoteId);
     Q_INVOKABLE QVariantList getQuotesForBook(int bookId);
 
-    Q_INVOKABLE bool addHighlight(int bookId, const QString &title, int page, const QString &note);
+    Q_INVOKABLE QString addHighlight(int bookId, const QString &title, int page, const QString &note);
     Q_INVOKABLE bool removeHighlight(int highlightId);
     Q_INVOKABLE QVariantList getHighlightsForBook(int bookId);
 
-    Q_INVOKABLE bool updateSummary(int bookId, const QString &summary);
-    Q_INVOKABLE bool updateReview(int bookId, const QString &review);
+    Q_INVOKABLE QString updateSummary(int bookId, const QString &summary);
+    Q_INVOKABLE QString updateReview(int bookId, const QString &review);
+    Q_INVOKABLE QString updateNotes(int bookId, const QString &notes);
 
     Q_INVOKABLE QVariantMap getTypeDistribution();
     // Books grouped by their series field (books with no series are omitted). Each
@@ -102,11 +106,11 @@ public:
     // metric: "books" | "pages" | "pages_per_day". When periodCount > 0 the deadline
     // is computed as today + periodCount×periodUnit (day/month/year); otherwise the
     // isoDeadline string (an explicit end date) is used and periodUnit is "custom".
-    Q_INVOKABLE bool addChallenge(const QString &name, const QString &metric, int targetValue,
-                                  const QString &isoDeadline, const QString &periodUnit, int periodCount);
+    Q_INVOKABLE QString addChallenge(const QString &name, const QString &metric, int targetValue,
+                                     const QString &isoDeadline, const QString &periodUnit, int periodCount);
     // Both dates are ISO; the start may be moved, also into the past or the future.
-    Q_INVOKABLE bool updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
-                                     const QString &isoStart, const QString &isoDeadline);
+    Q_INVOKABLE QString updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
+                                        const QString &isoStart, const QString &isoDeadline);
     Q_INVOKABLE bool deleteChallenge(int id);
     Q_INVOKABLE QVariantList getBooksForChallenge(int challengeId);
 
@@ -154,6 +158,8 @@ private:
     void applyFilters();
     void sortBooks(QVector<Book> &books);
     void updateCachedBook(const Book &book);
+    // Changes one text of a book, in the database and in m_allBooks.
+    QString saveText(int bookId, QString Book::*field, const QString &text);
 
     BookModel *m_model;
     BookModel *m_priorityModel;

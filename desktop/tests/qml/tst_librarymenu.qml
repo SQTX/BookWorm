@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import QtQuick.Controls
 import BookWorm
 
 // The library page wired to stand-ins: right-click a card, act, and see which
@@ -11,6 +12,7 @@ Item {
 
     property var calls: []
     property bool lent: false
+    property string refusal: ""
 
     ListModel { id: none }
     ListModel {
@@ -43,7 +45,7 @@ Item {
         function getTypeDistribution() { return []; }
         function getBookDetails(id) { return { id: id, title: "Solaris", isPriority: false }; }
         function updateReadingProgress(id, p) { page.calls.push("progress " + id + " " + p); }
-        function markAsRead(id, rating, review) { page.calls.push("read " + id); }
+        function markAsRead(id, rating, review) { page.calls.push("read " + id + " " + rating + " " + review); return page.refusal; }
         function updateBook(data) { page.calls.push("update " + data.id + " priority " + data.isPriority); }
         function deleteBook(id) { page.calls.push("delete " + id); }
     }
@@ -97,7 +99,7 @@ Item {
             wait(300);
         }
 
-        function init() { page.calls = []; page.lent = false; Theme.language = "en"; }
+        function init() { page.calls = []; page.lent = false; page.refusal = ""; Theme.language = "en"; }
 
         function test_1_update_page() {
             rightClickCard();
@@ -136,6 +138,26 @@ Item {
             mouseClick(named("delete"));
             wait(300);
             compare(page.calls, []);
+            keyClick(Qt.Key_Escape);
+            wait(300);
+        }
+
+        function test_5_a_failed_finish_keeps_the_review() {
+            rightClickCard();
+            mouseClick(named("markAsRead"));
+            wait(300);
+            named("finishReview").text = "good";
+            page.refusal = "Failed to update book";
+            var ok = named("finishButtons").standardButton(DialogButtonBox.Ok);
+            mouseClick(ok);
+            wait(300);
+            compare(named("finishReview").text, "good");
+            compare(named("problem").text, "Failed to update book");
+            page.refusal = "";
+            mouseClick(ok);
+            compare(page.calls, ["read 7 0 good", "read 7 0 good"]);
+            wait(300);
+            verify(!ok.visible);
         }
     }
 }

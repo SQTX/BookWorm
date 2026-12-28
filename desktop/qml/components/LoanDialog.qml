@@ -16,7 +16,7 @@ Dialog {
     property string today: ""
     readonly property string isoDate: Form.toIso(dateField.text) || ""
     readonly property bool dateValid: isoDate !== "" && isoDate <= today
-    readonly property bool valid: personField.text.trim() !== "" && dateValid
+    readonly property bool valid: personField.text.trim() !== "" && !personField.tooLong && dateValid
 
     signal saved()
     // The book already has an open loan; the caller explains.
@@ -109,6 +109,7 @@ Dialog {
                 SuggestInput {
                     id: personField
                     objectName: "person"
+                    limit: 256
                     placeholderText: Theme.tr("Name")
                     source: () => loans.people()
                     Keys.onReturnPressed: root.save()
@@ -143,7 +144,15 @@ Dialog {
             Layout.topMargin: Theme.spacingMedium
             spacing: Theme.spacingMedium
 
-            Item { Layout.fillWidth: true }
+            // Always there, so that it also pushes the buttons to the right.
+            Text {
+                objectName: "problem"
+                Layout.fillWidth: true
+                text: personField.tooLong ? Theme.tr("The name is too long (up to 256 characters)") : ""
+                color: Theme.error
+                font.pixelSize: Theme.fontSizeSmall
+                wrapMode: Text.WordWrap
+            }
             AppButton {
                 variant: "ghost"
                 text: Theme.tr("Cancel")
