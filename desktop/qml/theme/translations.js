@@ -127,6 +127,10 @@ var _pl = {
     "Could not write the manifest": "Nie udało się zapisać manifestu",
     "Could not create the archive": "Nie udało się utworzyć archiwum",
     "The archive failed its check": "Archiwum nie przeszło weryfikacji",
+    "Backup saved: %1": "Zapisano kopię: %1",
+    "%1 missing": "brakujących: %1",
+    "Could not write to %1": "Nie udało się zapisać do %1",
+    "Could not copy the cover %1": "Nie udało się skopiować okładki %1",
 
     // ── Restore ──
     "Restore from Backup": "Przywróć z kopii",
@@ -742,6 +746,26 @@ function days(n, lang) {
 
 function seriesCount(n, lang) {
     return _counted(n, lang, ["series", "series"], ["seria", "serie", "serii"]);
+}
+
+function covers(n, lang) {
+    return _counted(n, lang, ["cover", "covers"], ["okładka", "okładki", "okładek"]);
+}
+
+// BackupManager says what happened in English, with any count or path inside the
+// sentence. Those are taken out, so the rest can be looked up.
+function backupMessage(message, lang) {
+    var saved = message.match(/^Backup saved: (\d+) covers(?:, (\d+) missing)?$/);
+    if (saved) {
+        var text = translate("Backup saved: %1", lang).arg(covers(Number(saved[1]), lang));
+        if (saved[2] !== undefined)
+            text += ", " + translate("%1 missing", lang).arg(saved[2]);
+        return text;
+    }
+    var about = message.match(/^(Could not write to|Could not copy the cover) ([\s\S]*)$/);
+    if (about)
+        return translate(about[1] + " %1", lang).arg(about[2]);
+    return translate(message, lang);
 }
 
 // Month labels

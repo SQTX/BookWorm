@@ -208,9 +208,76 @@ private slots:
         if (QFile(folder + QStringLiteral("/probe")).open(QIODevice::WriteOnly))
             QSKIP("Permissions do not bind this user");
 
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(
+            QStringLiteral("^Backup failed: cannot write .*\\.part: .+")));
         QCOMPARE(backUp(archive, false), QStringLiteral("Could not write to ") + archive);
         QCOMPARE(contents(archive), QByteArray("the good backup"));
         QCOMPARE(QDir(folder).entryList(QDir::Files), QStringList(QStringLiteral("library.zip")));
+    }
+
+    // One byte of an index is wrong. VACUUM INTO carries that into the copy,
+    // and only the check of the copy can tell.
+    void a_damaged_library_is_not_reported_as_saved()
+    {
+        Book book;
+        book.title = QStringLiteral("Solaris");
+        book.author = QStringLiteral("Stanisław Lem");
+        book.genre = QStringLiteral("Qxzgenre");
+        book.status = QStringLiteral("planned");
+        QVERIFY(db().insertBook(book) > 0);
+        const int page = value(db().database(), QStringLiteral(
+            "SELECT rootpage FROM sqlite_master WHERE name = 'idx_books_genre'")).toInt();
+        const int size = value(db().database(), QStringLiteral("PRAGMA page_size")).toInt();
+        QVERIFY(page > 1 && size > 0);
+
+        db().disconnect();
+        QByteArray bytes = contents(Library::filePath());
+        const qsizetype found = bytes.indexOf("Qxzgenre", qsizetype(page - 1) * size);
+        QVERIFY(found >= 0 && found < qsizetype(page) * size);
+        bytes[found] = 'A';
+        write(Library::filePath(), bytes);
+        QVERIFY(db().connect());
+
+        const QString archive = at(QStringLiteral("damaged.zip"));
+        write(archive, "the good backup");
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(
+            QStringLiteral("^Backup failed: integrity check failed: .*idx_books_genre")));
+        QCOMPARE(backUp(archive, false), QStringLiteral("The archive failed its check"));
+        QCOMPARE(contents(archive), QByteArray("the good backup"));
+        QVERIFY(!QFile::exists(archive + QStringLiteral(".part")));
+    }
+
+    void a_cover_that_cannot_be_read_fails_the_backup_data()
+    {
+        QTest::addColumn<bool>("lockFolder");
+        QTest::newRow("the file") << false;
+        QTest::newRow("its folder") << true;
+    }
+
+    // It is there, so calling it missing would replace an archive that may hold it.
+    void a_cover_that_cannot_be_read_fails_the_backup()
+    {
+        QFETCH(bool, lockFolder);
+        const QString folder = at(QStringLiteral("private-%1").arg(int(lockFolder)));
+        QVERIFY(QDir().mkpath(folder));
+        const QString cover = folder + QStringLiteral("/cover.png");
+        write(cover, "cover");
+        QVERIFY(addBook(QStringLiteral("Solaris"), cover) > 0);
+        const QString archive = at(QStringLiteral("unreadable-%1.zip").arg(int(lockFolder)));
+        write(archive, "the good backup");
+
+        const QString locked = lockFolder ? folder : cover;
+        const QFile::Permissions before = QFile::permissions(locked);
+        QVERIFY(QFile::setPermissions(locked, QFile::Permissions()));
+        const auto unlock = qScopeGuard([&] { QFile::setPermissions(locked, before); });
+        if (QFile(cover).open(QIODevice::ReadOnly))
+            QSKIP("Permissions do not bind this user");
+
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(
+            QStringLiteral("^Backup failed: cover .*cover\\.png: .+")));
+        QCOMPARE(backUp(archive, false), QStringLiteral("Could not copy the cover ") + cover);
+        QCOMPARE(contents(archive), QByteArray("the good backup"));
+        QVERIFY(!QFile::exists(archive + QStringLiteral(".part")));
     }
 
     void works_with_awkward_paths()

@@ -38,7 +38,9 @@ signals:
     void restoreFinished(bool ok, const QString &message);
 
 private:
-    bool copyCovers(const QString &coversDir, QVariantList *entries, int *missing);
+    // On failure `error` says why, and `uncopied` names the cover if it was one.
+    bool copyCovers(const QString &coversDir, QVariantList *entries, int *missing,
+                    QString *uncopied, QString *error);
     bool writeManifest(const QString &path, const QVariantList &covers, int missing);
     // Copies each covers/<id>.<ext> found under unpackedDir into
     // <AppDataLocation>/covers and points the matching book at it. Never aborts on a

@@ -1566,7 +1566,7 @@ ApplicationWindow {
     Connections {
         target: backupManager
         function onBackupFinished(ok, message) {
-            csvToast.show(Theme.tr(message));
+            csvToast.show(Theme.backupMessage(message));
             if (ok)
                 root.backupLastRun = new Date().toISOString();
         }

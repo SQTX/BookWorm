@@ -26,22 +26,31 @@ const QString UNAVAILABLE = QStringLiteral("Not available in this build");
 const QString LIBRARY_ENTRY = QStringLiteral("library.sqlite");
 const QString MANIFEST_ENTRY = QStringLiteral("manifest.json");
 
-// Runs a tool to its end. `output` gets what it printed.
+// Runs a tool to its end. `output` gets what it printed, `error` why it failed.
 bool run(const QString &program, const QStringList &arguments, const QString &directory,
-         QByteArray *output = nullptr)
+         QString *error, QByteArray *output = nullptr)
 {
     QProcess process;
     process.setWorkingDirectory(directory);
     process.start(program, arguments);
     // Generous: the covers of a large library take a while.
     if (!process.waitForFinished(120000)) {
+        *error = program + QStringLiteral(": ") + process.errorString();
         process.kill();
         process.waitForFinished();
         return false;
     }
+    const QByteArray printed = process.readAllStandardOutput();
     if (output)
-        *output = process.readAllStandardOutput();
-    return process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0;
+        *output = printed;
+    if (process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0)
+        return true;
+    // unzip reports some of its errors on stdout.
+    QString said = QString::fromUtf8(process.readAllStandardError()).trimmed();
+    if (said.isEmpty())
+        said = QString::fromUtf8(printed).trimmed();
+    *error = QStringLiteral("%1 exited with %2: %3").arg(program).arg(process.exitCode()).arg(said);
+    return false;
 }
 
 // -1 when the table cannot be counted.
@@ -67,9 +76,10 @@ QString checkCopy(const QString &path, const QSqlDatabase &live)
             wrong = copy.lastError().text();
         } else {
             QSqlQuery q(copy);
-            if (!q.exec(QStringLiteral("PRAGMA integrity_check")) || !q.next()
-                || q.value(0).toString() != QStringLiteral("ok"))
-                wrong = QStringLiteral("integrity check failed");
+            if (!q.exec(QStringLiteral("PRAGMA integrity_check")) || !q.next())
+                wrong = QStringLiteral("integrity check did not run: ") + q.lastError().text();
+            else if (q.value(0).toString() != QStringLiteral("ok"))
+                wrong = QStringLiteral("integrity check failed: ") + q.value(0).toString();
             q.finish();
             for (const QString &table : Library::TABLES) {
                 if (!wrong.isEmpty())
@@ -88,9 +98,15 @@ QString checkCopy(const QString &path, const QSqlDatabase &live)
 QString checkArchive(const QString &archive, int expectedCovers, const QString &directory,
                      const QSqlDatabase &live)
 {
+    QString error;
+    // Reads every entry and checks its CRC: the listing below has names only.
+    if (!run(QStringLiteral("/usr/bin/unzip"), { QStringLiteral("-tqq"), archive }, directory, &error))
+        return error;
+
     QByteArray listing;
-    if (!run(QStringLiteral("/usr/bin/unzip"), { QStringLiteral("-Z1"), archive }, directory, &listing))
-        return QStringLiteral("the archive cannot be listed");
+    if (!run(QStringLiteral("/usr/bin/unzip"), { QStringLiteral("-Z1"), archive }, directory, &error,
+             &listing))
+        return error;
 
     const QStringList names = QString::fromUtf8(listing).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     if (!names.contains(LIBRARY_ENTRY) || !names.contains(MANIFEST_ENTRY))
@@ -106,8 +122,8 @@ QString checkArchive(const QString &archive, int expectedCovers, const QString &
 
     if (!run(QStringLiteral("/usr/bin/unzip"),
              { QStringLiteral("-q"), archive, LIBRARY_ENTRY, QStringLiteral("-d"), directory },
-             directory))
-        return QStringLiteral("the library cannot be read back from the archive");
+             directory, &error))
+        return error;
 
     return checkCopy(directory + QLatin1Char('/') + LIBRARY_ENTRY, live);
 }
@@ -132,13 +148,15 @@ QString BackupManager::safetyBackupDir() const
 
 // Covers are named by book id so per-year duplicates cannot overwrite each other.
 // A missing source file is recorded, not fatal — a broken image path must not cost
-// the user their library.
-bool BackupManager::copyCovers(const QString &coversDir, QVariantList *entries, int *missing)
+// the user their library. A file that is there and cannot be copied is fatal: the
+// new archive would replace one that may still hold it.
+bool BackupManager::copyCovers(const QString &coversDir, QVariantList *entries, int *missing,
+                               QString *uncopied, QString *error)
 {
     if (!QDir().mkpath(coversDir)) {
         // Without this check every copy below fails and all covers get reported as
         // "missing", which reads like broken image paths rather than the real cause.
-        qWarning() << "copyCovers could not create" << coversDir;
+        *error = QStringLiteral("cannot create ") + coversDir;
         return false;
     }
     *missing = 0;
@@ -146,7 +164,7 @@ bool BackupManager::copyCovers(const QString &coversDir, QVariantList *entries, 
     QSqlQuery q(DatabaseManager::instance().database());
     if (!q.exec("SELECT id, cover_image_path FROM books "
                 "WHERE cover_image_path IS NOT NULL AND cover_image_path <> ''")) {
-        qWarning() << "copyCovers query failed:" << q.lastError().text();
+        *error = q.lastError().text();
         return false;
     }
 
@@ -160,23 +178,31 @@ bool BackupManager::copyCovers(const QString &coversDir, QVariantList *entries, 
         entry["bookId"]       = bookId;
         entry["originalPath"] = sourcePath;
 
-        const QFileInfo info(sourcePath);
-        if (!info.exists() || !info.isFile()) {
+        // Not QFileInfo: it also says "does not exist" when it may not look.
+        std::error_code statError;
+        const std::filesystem::file_status status =
+            std::filesystem::status(std::filesystem::path(sourcePath.toStdString()), statError);
+        if (status.type() != std::filesystem::file_type::not_found && statError) {
+            *uncopied = sourcePath;
+            *error = QString::fromStdString(statError.message());
+            return false;
+        }
+        if (!std::filesystem::is_regular_file(status)) {
             entry["archived"] = false;
             ++(*missing);
             entries->append(entry);
             continue;
         }
 
-        const QString suffix = info.suffix().toLower();
+        const QString suffix = QFileInfo(sourcePath).suffix().toLower();
         const QString archivedName = suffix.isEmpty()
             ? QString::number(bookId)
             : QStringLiteral("%1.%2").arg(bookId).arg(suffix);
-        if (!QFile::copy(sourcePath, coversDir + QLatin1Char('/') + archivedName)) {
-            entry["archived"] = false;
-            ++(*missing);
-            entries->append(entry);
-            continue;
+        QFile source(sourcePath);
+        if (!source.copy(coversDir + QLatin1Char('/') + archivedName)) {
+            *uncopied = sourcePath;
+            *error = source.errorString();
+            return false;
         }
 
         entry["archived"]     = true;
@@ -185,7 +211,11 @@ bool BackupManager::copyCovers(const QString &coversDir, QVariantList *entries, 
     }
 
     // next() is also false when reading fails half way.
-    return !q.lastError().isValid();
+    if (q.lastError().isValid()) {
+        *error = q.lastError().text();
+        return false;
+    }
+    return true;
 }
 
 bool BackupManager::writeManifest(const QString &path, const QVariantList &covers, int missing)
@@ -205,8 +235,11 @@ bool BackupManager::writeManifest(const QString &path, const QVariantList &cover
         return false;
     }
 
-    file.write(QJsonDocument::fromVariant(manifest).toJson(QJsonDocument::Indented));
-    file.close();
+    const QByteArray json = QJsonDocument::fromVariant(manifest).toJson(QJsonDocument::Indented);
+    if (file.write(json) != json.size() || !file.flush()) {
+        qWarning() << "writeManifest could not write" << path << ":" << file.errorString();
+        return false;
+    }
     return true;
 }
 
@@ -244,8 +277,15 @@ bool BackupManager::backupTo(const QString &filePath)
     // 2. Covers
     QVariantList coverEntries;
     int missingCovers = 0;
-    if (!copyCovers(staging + QStringLiteral("/covers"), &coverEntries, &missingCovers))
-        return failed(QStringLiteral("Could not read cover paths"));
+    QString uncopied;
+    QString error;
+    if (!copyCovers(staging + QStringLiteral("/covers"), &coverEntries, &missingCovers,
+                    &uncopied, &error)) {
+        if (uncopied.isEmpty())
+            return failed(QStringLiteral("Could not read cover paths"), error);
+        return failed(QStringLiteral("Could not copy the cover ") + uncopied,
+                      QStringLiteral("cover %1: %2").arg(uncopied, error));
+    }
 
     // 3. Manifest
     if (!writeManifest(staging + QLatin1Char('/') + MANIFEST_ENTRY, coverEntries, missingCovers))
@@ -254,8 +294,9 @@ bool BackupManager::backupTo(const QString &filePath)
     // 4. Zip. Run from inside the staging directory so archive paths stay relative.
     const QString stagedZip = temp.filePath(QStringLiteral("backup.zip"));
     if (!run(QStringLiteral("/usr/bin/zip"),
-             { QStringLiteral("-r"), QStringLiteral("-q"), stagedZip, QStringLiteral(".") }, staging))
-        return failed(QStringLiteral("Could not create the archive"));
+             { QStringLiteral("-r"), QStringLiteral("-q"), stagedZip, QStringLiteral(".") }, staging,
+             &error))
+        return failed(QStringLiteral("Could not create the archive"), error);
 
     // 5. Verify before it reaches the destination
     const int covers = coverEntries.size() - missingCovers;
@@ -269,15 +310,24 @@ bool BackupManager::backupTo(const QString &filePath)
     // where QFile::rename would need the old one removed first.
     const QString partPath = destination + QStringLiteral(".part");
     QFile::remove(partPath);
-    std::error_code renameError;
-    const bool copied = QFile::copy(stagedZip, partPath);
-    if (copied) {
+    QFile staged(stagedZip);
+    error.clear();
+    if (!staged.copy(partPath)) {
+        error = staged.errorString();
+    } else if (QFileInfo(partPath).size() != staged.size()) {
+        error = QStringLiteral("%1 of %2 bytes arrived")
+                    .arg(QFileInfo(partPath).size()).arg(staged.size());
+    } else {
+        std::error_code renameError;
         std::filesystem::rename(std::filesystem::path(partPath.toStdString()),
                                 std::filesystem::path(destination.toStdString()), renameError);
+        if (renameError)
+            error = QString::fromStdString(renameError.message());
     }
-    if (!copied || renameError) {
+    if (!error.isEmpty()) {
         QFile::remove(partPath);
-        return failed(QStringLiteral("Could not write to ") + destination);
+        return failed(QStringLiteral("Could not write to ") + destination,
+                      QStringLiteral("cannot write %1: %2").arg(partPath, error));
     }
 
     QString message = QStringLiteral("Backup saved: %1 covers").arg(covers);
