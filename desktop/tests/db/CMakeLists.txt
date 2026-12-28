@@ -25,3 +25,24 @@ target_compile_definitions(tst_bookcontroller PRIVATE
     DESKTOP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 target_link_libraries(tst_bookcontroller PRIVATE
     Qt6::Core Qt6::Qml Qt6::Sql Qt6::Test)
+
+# Run by hand, not by run-db-tests.sh: records what the PostgreSQL version
+# answers into expected-1.9.json. See record_snapshot.cpp.
+add_executable(record_snapshot EXCLUDE_FROM_ALL
+    record_snapshot.cpp
+    snapshot.h
+    ${SRC}/achievements/achievementcatalog.h
+    ${SRC}/achievements/achievementcatalog.cpp
+    ${SRC}/achievements/achievementmanager.h
+    ${SRC}/achievements/achievementmanager.cpp
+    ${SRC}/database/databasemanager.h
+    ${SRC}/database/databasemanager.cpp
+    ${SRC}/loans/loanmanager.h
+    ${SRC}/loans/loanmanager.cpp
+    ${SRC}/models/book.h
+    ${SRC}/models/book.cpp
+    ${SRC}/sync/syncrepository.h
+    ${SRC}/sync/syncrepository.cpp
+)
+target_include_directories(record_snapshot PRIVATE ${SRC} ${SRC}/achievements ${SRC}/loans)
+target_link_libraries(record_snapshot PRIVATE Qt6::Core Qt6::Qml Qt6::Sql)
