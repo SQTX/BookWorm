@@ -42,7 +42,18 @@ fi
 
 mkdir -p "$DIST"
 WORK="$(mktemp -d "$DIST/.work.XXXXXX")"
-trap 'rm -rf "$WORK"' EXIT
+PREVIOUS="$DIST/.previous.$$.app"   # Not in WORK, which is deleted whatever happens.
+SWAPPING=""
+finish() {
+    if [[ "$SWAPPING" == replacing && -e "$PREVIOUS" ]]; then
+        rm -rf "$DIST/BookWorm.app"
+        mv "$PREVIOUS" "$DIST/BookWorm.app" || echo "error: the previous application is in $PREVIOUS" >&2
+    elif [[ "$SWAPPING" == first ]]; then
+        rm -rf "$DIST/BookWorm.app"
+    fi
+    rm -rf "$WORK"
+}
+trap finish EXIT
 APP="$WORK/BookWorm.app"
 
 # codesign names the certificate when something is wrong with it
@@ -163,9 +174,17 @@ cp -R "$APP" "$WORK/image/"
 ln -s /Applications "$WORK/image/Applications"
 run "Creating $DMG" hdiutil create -volname "BookWorm" -srcfolder "$WORK/image" -format UDZO "$WORK/$DMG"
 
-rm -rf "$DIST/BookWorm.app"
+# When one of these fails, finish() puts the previous application back.
+if [[ -e "$DIST/BookWorm.app" ]]; then
+    SWAPPING=replacing
+    mv "$DIST/BookWorm.app" "$PREVIOUS"
+else
+    SWAPPING=first
+fi
 mv "$APP" "$DIST/BookWorm.app"
 mv -f "$WORK/$DMG" "$DIST/$DMG"
+SWAPPING=""
+rm -rf "$PREVIOUS"
 step "Done"
 echo "    $DIST/BookWorm.app"
 echo "    $DIST/$DMG"

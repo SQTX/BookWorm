@@ -12,13 +12,13 @@
 set -uo pipefail
 
 [[ $# -eq 1 && -d "$1/Contents/MacOS" ]] || { echo "usage: $0 path/to/BookWorm.app" >&2; exit 2; }
-APP="$(cd "$1" && pwd -P)"
-REPO="$(cd "$(dirname "$0")/../.." && pwd -P)"
+APP="$(cd "$1" && pwd -P)" || exit 1
+REPO="$(cd "$(dirname "$0")/../.." && pwd -P)" || exit 1
 EXE="$APP/Contents/MacOS/BookWorm"
 
 PROFILE=PackageCheck
 DATA="$HOME/Library/Application Support/sqtx/BookWorm-$PROFILE"
-HOME_REAL="$(cd "$HOME" && pwd -P)"   # The sandbox compares real paths.
+HOME_REAL="$(cd "$HOME" && pwd -P)" || exit 1   # The sandbox compares real paths.
 OUT="$(mktemp -d -t bookworm-check)" || exit 1
 PID=""
 
@@ -54,16 +54,21 @@ report() {
 
 # ── What the files say ──
 
+# A check that could not be made has failed: whatever passes here is started below.
 if /usr/bin/python3 - "$APP" "$REPO" "$OUT" <<'PY'
 import os, subprocess, sys
 app, repo, out = sys.argv[1:4]
 MAGIC = {b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"}
-files, links = [], []
-for root, dirs, names in os.walk(app):
+files, links, server = [], [], []
+def stop(error):   # os.walk would leave out a folder it cannot read.
+    sys.exit(str(error))
+for root, dirs, names in os.walk(app, onerror=stop):
     for n in dirs + names:
         p = os.path.join(root, n)
+        if n.lower().startswith(("libpq", "libqsqlpsql")):
+            server.append(os.path.relpath(p, app))
         if os.path.islink(p):
-            if not os.path.exists(p):
+            if not os.path.exists(p) or not os.path.realpath(p).startswith(app + os.sep):
                 links.append(os.path.relpath(p, app))
         elif os.path.isfile(p):
             with open(p, "rb") as f:
@@ -116,32 +121,38 @@ else:
     for line in open(conf):
         if "=" in line and line.split("=", 1)[1].strip().startswith("/"):
             bad_conf.append(line.strip())
-for name, items in (("outside", outside), ("missing", missing), ("links", links), ("conf", bad_conf)):
+
+# The library is one SQLite file. A driver for anything else would bring back the
+# libraries of a database server.
+sqlite = "libqsqlite.dylib"
+folder = os.path.join(app, "Contents/PlugIns/sqldrivers")
+present = os.listdir(folder) if os.path.isdir(folder) else []
+drivers = [n for n in present if n != sqlite]
+if not os.path.isfile(os.path.join(folder, sqlite)):
+    drivers.append(sqlite + " is missing")
+
+for name, items in (("outside", outside), ("missing", missing), ("links", links),
+                    ("conf", bad_conf), ("server", server), ("drivers", drivers)):
     with open(os.path.join(out, name), "w") as f:
         f.writelines(i + "\n" for i in sorted(items))
 PY
 then
     report "no library is loaded from Homebrew or the repository" "$OUT/outside"
     report "every library reference resolves inside the bundle"   "$OUT/missing"
-    report "no dangling links"                                    "$OUT/links"
+    report "no link is broken or leads out of the bundle"         "$OUT/links"
     report "qt.conf points only inside the bundle"                "$OUT/conf"
+    report "nothing of PostgreSQL is in the bundle"               "$OUT/server"
+    report "SQLite is the only database driver"                   "$OUT/drivers"
 else
     fail "the bundle could be read"
 fi
 
-codesign --verify --deep --strict "$APP" > "$OUT/sign" 2>&1 && : > "$OUT/sign"
-report "the signature is valid" "$OUT/sign"
-
-# The library is one SQLite file. A driver for anything else would bring back the
-# libraries of a database server.
-find "$APP" \( -iname 'libpq*' -o -iname 'libqsqlpsql*' \) | sed "s|^$APP/||" > "$OUT/server"
-report "nothing of PostgreSQL is in the bundle" "$OUT/server"
-DRIVERS="$APP/Contents/PlugIns/sqldrivers"
-{
-    [[ -f "$DRIVERS/libqsqlite.dylib" ]] || echo "sqldrivers/libqsqlite.dylib is missing"
-    find "$DRIVERS" -mindepth 1 ! -name libqsqlite.dylib 2>/dev/null | sed "s|^$APP/||"
-} > "$OUT/drivers"
-report "SQLite is the only database driver" "$OUT/drivers"
+if codesign --verify --deep --strict "$APP" > "$OUT/sign" 2>&1; then
+    ok "the signature is valid"
+else
+    fail "the signature is valid"
+    head -10 "$OUT/sign" | sed 's/^/        /'
+fi
 
 # ── What happens when it starts ──
 
@@ -152,16 +163,18 @@ if [[ $FAILED -ne 0 ]]; then
     exit 1
 fi
 
-rm -rf "$DATA"
+# The log of an earlier run would pass for this one's.
+rm -rf "$DATA" || { fail "the data of an earlier check could be removed"; exit 1; }
 
 # The PostgreSQL address is for such an old bundle, should one ever get this far:
 # nothing answers there, and the sandbox lets nothing through anyway.
 BOOKWORM_PROFILE=$PROFILE BOOKWORM_DB_FILE="$OUT/library.sqlite" \
 BOOKWORM_DB_HOST=127.0.0.1 BOOKWORM_DB_PORT=1 BOOKWORM_DB_NAME=bookworm_must_not_exist \
-    sandbox-exec -p "(version 1)(allow default)
+    sandbox-exec -D LIBRARY="$HOME_REAL/Library/Application Support/sqtx/BookWorm" \
+    -p '(version 1)(allow default)
         (deny network*)
-        (deny file-read* (subpath \"/opt/homebrew\") (subpath \"/usr/local\"))
-        (deny file-read* file-write* (subpath \"$HOME_REAL/Library/Application Support/sqtx/BookWorm\"))" \
+        (deny file-read* (subpath "/opt/homebrew") (subpath "/usr/local"))
+        (deny file-read* file-write* (subpath (param "LIBRARY")))' \
     "$EXE" > "$OUT/run" 2>&1 &
 PID=$!
 
@@ -183,8 +196,13 @@ if [[ -n "$started" ]] && kill -0 "$PID" 2>/dev/null; then
     # Matched from the bundle's name on: vmmap shortens /private/tmp to /tmp.
     if vmmap -w "$PID" > "$OUT/maps" 2>/dev/null \
             && grep -q "/$(basename "$APP")/Contents/Frameworks/" "$OUT/maps"; then
-        grep -oE '/(opt/homebrew|usr/local)/.*' "$OUT/maps" | sort -u > "$OUT/loaded"
-        report "nothing from Homebrew is in the running process" "$OUT/loaded"
+        grep -oE '/(opt/homebrew|usr/local)/.*' "$OUT/maps" > "$OUT/loaded"
+        # 1 is "found nothing", anything above is an error.
+        if [[ $? -le 1 ]]; then
+            report "nothing from Homebrew is in the running process" "$OUT/loaded"
+        else
+            fail "the running process could be inspected"
+        fi
     else
         fail "the running process could be inspected"
     fi
