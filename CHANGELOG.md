@@ -9,7 +9,7 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ---
 
-## v2.1.0-beta.2 — unreleased
+## v2.1.0-beta.2 — 2026-12-28
 
 The download now works on macOS 14.4 and newer, and on Macs with an Intel processor.
 The first beta needed macOS 27.3 and Apple silicon.
