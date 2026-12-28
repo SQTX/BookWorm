@@ -284,6 +284,18 @@ Item {
             compare(page.calls, []);
         }
 
+        // After a restore the number of the book may be another book's.
+        function test_an_abandoned_page_saves_nothing() {
+            var view = details.createObject(page);
+            waitForRendering(view);
+            mouseClick(part(view, "tab-notes"));
+            part(view, "noteText").text = "abc";
+            view.abandon();
+            view.destroy();
+            wait(0);
+            compare(page.calls, []);
+        }
+
         function test_a_failed_finish_keeps_the_review() {
             var view = make();
             var dialog = part(view, "markAsReadDialog");

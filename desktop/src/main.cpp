@@ -20,6 +20,7 @@
 #include "achievements/achievementmanager.h"
 #include "loans/loanmanager.h"
 #include "backup/backupmanager.h"
+#include "backup/followrestores.h"
 #include "catalog/catalogclient.h"
 #include "sync/keychain.h"
 #include "sync/syncmanager.h"
@@ -193,16 +194,7 @@ int main(int argc, char *argv[])
                          applyingRemoteChanges = false;
                      });
 
-    // A restored library is another one, and each of these keeps a part of it in
-    // memory. The signal comes before the one the window waits for. Achievements
-    // first among those that can lead to a recheck: until they are read again,
-    // what the old library had not earned would pass for news.
-    QObject::connect(&backupManager, &BackupManager::libraryReplaced, &app, [&]() {
-        loanManager.reload();
-        achievementManager.reload();
-        bookController.reload();
-        statsProvider.refresh();
-    });
+    followRestores(backupManager, loanManager, achievementManager, bookController, statsProvider);
 
     // An edit reaches the server on its own, a few seconds later. Before this,
     // the only way out was the button in Settings or waiting for the timer.

@@ -579,6 +579,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 initialItem: bookListComponent
+                // The overlay stops the mouse only; this stops the keyboard.
+                enabled: !restoreOverlay.visible
 
                 pushEnter: Transition {
                     PropertyAnimation { property: "opacity"; from: 0; to: 1; duration: 200 }
@@ -1363,8 +1365,10 @@ ApplicationWindow {
                         restoreConfirmDialog.close();
                         // Text still being typed belongs to the present library, and
                         // to its safety backup.
-                        if (!root.mayLeavePage())
+                        if (!root.mayLeavePage()) {
+                            csvToast.show(Theme.tr("The restore was not started: the text on this page could not be saved."), 5000);
                             return;
+                        }
                         // Show the overlay, then yield to the event loop before making
                         // the blocking restoreFrom() call — setting visible: true and
                         // calling restoreFrom() on the same line would never paint,
@@ -1526,7 +1530,11 @@ ApplicationWindow {
                 csvToast.show(Theme.backupMessage(message), 5000);
                 undoHideTimer.stop();
                 undoToast.opacity = 0;
-                // A page still open shows the old library.
+                // A page still open shows the old library, and must not write to
+                // this one.
+                var page = stackView.currentItem;
+                if (page && page.abandon)
+                    page.abandon();
                 root.showPage(0, bookListComponent);
             } else {
                 restoreFailureDialog.message = message;

@@ -49,14 +49,15 @@ int scalar(QSqlQuery &q)
 AchievementManager::AchievementManager(QObject *parent)
     : QObject(parent)
 {
-    reload();
+    loadUnlocked();
+    if (!m_unlocked.contains(SEED_MARKER))
+        seedSilently();
 }
 
 void AchievementManager::reload()
 {
     loadUnlocked();
-    if (!m_unlocked.contains(SEED_MARKER))
-        seedSilently();
+    seedSilently();
     emit changed();
 }
 

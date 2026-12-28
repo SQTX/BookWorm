@@ -143,6 +143,8 @@ var _pl = {
     "RESTORE": "ODTWÓRZ",
     "Restoring…": "Przywracanie…",
     "Restore failed": "Przywracanie nie powiodło się",
+    "The restore was not started: the text on this page could not be saved.":
+        "Przywracanie nie zostało uruchomione: nie udało się zapisać tekstu na tej stronie.",
     "Your library was not changed.": "Twoja biblioteczka nie została zmieniona.",
     "The file is not a readable ZIP archive": "Plik nie jest czytelnym archiwum ZIP",
     "The archive could not be unpacked": "Nie udało się rozpakować archiwum",

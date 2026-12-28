@@ -3,6 +3,8 @@
 #include "../database/databasemanager.h"
 #include "../database/library.h"
 #include "../database/transaction.h"
+#include "../constants.h"
+#include "../sync/syncrepository.h"
 #include "dumpimporter.h"
 
 #include <filesystem>
@@ -14,7 +16,10 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -70,6 +75,16 @@ qint64 rowCount(const QSqlDatabase &db, const QString &table)
     return q.value(0).toLongLong();
 }
 
+// What integrity_check found; empty when nothing.
+QString damage(const QSqlDatabase &db)
+{
+    QSqlQuery q(db);
+    if (!q.exec(QStringLiteral("PRAGMA integrity_check")) || !q.next())
+        return QStringLiteral("integrity check did not run: ") + q.lastError().text();
+    const QString found = q.value(0).toString();
+    return found == QStringLiteral("ok") ? QString() : QStringLiteral("integrity check failed: ") + found;
+}
+
 // Why the copy does not hold the library; empty when it does.
 QString checkCopy(const QString &path, const QSqlDatabase &live)
 {
@@ -83,12 +98,7 @@ QString checkCopy(const QString &path, const QSqlDatabase &live)
         if (!copy.open()) {
             wrong = copy.lastError().text();
         } else {
-            QSqlQuery q(copy);
-            if (!q.exec(QStringLiteral("PRAGMA integrity_check")) || !q.next())
-                wrong = QStringLiteral("integrity check did not run: ") + q.lastError().text();
-            else if (q.value(0).toString() != QStringLiteral("ok"))
-                wrong = QStringLiteral("integrity check failed: ") + q.value(0).toString();
-            q.finish();
+            wrong = damage(copy);
             for (const QString &table : Library::TABLES) {
                 if (!wrong.isEmpty())
                     break;
@@ -197,16 +207,16 @@ QString checkUnpacked(const QString &path, bool *newer)
     *newer = version > Library::SCHEMA_VERSION;
     if (*newer || version < 1)
         return QStringLiteral("a library of version %1").arg(version);
-    if (!q.exec(QStringLiteral("PRAGMA integrity_check")) || !q.next())
-        return QStringLiteral("integrity check did not run: ") + q.lastError().text();
-    if (q.value(0).toString() != QStringLiteral("ok"))
-        return QStringLiteral("integrity check failed: ") + q.value(0).toString();
-    return QString();
+    q.finish();
+    return damage(file.db);
 }
 
 // Why a library of the current schema cannot take the live one's place.
 QString checkBuilt(const QSqlDatabase &built, const QSqlDatabase &live)
 {
+    const QString damaged = damage(built);
+    if (!damaged.isEmpty())
+        return damaged;
     for (const QString &table : Library::TABLES) {
         const QStringList present = columnsOf(built, table);
         for (const QString &column : columnsOf(live, table)) {
@@ -226,6 +236,35 @@ QString checkBuilt(const QSqlDatabase &built, const QSqlDatabase &live)
 QFileInfoList coverFiles(const QString &unpackedDir)
 {
     return QDir(unpackedDir + QStringLiteral("/covers")).entryInfoList(QDir::Files, QDir::Name);
+}
+
+// The names that covers downloaded by sync had, by their names in the archive.
+// Sync knows them by where they are: in "covers" of BookWorm's own data, of any
+// user, on any Mac. The manifest may say anything, so only a plain name counts.
+QHash<QString, QString> downloadedCovers(const QString &unpackedDir)
+{
+    static const QRegularExpression form(
+        QStringLiteral("/%1/%2(?:-[^/]+)?/covers/([A-Za-z0-9_-][A-Za-z0-9._-]*)\\z")
+            .arg(QLatin1String(BookWorm::Config::APP_ORG), QLatin1String(BookWorm::Config::APP_NAME)));
+    QHash<QString, QString> names;
+    QFile manifest(unpackedDir + QLatin1Char('/') + MANIFEST_ENTRY);
+    if (!manifest.open(QIODevice::ReadOnly))
+        return names;
+    const QJsonArray covers = QJsonDocument::fromJson(manifest.readAll()).object()
+                                  .value(QStringLiteral("covers")).toArray();
+    for (const QJsonValue &cover : covers) {
+        const QRegularExpressionMatch match =
+            form.match(cover[QStringLiteral("originalPath")].toString());
+        if (match.hasMatch())
+            names.insert(cover[QStringLiteral("archivedName")].toString(), match.captured(1));
+    }
+    return names;
+}
+
+bool holds(const QString &path, const QByteArray &bytes)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) && file.readAll() == bytes;
 }
 
 } // namespace
@@ -535,7 +574,8 @@ bool BackupManager::unpack(const QString &archive, const QString &directory, QSt
             return refuse(error, foreign, QStringLiteral("the archive has an entry that leads out of it"));
         const QString pattern = name.startsWith(QStringLiteral("covers/")) && !name.endsWith(QLatin1Char('/'))
             ? QStringLiteral("covers/*") : name;
-        if ((pattern == LIBRARY_ENTRY || pattern == DUMP_ENTRY || pattern == QStringLiteral("covers/*"))
+        if ((pattern == LIBRARY_ENTRY || pattern == DUMP_ENTRY || pattern == MANIFEST_ENTRY
+             || pattern == QStringLiteral("covers/*"))
             && !wanted.contains(pattern))
             wanted << pattern;
     }
@@ -630,9 +670,14 @@ bool BackupManager::replaceContents(const QString &builtPath, QString *error)
     for (const QString &table : Library::TABLES)
         statements.prepend(QStringLiteral("DELETE FROM main.") + table);
     for (const QString &table : Library::TABLES) {
-        const QString columns = columnsOf(db, table).join(QStringLiteral(", "));
-        statements << QStringLiteral("INSERT INTO main.%1 (%2) SELECT %2 FROM restored.%1 ORDER BY rowid")
-                          .arg(table, columns);
+        const QStringList columns = columnsOf(db, table);
+        // The hash of a cover becomes a part of a path and of an address.
+        const QStringList values = QStringList(columns).replaceInStrings(
+            QRegularExpression(QStringLiteral("\\Acover_hash\\z")),
+            QStringLiteral("CASE WHEN length(cover_hash) = 64 "
+                           "AND cover_hash NOT GLOB '*[^0-9a-f]*' THEN cover_hash END"));
+        statements << QStringLiteral("INSERT INTO main.%1 (%2) SELECT %3 FROM restored.%1 ORDER BY rowid")
+                          .arg(table, columns.join(QStringLiteral(", ")), values.join(QStringLiteral(", ")));
     }
     for (const QString &sql : std::as_const(statements)) {
         QSqlQuery q(db);
@@ -651,20 +696,20 @@ void BackupManager::restoreCovers(const QString &unpackedDir, int *restored, int
     if (files.isEmpty())
         return;
 
-    const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
-        + QStringLiteral("/covers");
-    if (!QDir().mkpath(directory)) {
-        qWarning() << "Restore: cannot create" << directory;
-        *failed = int(files.size());
-        return;
-    }
+    // A cover keeps what it means to sync. One the user chose is uploaded when it
+    // changes, and never replaced. One that sync downloaded is recognised by its
+    // folder and name: it is never uploaded, and replaced when the name is not
+    // the hash the book has.
+    const QString chosenDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+        + QStringLiteral("/restored-covers");
+    const QHash<QString, QString> downloaded = downloadedCovers(unpackedDir);
 
-    // The files first. Their names have the contents in them, so a cover that is
-    // already there is never written over, and the window shows no stale picture.
+    // The files first. A name of our own has the contents in it, so a cover that
+    // is already there is never written over, and the window shows no stale picture.
     QList<QPair<int, QString>> copied;
     for (const QFileInfo &info : files) {
         // copyCovers() leaves out the extension of a file that has none.
-        static const QRegularExpression form(QStringLiteral("\\A([1-9]\\d*)(\\.[^.]+)?\\z"));
+        static const QRegularExpression form(QStringLiteral("\\A([1-9]\\d*)(?:\\.([^.]+))?\\z"));
         const QRegularExpressionMatch match = form.match(info.fileName());
         bool isId = false;
         const int bookId = match.captured(1).toInt(&isId);
@@ -676,13 +721,22 @@ void BackupManager::restoreCovers(const QString &unpackedDir, int *restored, int
         const QByteArray bytes = source.readAll();
         const QString hash = QString::fromLatin1(
             QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex().left(16));
-        const QString path = QStringLiteral("%1/%2-%3%4")
-                                 .arg(directory, QString::number(bookId), hash, match.captured(2));
-        QFile present(path);
-        if (!present.open(QIODevice::ReadOnly) || present.readAll() != bytes) {
+        // The window makes an address of the path, so no signs that mean something there.
+        static const QRegularExpression plain(QStringLiteral("\\A[A-Za-z0-9]{1,16}\\z"));
+        const QString suffix = match.captured(2);
+        const QString ownName = QStringLiteral("%1-%2").arg(bookId).arg(hash)
+            + (plain.match(suffix).hasMatch() ? QLatin1Char('.') + suffix : QString());
+
+        const QString originalName = downloaded.value(info.fileName());
+        const QDir directory(originalName.isEmpty() ? chosenDir : SyncRepository::coverDir());
+        QString path = directory.filePath(originalName.isEmpty() ? ownName : originalName);
+        if (!originalName.isEmpty() && QFileInfo::exists(path) && !holds(path, bytes))
+            path = directory.filePath(ownName);
+        if (!holds(path, bytes)) {
             // In one step, so that half a picture never carries the name.
             QSaveFile target(path);
-            if (source.error() != QFile::NoError || !target.open(QIODevice::WriteOnly)
+            if (source.error() != QFile::NoError || !directory.mkpath(QStringLiteral("."))
+                || !target.open(QIODevice::WriteOnly)
                 || target.write(bytes) != bytes.size() || !target.commit()) {
                 qWarning().noquote() << "Restore: cannot copy the cover" << info.fileName() << "-"
                                      << (source.error() ? source.errorString() : target.errorString());

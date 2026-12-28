@@ -55,7 +55,7 @@ private:
     bool buildLibrary(const QString &unpackedDir, const QString &outPath, QString *error);
     // Puts the contents of that file in the place of the live ones.
     bool replaceContents(const QString &builtPath, QString *error);
-    // Copies covers/<id>.<ext> into <AppDataLocation>/covers and points the books at
+    // Copies covers/<id>.<ext> into the application's data and points the books at
     // them. The library is already restored by then, so what cannot be copied is
     // only counted.
     void restoreCovers(const QString &unpackedDir, int *restored, int *failed);

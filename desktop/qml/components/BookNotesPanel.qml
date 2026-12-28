@@ -64,6 +64,11 @@ Panel {
         return true;
     }
 
+    // Forgets what is being typed.
+    function discard() {
+        _load();
+    }
+
     function select(key) {
         if (!commit())
             return;
@@ -235,7 +240,7 @@ Panel {
                 visible: root._failure !== "" && root.dirty
                 variant: "ghost"
                 text: Theme.tr("Discard changes")
-                onClicked: root._load()
+                onClicked: root.discard()
             }
             AppButton {
                 text: Theme.tr("Save")

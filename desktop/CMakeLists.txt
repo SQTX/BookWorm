@@ -57,6 +57,7 @@ qt_add_executable(BookWorm
     src/sync/apiclient.cpp
     src/backup/backupmanager.h
     src/backup/backupmanager.cpp
+    src/backup/followrestores.h
     src/backup/dumpimporter.h
     src/backup/dumpimporter.cpp
     src/achievements/achievementcatalog.h

@@ -662,6 +662,71 @@ private slots:
         QVERIFY(!loans.isOnLoan(book));
     }
 
+    // The path may come from an archive, and could name any file on this machine.
+    void only_pictures_are_uploaded()
+    {
+        const auto write = [this](const char *name, const QByteArray &bytes) {
+            QFile file(m_dir.filePath(QString::fromLatin1(name)));
+            if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size())
+                qFatal("cannot write %s", name);
+            return file.fileName();
+        };
+        const QByteArray png = QByteArray::fromBase64(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+        const int picture = addBook(QStringLiteral("Solaris")), text = addBook(QStringLiteral("Eden")),
+                  folder = addBook(QStringLiteral("Fiasco"));
+        const auto setCover = [](int book, const QString &path) {
+            return run(QStringLiteral("UPDATE books SET cover_image_path = '%1' WHERE id = %2").arg(path).arg(book));
+        };
+        // The contents decide, not the name.
+        QVERIFY(setCover(picture, write("picture.txt", png)));
+        const QString secret = write("secret.jpg", "a private note\n");
+        QVERIFY(setCover(text, secret));
+        QVERIFY(setCover(folder, m_dir.path()));
+
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(
+            QStringLiteral("^coversToUpload: not a picture, left out: book %1$").arg(text)));
+        const auto jobs = SyncRepository(db().database()).coversToUpload();
+        QCOMPARE(jobs.size(), 1);
+        QCOMPARE(jobs.first().bookId, picture);
+        QCOMPARE(value(QStringLiteral("SELECT cover_image_path FROM books WHERE id = %1").arg(text)).toString(),
+                 secret);
+    }
+
+    // It becomes a part of a path and of an address.
+    void a_cover_hash_has_to_be_one_data()
+    {
+        QTest::addColumn<QString>("hash");
+        QTest::addColumn<bool>("good");
+        QTest::newRow("good") << QString(64, 'a') << true;
+        QTest::newRow("a path") << "../../x" << false;
+        QTest::newRow("a path of the right length") << "../" + QString(61, 'a') << false;
+        QTest::newRow("capitals") << QString(64, 'A') << false;
+        QTest::newRow("short") << QString(63, 'a') << false;
+        QTest::newRow("a line break") << QString(63, 'a') + "\n" << false;
+    }
+
+    void a_cover_hash_has_to_be_one()
+    {
+        QFETCH(QString, hash);
+        QFETCH(bool, good);
+        const int book = addBook(QStringLiteral("Solaris"));
+        QSqlQuery q(db().database());
+        q.prepare(QStringLiteral("UPDATE books SET cover_hash = ? WHERE id = ?"));
+        q.addBindValue(hash);
+        q.addBindValue(book);
+        QVERIFY(q.exec());
+        QCOMPARE(SyncRepository(db().database()).coversToDownload().size(), int(good));
+
+        QJsonObject remote = remoteBook(1, QStringLiteral("Eden"), QStringLiteral("2025-01-02T10:00:00.000Z"));
+        remote["coverHash"] = hash;
+        QCOMPARE(apply({ remote }), 1);
+        const QVariant stored = value(QStringLiteral("SELECT cover_hash FROM books WHERE title = 'Eden'"));
+        QCOMPARE(stored.isNull(), !good);
+        if (good)
+            QCOMPARE(stored.toString(), hash);
+    }
+
     void managers_read_their_state_again()
     {
         LoanManager loans;

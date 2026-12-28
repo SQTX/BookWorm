@@ -82,6 +82,10 @@ Item {
         return false;
     }
 
+    // For leaving without saving: the library was replaced, and the number of this
+    // book may be another one's now.
+    function abandon() { notesPanel.discard(); }
+
     function loadData() {
         var book = bookController.getBookDetails(bookId);
         // Already deleted; the page is on its way out.

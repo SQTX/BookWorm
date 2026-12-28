@@ -1,4 +1,6 @@
 #include <QtTest>
+#include <QCryptographicHash>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
@@ -12,6 +14,7 @@
 
 #include "backup/backupmanager.h"
 #include "backup/dumpimporter.h"
+#include "backup/followrestores.h"
 #include "controllers/bookcontroller.h"
 #include "database/library.h"
 #include "snapshot.h"
@@ -167,14 +170,52 @@ QString difference(const QByteArray &actual, const QByteArray &expected)
 
 QString dataDir() { return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation); }
 
-// What the application keeps of covers, by name.
+// What the application keeps of covers, by folder and name.
 QMap<QString, QByteArray> storedCovers()
 {
     QMap<QString, QByteArray> out;
-    const QDir dir(dataDir() + QStringLiteral("/covers"));
-    for (const QString &name : dir.entryList(QDir::Files | QDir::Hidden))
-        out.insert(name, contents(dir.filePath(name)));
+    const QDir dir(dataDir());
+    for (const QString &folder : { QStringLiteral("covers/"), QStringLiteral("restored-covers/") }) {
+        for (const QString &name : QDir(dir.filePath(folder)).entryList(QDir::Files | QDir::Hidden))
+            out.insert(folder + name, contents(dir.filePath(folder + name)));
+    }
     return out;
+}
+
+// A picture of one pixel; bytes after its end make it another one.
+QByteArray picture(const QByteArray &more = {})
+{
+    return QByteArray::fromBase64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
+                                  "YPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==") + more;
+}
+
+QString sha256(const QByteArray &bytes)
+{
+    return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+}
+
+// What sync would send and fetch: the book and the hash.
+QStringList coverTraffic()
+{
+    QStringList out;
+    const SyncRepository repository(db().database());
+    for (const SyncRepository::CoverJob &job : repository.coversToUpload())
+        out << QStringLiteral("up %1 %2").arg(job.bookId).arg(job.hash);
+    for (const SyncRepository::CoverJob &job : repository.coversToDownload())
+        out << QStringLiteral("down %1 %2").arg(job.bookId).arg(job.hash);
+    out.sort();
+    return out;
+}
+
+void setCover(int book, const QString &path, const QString &hash)
+{
+    QSqlQuery q(db().database());
+    q.prepare(QStringLiteral("UPDATE books SET cover_image_path = ?, cover_hash = ? WHERE id = ?"));
+    q.addBindValue(path);
+    q.addBindValue(hash.isEmpty() ? QVariant() : QVariant(hash));
+    q.addBindValue(book);
+    if (!q.exec())
+        qFatal("%s", qPrintable(q.lastError().text()));
 }
 
 QString coverPath(int book)
@@ -183,10 +224,11 @@ QString coverPath(int book)
                                       .arg(book)).toString();
 }
 
-QString inApplication(const QString &path)
+// The application's folder a path leads into.
+QString folderOf(const QString &path)
 {
-    return QFileInfo(path).absolutePath() == dataDir() + QStringLiteral("/covers")
-        ? QString() : path + QStringLiteral(" is not among the application's covers");
+    const QFileInfo file(path);
+    return file.absolutePath().startsWith(dataDir()) ? file.absoluteDir().dirName() : path;
 }
 
 const QString FIXTURE = QStringLiteral(DESKTOP_DIR "/tests/db/fixture-1.9.sql");
@@ -518,22 +560,29 @@ private slots:
         const QByteArray before = comparable(takeSnapshot());
         const QStringList rowsBefore = rows();
 
+        // Not part of the library, so it stays as it is now.
+        QVERIFY(exec(QStringLiteral("UPDATE library_info SET value = 'later'")));
+        const QStringList rowsExpected = QStringList(rowsBefore)
+            .replaceInStrings(QStringLiteral("library_info|about|this file"),
+                              QStringLiteral("library_info|about|later"));
+        QVERIFY(rowsExpected != rowsBefore);
         QVERIFY(exec(QStringLiteral("DELETE FROM books WHERE id IN (1, 5, 6)")));
         QVERIFY(exec(QStringLiteral("UPDATE books SET title = 'Changed'")));
         QVERIFY(exec(QStringLiteral("DELETE FROM sync_tombstones")));
         QVERIFY(exec(QStringLiteral("DELETE FROM challenges WHERE id = 1")));
-        QVERIFY(addBook(QStringLiteral("Newer")) > 0);
+        const int newest = addBook(QStringLiteral("Newer"));
+        QVERIFY(newest > 0);
 
         const QString message = restoreFrom(archive, true);
         const QString safety = message.section(QStringLiteral("Safety backup saved to "), 1);
         QCOMPARE(message.section(QStringLiteral(". Safety"), 0, 0),
                  QStringLiteral("Restored 40 books, 2 covers"));
-        QCOMPARE(rows(), rowsBefore);
+        QCOMPARE(rows(), rowsExpected);
         const QString found = difference(comparable(takeSnapshot()), before);
         QVERIFY2(found.isEmpty(), qPrintable(found));
 
-        QCOMPARE(inApplication(coverPath(5)), QString());
-        QCOMPARE(inApplication(coverPath(9)), QString());
+        QCOMPARE(folderOf(coverPath(5)), QStringLiteral("restored-covers"));
+        QCOMPARE(folderOf(coverPath(9)), QStringLiteral("restored-covers"));
         QVERIFY(coverPath(5).endsWith(QStringLiteral(".jpg")));
         QCOMPARE(contents(coverPath(5)), QByteArray("own cover"));
         QCOMPARE(contents(coverPath(9)), QByteArray("a cover without an extension"));
@@ -545,6 +594,152 @@ private slots:
                     .startsWith(QStringLiteral("Restored 38 books")));
         QCOMPARE(value(db().database(), QStringLiteral("SELECT count(*) FROM books WHERE title = 'Changed'"))
                      .toInt(), 37);
+
+        // What outside the library still names a book by its number, as an old
+        // cover or an exchange under way does, must not find another one.
+        QVERIFY(addBook(QStringLiteral("Newest")) > newest);
+    }
+
+    void restored_covers_mean_the_same_to_sync_data()
+    {
+        QTest::addColumn<bool>("old");
+        QTest::newRow("its own archive") << false;
+        QTest::newRow("a 1.9 archive") << true;
+    }
+
+    void restored_covers_mean_the_same_to_sync()
+    {
+        QFETCH(bool, old);
+        importFixture();
+        QVERIFY(exec(QStringLiteral("UPDATE books SET cover_image_path = NULL, cover_hash = NULL")));
+        const auto chosen = [this](const char *name, const QByteArray &bytes) {
+            const QString path = at(QString::fromLatin1(name));
+            write(path, bytes);
+            return path;
+        };
+        const QString folder = dataDir() + QStringLiteral("/covers/");
+        QVERIFY(QDir().mkpath(folder));
+        const auto mirror = [&folder](const QString &hash, const QByteArray &bytes) {
+            write(folder + hash + QStringLiteral(".webp"), bytes);
+            return folder + hash + QStringLiteral(".webp");
+        };
+        const QString other = sha256("what the server has now");
+        const QString current = sha256("up to date"), outdated = sha256("outdated");
+        setCover(1, chosen("new.png", picture("1")), QString());
+        setCover(3, chosen("changed.png", picture("3")), other);
+        setCover(4, chosen("sent.png", picture("4")), sha256(picture("4")));
+        setCover(5, mirror(current, picture("5")), current);
+        setCover(6, mirror(current, picture("5")), current);
+        setCover(7, mirror(outdated, picture("7")), other);
+        const QStringList before = coverTraffic();
+        QCOMPARE(before, QStringList({ QStringLiteral("down 7 ") + other,
+                                       QStringLiteral("up 1 ") + sha256(picture("1")),
+                                       QStringLiteral("up 3 ") + sha256(picture("3")) }));
+
+        QString archive = at(QStringLiteral("synced.zip"));
+        QCOMPARE(backUp(archive, true), QStringLiteral("Backup saved: 6 covers"));
+        if (old) {
+            const QString out = at(QStringLiteral("synced"));
+            QVERIFY(extract(archive, out));
+            QMap<QString, QByteArray> files = { { "manifest.json", contents(out + "/manifest.json") } };
+            for (const QString &name : QDir(out + "/covers").entryList(QDir::Files))
+                files["covers/" + name] = contents(out + "/covers/" + name);
+            QList<QByteArray> lines = contents(FIXTURE).split('\n');
+            bool inBooks = false;
+            for (QByteArray &line : lines) {
+                if (line.startsWith("COPY public.books (")) { inBooks = true; continue; }
+                if (line == "\\.")
+                    inBooks = false;
+                if (!inBooks)
+                    continue;
+                QList<QByteArray> fields = line.split('\t');
+                const int id = fields[0].toInt();
+                const auto stored = [&](const char *column) {
+                    const QByteArray text = value(db().database(), QStringLiteral("SELECT %1 FROM books WHERE id = %2")
+                                                      .arg(QLatin1String(column)).arg(id)).toByteArray();
+                    return text.isEmpty() ? QByteArray("\\N") : text;
+                };
+                fields[14] = stored("cover_image_path");
+                fields[fields.size() - 3] = stored("cover_hash");
+                line = fields.join('\t');
+            }
+            files["database.sql"] = lines.join('\n');
+            archive = pack(QStringLiteral("synced-old.zip"), files);
+        }
+
+        // Another machine: nothing is there yet.
+        db().disconnect();
+        QVERIFY(QFile::remove(Library::filePath()));
+        QVERIFY(QDir(dataDir()).removeRecursively());
+        QVERIFY(db().connect());
+        QCOMPARE(restoreFrom(archive, true, false), QStringLiteral("Restored 40 books, 6 covers"));
+        QCOMPARE(coverTraffic(), before);
+        for (int book : { 1, 3, 4 })
+            QCOMPARE(folderOf(coverPath(book)), QStringLiteral("restored-covers"));
+        QCOMPARE(coverPath(5), folder + current + QStringLiteral(".webp"));
+        QCOMPARE(coverPath(6), coverPath(5));
+        QCOMPARE(coverPath(7), folder + outdated + QStringLiteral(".webp"));
+
+        // And again, now that they are where a restore puts them.
+        const QMap<QString, QByteArray> covers = storedCovers();
+        const QString again = at(QStringLiteral("synced again.zip"));
+        QCOMPARE(backUp(again, true), QStringLiteral("Backup saved: 6 covers"));
+        QCOMPARE(restoreFrom(again, true, false), QStringLiteral("Restored 40 books, 6 covers"));
+        QCOMPARE(coverTraffic(), before);
+        QCOMPARE(storedCovers(), covers);
+
+        // They are the user's files: none goes with its book.
+        QVERIFY(db().deleteBook(1));
+        QCOMPARE(storedCovers(), covers);
+    }
+
+    void the_original_path_only_names_a_file_data()
+    {
+        QTest::addColumn<QString>("original");
+        QTest::addColumn<QString>("expected");      // * is a name of our own
+        const QString mirrors = QStringLiteral("/Users/other/Library/Application Support/sqtx/BookWorm");
+        QTest::newRow("another user") << mirrors + "/covers/abc.webp" << "covers/abc.webp";
+        QTest::newRow("a profile") << mirrors + "-Check/covers/5.jpg" << "covers/5.jpg";
+        QTest::newRow("another file is there") << mirrors + "/covers/taken.png" << "covers/*";
+        QTest::newRow("the folder above") << mirrors + "/covers/.." << "restored-covers/*";
+        QTest::newRow("leading out") << mirrors + "/covers/../../x.png" << "restored-covers/*";
+        QTest::newRow("a hidden file") << mirrors + "/covers/.x.png" << "restored-covers/*";
+        QTest::newRow("no plain name") << mirrors + "/covers/a?b#%2F.png" << "restored-covers/*";
+        QTest::newRow("another program") << "/x/sqtx/BookWormy/covers/a.png" << "restored-covers/*";
+        QTest::newRow("a chosen one") << "/Users/other/covers/a.png" << "restored-covers/*";
+        QTest::newRow("none") << "" << "restored-covers/*";
+    }
+
+    void the_original_path_only_names_a_file()
+    {
+        QFETCH(QString, original);
+        QFETCH(QString, expected);
+        QVERIFY(QDir().mkpath(dataDir() + QStringLiteral("/covers")));
+        write(dataDir() + QStringLiteral("/covers/taken.png"), "of the present library");
+        const QJsonObject entry{ { "bookId", 5 }, { "archived", true }, { "archivedName", "5.png" },
+                                 { "originalPath", original } };
+        const QString archive = pack(QStringLiteral("original.zip"),
+            { { "database.sql", contents(FIXTURE) }, { "covers/5.png", picture() },
+              { "manifest.json", QJsonDocument(QJsonObject{ { "covers", QJsonArray{ 1, entry } } }).toJson() } });
+        QCOMPARE(restoreFrom(archive, true, false), QStringLiteral("Restored 40 books, 1 covers"));
+        const QString own = QStringLiteral("5-%1.png").arg(sha256(picture()).left(16));
+        QCOMPARE(coverPath(5), dataDir() + QLatin1Char('/') + QString(expected).replace(QLatin1Char('*'), own));
+        QCOMPARE(contents(coverPath(5)), picture());
+        QCOMPARE(contents(dataDir() + QStringLiteral("/covers/taken.png")), QByteArray("of the present library"));
+        QCOMPARE(storedCovers().size(), 2);
+    }
+
+    void a_cover_hash_that_is_none_is_dropped()
+    {
+        importFixture();
+        const QStringList before = rows();
+        const QString archive = pack(QStringLiteral("hashes.zip"), { { "library.sqlite", libraryFile({
+            "PRAGMA recursive_triggers = OFF", "DROP TRIGGER books_touch_updated_at",
+            "UPDATE books SET cover_hash = '../../x' WHERE id = 5",
+            "UPDATE books SET cover_hash = upper(hex(zeroblob(31))) || 'AB' WHERE id = 6",
+            "UPDATE books SET cover_hash = '' WHERE id = 7" }) } });
+        QCOMPARE(restoreFrom(archive, true, false), QStringLiteral("Restored 40 books"));
+        QCOMPARE(rows(), before);
     }
 
     void the_old_archive_holds_the_fixture()
@@ -571,7 +766,7 @@ private slots:
         const QString out = at(QStringLiteral("old covers"));
         QVERIFY(extract(OLD_ARCHIVE, out));
         for (int book : { 2, 37 }) {
-            QCOMPARE(inApplication(coverPath(book)), QString());
+            QCOMPARE(folderOf(coverPath(book)), QStringLiteral("restored-covers"));
             QCOMPARE(contents(coverPath(book)),
                      contents(out + QStringLiteral("/covers/%1.jpg").arg(book)));
         }
@@ -823,12 +1018,12 @@ private slots:
     void covers_that_cannot_be_copied_are_counted()
     {
         QVERIFY(QDir().mkpath(dataDir()));
-        write(dataDir() + QStringLiteral("/covers"), "a file where the folder should be");
-        expectRefusal();
+        write(dataDir() + QStringLiteral("/restored-covers"), "a file where the folder should be");
+        expectRefusal(2);
         QCOMPARE(restoreFrom(OLD_ARCHIVE, true, false),
                  QStringLiteral("Restored 40 books (2 covers could not be restored)"));
         QCOMPARE(coverPath(37), QStringLiteral("/tmp/covers/1.jpg"));
-        QVERIFY(QFile::remove(dataDir() + QStringLiteral("/covers")));
+        QVERIFY(QFile::remove(dataDir() + QStringLiteral("/restored-covers")));
 
         // Of these only the last is a cover of a book that is there.
         const QString archive = pack(QStringLiteral("odd.zip"),
@@ -841,12 +1036,25 @@ private slots:
         QCOMPARE(coverPath(5), QString());
     }
 
-    // As main.cpp connects them. The window's connection is made first here, so
-    // only the order of the signals can put the managers before it.
+    void managers_follow_a_restore_data()
+    {
+        QTest::addColumn<QString>("missing");
+        QTest::addColumn<QStringList>("announced");
+        QTest::newRow("never seeded") << "DELETE FROM achievements_unlocked" << QStringList();
+        // Earned and recorded, but not announced yet: that is still to come.
+        QTest::newRow("a record is missing")
+            << "DELETE FROM achievements_unlocked WHERE key IN ('read_1', 'read_10')"
+            << QStringList(QStringLiteral("read_5"));
+    }
+
+    // The window's connection is made first here, so only the order of the
+    // signals can put the managers before it.
     void managers_follow_a_restore()
     {
+        QFETCH(QString, missing);
+        QFETCH(QStringList, announced);
         importFixture();
-        QVERIFY(exec(QStringLiteral("DELETE FROM achievements_unlocked")));
+        QVERIFY(exec(missing));
         const QString archive = at(QStringLiteral("followed.zip"));
         QVERIFY(!backUp(archive, true).startsWith(QLatin1Char('(')));
         db().disconnect();
@@ -858,6 +1066,7 @@ private slots:
         LoanManager loans;
         AchievementManager achievements;
         BookController books;
+        StatisticsProvider statistics;
         books.loadBooks();
         QCOMPARE(loans.holderOf(6), QString());
         const int few = achievements.unlockedCount();
@@ -871,17 +1080,17 @@ private slots:
             QCOMPARE(loans.holderOf(6), QStringLiteral("Alex"));
             QVERIFY(achievements.unlockedCount() > few);
             QCOMPARE(books.model()->rowCount(), 40);
+            QCOMPARE(statistics.totalBooks(), 40);
         });
-        connect(&manager, &BackupManager::libraryReplaced, this, [&] {
-            loans.reload();
-            achievements.reload();
-            books.reload();
-        });
+        followRestores(manager, loans, achievements, books, statistics);
         QVERIFY(manager.restoreFrom(archive));
         QCOMPARE(heard, 1);
 
         achievements.recheck();
-        QCOMPARE(unlocked.size(), 0);
+        QStringList keys;
+        for (const QList<QVariant> &signal : unlocked)
+            keys << signal.first().toString();
+        QCOMPARE(keys, announced);
         QVERIFY(!books.undoDelete());
         QCOMPARE(value(db().database(), QStringLiteral("SELECT count(*) FROM books")).toInt(), 40);
     }
@@ -922,8 +1131,9 @@ int main(int argc, char *argv[])
     QTemporaryDir settings;
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-    QCoreApplication::setOrganizationName(QStringLiteral("bookworm-test"));
-    QCoreApplication::setApplicationName(QStringLiteral("tst_backup"));
+    // The application's own names, which tell a downloaded cover from a chosen one.
+    QCoreApplication::setOrganizationName(QStringLiteral("sqtx"));
+    QCoreApplication::setApplicationName(QStringLiteral("BookWorm-tst_backup"));
 
     if (!home.isValid() || !dataDir().startsWith(home.path() + QLatin1Char('/')))
         qFatal("The application data directory is not a temporary one: %s", qPrintable(dataDir()));

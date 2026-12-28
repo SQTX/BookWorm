@@ -71,10 +71,13 @@ target_link_libraries(tst_database PRIVATE Qt6::Core Qt6::Qml Qt6::Sql Qt6::Test
 # The archive a backup writes, and restoring one.
 add_executable(tst_backup
     tst_backup.cpp
+    ${SRC}/backup/followrestores.h
     ${SRC}/controllers/bookcontroller.h
     ${SRC}/controllers/bookcontroller.cpp
     ${SRC}/models/bookmodel.h
     ${SRC}/models/bookmodel.cpp
+    ${SRC}/statistics/statisticsprovider.h
+    ${SRC}/statistics/statisticsprovider.cpp
     snapshot.h
     ${SRC}/achievements/achievementcatalog.h
     ${SRC}/achievements/achievementcatalog.cpp

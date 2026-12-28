@@ -11,6 +11,8 @@
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
+#include <QMimeDatabase>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUrl>
 #include <QSqlError>
@@ -52,6 +54,14 @@ QVariant dateFrom(const QJsonValue &v, bool *ok)
     if (!date.isValid())
         *ok = false;
     return date;
+}
+
+/** SHA-256 in hex, as the server names covers. Anything else has no business in
+ *  a path or an address. */
+bool isCoverHash(const QString &hash)
+{
+    static const QRegularExpression form(QStringLiteral("\\A[0-9a-f]{64}\\z"));
+    return form.match(hash).hasMatch();
 }
 
 /** ISO-8601 with a zone, which is what the API's schemas require. */
@@ -470,7 +480,8 @@ bool SyncRepository::applyBooks(const QJsonArray &rows, int *written)
             "WHERE excluded.client_updated_at > books.client_updated_at");
 
         q.bindValue(":uuid", uuid);
-        q.bindValue(":cover_hash", b.value("coverHash").toVariant());
+        const QString coverHash = b.value("coverHash").toString();
+        q.bindValue(":cover_hash", isCoverHash(coverHash) ? QVariant(coverHash) : QVariant());
         q.bindValue(":title", b.value("title").toString());
         q.bindValue(":author", b.value("author").toString());
         q.bindValue(":genre", b.value("genre").toVariant());
@@ -623,7 +634,7 @@ QVector<SyncRepository::CoverJob> SyncRepository::coversToUpload() const
         if (path.startsWith(QStringLiteral("file://")))
             path = QUrl(path).toLocalFile();
 
-        if (!QFile::exists(path))
+        if (!QFileInfo(path).isFile())
             continue;
 
         // Anything living in the mirror directory is a file this machine
@@ -641,6 +652,14 @@ QVector<SyncRepository::CoverJob> SyncRepository::coversToUpload() const
         const QString actual = hashFile(path);
         if (actual.isEmpty() || actual == recorded)
             continue;
+
+        // The path may have come with an archive and name any file on this
+        // machine. Only a picture leaves it, by its contents and not its name.
+        if (!QMimeDatabase().mimeTypeForFile(path, QMimeDatabase::MatchContent)
+                 .name().startsWith(QStringLiteral("image/"))) {
+            qWarning().noquote() << "coversToUpload: not a picture, left out: book" << id;
+            continue;
+        }
 
         jobs.append(CoverJob{id, path, actual});
     }
@@ -664,6 +683,8 @@ QVector<SyncRepository::CoverJob> SyncRepository::coversToDownload() const
             path = QUrl(path).toLocalFile();
 
         const QString hash = q.value("cover_hash").toString();
+        if (!isCoverHash(hash))
+            continue;
         const bool haveFile = !path.isEmpty() && QFile::exists(path);
 
         // A file this machine downloaded is named after the hash it came from.
