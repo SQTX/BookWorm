@@ -1,14 +1,55 @@
 #include "databasemanager.h"
-#include "../constants.h"
+#include "nameorder.h"
+#include "transaction.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QSet>
 #include <QSqlQuery>
 #include <QUrl>
 #include <QSqlError>
 #include <QSqlRecord>
 #include <QVariantMap>
 #include <QDebug>
-#include <QSettings>
+#include <algorithm>
 #include <cmath>
+
+namespace Library = BookWorm::Library;
+using BookWorm::NameOrder;
+using BookWorm::Transaction;
+
+namespace {
+
+const QString NOW = QString::fromLatin1(Library::NOW_SQL);
+
+// The time of an edit or a deletion of a row whose own time may come from a clock
+// ahead of this one. Not later, it would lose against what it changes.
+const QString LATER_THAN_ROW = QStringLiteral(
+    "max(%1, strftime('%Y-%m-%dT%H:%M:%fZ', client_updated_at, '+0.001 seconds'))").arg(NOW);
+
+// The time of a new tag: the deletion of one with the same name is not later.
+const QString AFTER_DELETIONS = QStringLiteral(
+    "max(%1, coalesce((SELECT max(deleted_at) FROM sync_tombstones WHERE entity = 'tags'), ''))").arg(NOW);
+
+// Dates are stored as text, YYYY-MM-DD.
+#define YEAR_OF(date) "CAST(strftime('%Y', " date ") AS INTEGER)"
+
+/** The day an instant fell on here. Stored ones are in UTC, where it can differ. */
+QDate localDay(const QVariant &instant)
+{
+    return instant.toDateTime().toLocalTime().date();
+}
+
+/** Sorts rows by the text under `key`; equal ones keep their order. */
+void sortByName(QVariantList &rows, const QString &key)
+{
+    const NameOrder before;
+    std::stable_sort(rows.begin(), rows.end(), [&](const QVariant &a, const QVariant &b) {
+        return before(a.toMap().value(key).toString(), b.toMap().value(key).toString());
+    });
+}
+
+} // namespace
 
 DatabaseManager &DatabaseManager::instance()
 {
@@ -21,24 +62,31 @@ DatabaseManager::~DatabaseManager()
     disconnect();
 }
 
-bool DatabaseManager::connect()
+bool DatabaseManager::connect(QString *error)
 {
     if (m_db.isOpen())
         return true;
 
-    m_db = QSqlDatabase::addDatabase(BookWorm::Config::DB_DRIVER);
-    m_db.setHostName(BookWorm::Config::dbHost());
-    m_db.setPort(BookWorm::Config::dbPort());
-    m_db.setDatabaseName(BookWorm::Config::dbName());
-    m_db.setUserName(BookWorm::Config::dbUser());
-    m_db.setPassword(BookWorm::Config::dbPassword());
+    if (!m_db.isValid())
+        m_db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"));
 
-    if (!m_db.open()) {
-        qCritical() << "Database connection failed:" << m_db.lastError().text();
+    const QString path = Library::filePath();
+    QString reason;
+    m_lastOpenResult = Library::open(m_db, path, &reason);
+    if (m_lastOpenResult != Library::OpenResult::Ok) {
+        qCritical().noquote() << "Cannot open the library" << path << "-" << reason;
+        if (error)
+            *error = reason;
         return false;
     }
 
-    qInfo() << "Connected to PostgreSQL database:" << BookWorm::Config::dbName();
+    // A book that is read has been read at least once. Only where nothing was
+    // counted, so it never overwrites a real reread tally.
+    QSqlQuery q(m_db);
+    if (!q.exec("UPDATE books SET read_count = 1 WHERE status = 'read' AND read_count = 0"))
+        qWarning() << "read_count repair error:" << q.lastError().text();
+
+    qInfo().noquote() << "Library opened:" << path;
     return true;
 }
 
@@ -53,288 +101,51 @@ bool DatabaseManager::isConnected() const
     return m_db.isOpen();
 }
 
-bool DatabaseManager::initializeSchema()
+bool DatabaseManager::isChosen() const
 {
     QSqlQuery q(m_db);
-
-    const QStringList statements = {
-        QStringLiteral(
-            "CREATE TABLE IF NOT EXISTS books ("
-            "  id SERIAL PRIMARY KEY,"
-            "  title VARCHAR(512) NOT NULL,"
-            "  author VARCHAR(512) NOT NULL,"
-            "  genre VARCHAR(128),"
-            "  page_count INTEGER DEFAULT 0,"
-            "  start_date DATE,"
-            "  end_date DATE,"
-            "  rating SMALLINT CHECK (rating >= 1 AND rating <= 10),"
-            "  status VARCHAR(16) NOT NULL DEFAULT 'planned'"
-            "    CHECK (status IN ('reading', 'read', 'planned', 'abandoned')),"
-            "  notes TEXT,"
-            "  isbn VARCHAR(20),"
-            "  publisher VARCHAR(256),"
-            "  publication_year SMALLINT,"
-            "  language VARCHAR(64) DEFAULT 'English',"
-            "  cover_image_path VARCHAR(1024),"
-            "  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),"
-            "  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()"
-            ")"
-        ),
-        QStringLiteral(
-            "CREATE TABLE IF NOT EXISTS tags ("
-            "  id SERIAL PRIMARY KEY,"
-            "  name VARCHAR(128) NOT NULL UNIQUE"
-            ")"
-        ),
-        QStringLiteral(
-            "CREATE TABLE IF NOT EXISTS book_tags ("
-            "  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,"
-            "  tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,"
-            "  PRIMARY KEY (book_id, tag_id)"
-            ")"
-        ),
-        QStringLiteral(
-            "CREATE TABLE IF NOT EXISTS favorite_quotes ("
-            "  id SERIAL PRIMARY KEY,"
-            "  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,"
-            "  quote TEXT NOT NULL,"
-            "  page INTEGER"
-            ")"
-        )
-    };
-
-    for (const auto &sql : statements) {
-        if (!q.exec(sql)) {
-            qWarning() << "Schema init error:" << q.lastError().text();
-            return false;
-        }
+    if (!q.exec("SELECT 1 FROM library_info WHERE key = 'chosen'")) {
+        qWarning() << "isChosen error:" << q.lastError().text();
+        return false;
     }
+    return q.next();
+}
 
-    // Migrations: add new columns if missing
-    q.exec("ALTER TABLE books ADD COLUMN IF NOT EXISTS item_type VARCHAR(32) DEFAULT 'book'");
-    q.exec("ALTER TABLE books ADD COLUMN IF NOT EXISTS is_non_fiction BOOLEAN DEFAULT FALSE");
-    q.exec("ALTER TABLE books ADD COLUMN IF NOT EXISTS current_page INTEGER DEFAULT 0");
-    q.exec("ALTER TABLE books ADD COLUMN IF NOT EXISTS series VARCHAR(256)");
-    q.exec("ALTER TABLE books ADD COLUMN IF NOT EXISTS publication_date DATE");
-    q.exec("ALTER TABLE books ADD COLUMN IF NOT EXISTS summary TEXT");
-    q.exec("ALTER TABLE books ADD COLUMN IF NOT EXISTS review TEXT");
-    q.exec("ALTER TABLE books ADD COLUMN IF NOT EXISTS audio_mode VARCHAR(32) DEFAULT 'none'");
-    q.exec("ALTER TABLE books ADD COLUMN IF NOT EXISTS is_priority BOOLEAN DEFAULT FALSE");
-    q.exec("ALTER TABLE books ADD COLUMN IF NOT EXISTS read_count INTEGER NOT NULL DEFAULT 0");
-    // The synced identity of a cover: SHA-256 of the bytes that were uploaded.
-    // cover_image_path stays alongside it and stays local — it points at
-    // wherever the user picked the file on this machine, which means nothing on
-    // another. The hash is what travels.
-    q.exec("ALTER TABLE books ADD COLUMN IF NOT EXISTS cover_hash CHAR(64)");
-    // One-time backfill: books already 'read' before this column existed count as
-    // read once. Guarded on read_count = 0 so it never overwrites a real reread tally.
-    q.exec("UPDATE books SET read_count = 1 WHERE status = 'read' AND read_count = 0");
-
-    // Update rating constraint to allow 1-6 instead of 1-10
-    q.exec("UPDATE books SET rating = LEAST(rating, 6) WHERE rating > 6");
-    q.exec("ALTER TABLE books DROP CONSTRAINT IF EXISTS books_rating_check");
-    q.exec("ALTER TABLE books ADD CONSTRAINT books_rating_check CHECK (rating >= 1 AND rating <= 6)");
-
-    // Update status constraint to allow 'abandoned'
-    q.exec("ALTER TABLE books DROP CONSTRAINT IF EXISTS books_status_check");
-    q.exec("ALTER TABLE books ADD CONSTRAINT books_status_check "
-           "CHECK (status IN ('reading', 'read', 'planned', 'abandoned'))");
-
-    // Challenges table
-    q.exec("CREATE TABLE IF NOT EXISTS challenges ("
-           "  id SERIAL PRIMARY KEY,"
-           "  name VARCHAR(256) NOT NULL,"
-           "  target_books INTEGER NOT NULL DEFAULT 1,"
-           "  deadline DATE NOT NULL,"
-           "  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()"
-           ")");
-    // Generalise challenges beyond a book count: a metric ('books' | 'pages' |
-    // 'pages_per_day'), a generic target, and the period the deadline came from.
-    q.exec("ALTER TABLE challenges ADD COLUMN IF NOT EXISTS metric VARCHAR(24) NOT NULL DEFAULT 'books'");
-    q.exec("ALTER TABLE challenges ADD COLUMN IF NOT EXISTS target_value INTEGER NOT NULL DEFAULT 1");
-    q.exec("ALTER TABLE challenges ADD COLUMN IF NOT EXISTS period_unit VARCHAR(12) DEFAULT 'custom'");
-    q.exec("ALTER TABLE challenges ADD COLUMN IF NOT EXISTS period_count INTEGER DEFAULT 0");
-    // Book-count challenges keep target_value in step with the legacy target_books.
-    q.exec("UPDATE challenges SET target_value = target_books WHERE metric = 'books'");
-
-    // Highlights table
-    q.exec("CREATE TABLE IF NOT EXISTS highlights ("
-           "  id SERIAL PRIMARY KEY,"
-           "  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,"
-           "  title VARCHAR(256) NOT NULL,"
-           "  page INTEGER,"
-           "  note TEXT,"
-           "  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()"
-           ")");
-
-    // Reading sessions table
-    q.exec("CREATE TABLE IF NOT EXISTS reading_sessions ("
-           "  id SERIAL PRIMARY KEY,"
-           "  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,"
-           "  session_date DATE NOT NULL,"
-           "  page_start INTEGER NOT NULL,"
-           "  page_end INTEGER NOT NULL,"
-           "  source VARCHAR(16) NOT NULL DEFAULT 'manual',"
-           "  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),"
-           "  UNIQUE (book_id, session_date, source)"
-           ")");
-
-    // Indexes (safe to call multiple times)
-    q.exec("CREATE INDEX IF NOT EXISTS idx_books_status ON books(status)");
-    q.exec("CREATE INDEX IF NOT EXISTS idx_books_genre ON books(genre)");
-    q.exec("CREATE INDEX IF NOT EXISTS idx_books_end_date ON books(end_date)");
-    q.exec("CREATE INDEX IF NOT EXISTS idx_book_tags_book_id ON book_tags(book_id)");
-    q.exec("CREATE INDEX IF NOT EXISTS idx_favorite_quotes_book_id ON favorite_quotes(book_id)");
-    q.exec("CREATE INDEX IF NOT EXISTS idx_challenges_deadline ON challenges(deadline)");
-    q.exec("CREATE INDEX IF NOT EXISTS idx_highlights_book_id ON highlights(book_id)");
-    q.exec("CREATE INDEX IF NOT EXISTS idx_reading_sessions_book_id ON reading_sessions(book_id)");
-    q.exec("CREATE INDEX IF NOT EXISTS idx_reading_sessions_date ON reading_sessions(session_date)");
-
-    // Tags: add color column
-    q.exec("ALTER TABLE tags ADD COLUMN IF NOT EXISTS color VARCHAR(9) DEFAULT '#808080'");
-
-    // ─── Sync columns ────────────────────────────────────────────────────────
-    //
-    // Added for every user, whether or not they ever enable sync (D8). Keeping
-    // two schema variants would put a conditional in every query that touches a
-    // row, to save sixteen bytes each; unused, these are inert.
-    //
-    // They must match the server's schema exactly — see the numbered migrations
-    // under server/migrations/. Two sources of truth for one shape is a real
-    // risk, so the shapes are compared directly rather than by reading both:
-    //   pg_dump --schema-only, both sides, diff.
-    //
-    //   uuid               identity that survives crossing machines. A SERIAL
-    //                      cannot: two devices offline both mint id 96 for
-    //                      different books.
-    //   updated_at         server-assigned in the cloud, locally the mirror of
-    //                      it. Drives the sync cursor.
-    //   client_updated_at  when the user made the edit. Decides last-write-wins,
-    //                      and must never be overwritten by a trigger — that
-    //                      conflation silently discarded every edit after the
-    //                      first when the server first had it.
-    //
-    // Deletions are NOT a deleted_at column here, unlike on the server. The
-    // server must serve tombstones to any client that pulls, for an indefinite
-    // window, so it keeps the row. This client only has to remember its own
-    // pending deletions until they are pushed — a much smaller requirement,
-    // met by sync_tombstones below.
-    //
-    // The difference is worth the divergence: a deleted_at column would mean
-    // adding "AND deleted_at IS NULL" to all fifty-six reads in this file, and
-    // the cost of missing one is a deleted book reappearing in a single view.
-    static const char *syncTables[] = {
-        "books", "tags", "challenges", "favorite_quotes", "highlights", "reading_sessions"
-    };
-
-    for (const char *table : syncTables) {
-        const QString t = QString::fromLatin1(table);
-
-        // gen_random_uuid() is built into PostgreSQL 13+. On a populated table
-        // the default is evaluated per row, so every existing book gets its own
-        // identity rather than all sharing one.
-        q.exec(QStringLiteral("ALTER TABLE %1 ADD COLUMN IF NOT EXISTS uuid UUID NOT NULL DEFAULT gen_random_uuid()").arg(t));
-        q.exec(QStringLiteral("ALTER TABLE %1 DROP CONSTRAINT IF EXISTS %1_uuid_key").arg(t));
-        q.exec(QStringLiteral("ALTER TABLE %1 ADD CONSTRAINT %1_uuid_key UNIQUE (uuid)").arg(t));
-
-        q.exec(QStringLiteral("ALTER TABLE %1 ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()").arg(t));
-        q.exec(QStringLiteral("ALTER TABLE %1 ADD COLUMN IF NOT EXISTS client_updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()").arg(t));
-        q.exec(QStringLiteral("CREATE INDEX IF NOT EXISTS idx_%1_sync ON %1(updated_at)").arg(t));
-    }
-
-    // books.updated_at predates this and was nullable with a default. Sync
-    // filters on it, and a NULL row is invisible to every pull — so it would
-    // simply never leave this machine, silently.
-    q.exec("UPDATE books SET updated_at = COALESCE(updated_at, created_at, NOW()) WHERE updated_at IS NULL");
-    q.exec("ALTER TABLE books ALTER COLUMN updated_at SET NOT NULL");
-
-    // One-off repair for rows edited before local writes stamped the client
-    // clock.
-    //
-    // `updated_at` moves on every write — a trigger sees to that —
-    // but `client_updated_at` did not, and the push selects on the second.
-    // Every edit made here since sync was switched on is therefore sitting in
-    // this database, invisible to the server and to every other device, with
-    // nothing anywhere reporting a problem. On this machine that was 47 books.
-    //
-    // Copying one to the other is safe: on this machine `updated_at` *is* when
-    // the user made the edit. If the server holds something newer, the merge
-    // rule rejects the row on arrival rather than losing anything. Guarded so
-    // it runs exactly once, because after that the two are written together and
-    // the condition can only be met by rows sync has just applied.
-    {
-        QSettings settings;
-        if (!settings.value(QStringLiteral("sync/clientClockBackfilled"), false).toBool()) {
-            const QStringList tables = { QStringLiteral("books"), QStringLiteral("tags"),
-                                         QStringLiteral("challenges"), QStringLiteral("favorite_quotes"),
-                                         QStringLiteral("highlights"), QStringLiteral("reading_sessions") };
-            int repaired = 0;
-            for (const auto &t : tables) {
-                if (q.exec(QStringLiteral("UPDATE %1 SET client_updated_at = updated_at "
-                                          "WHERE updated_at > client_updated_at").arg(t))) {
-                    repaired += q.numRowsAffected();
-                }
-            }
-            settings.setValue(QStringLiteral("sync/clientClockBackfilled"), true);
-            if (repaired > 0)
-                qInfo() << "Sync clock repaired on" << repaired << "row(s) edited before local writes stamped it";
-        }
-    }
-
-    // Outbound deletions, remembered only until sync pushes them.
-    //
-    // Recorded unconditionally rather than only when sync is enabled: it keeps
-    // this class free of any dependency on the sync configuration, and a
-    // tombstone for a row the server never had is a no-op when pushed. One row
-    // per deletion is not a volume worth optimising against.
-    q.exec("CREATE TABLE IF NOT EXISTS sync_tombstones ("
-           "  id SERIAL PRIMARY KEY,"
-           "  entity VARCHAR(32) NOT NULL,"
-           "  uuid UUID NOT NULL,"
-           "  deleted_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),"
-           "  UNIQUE (entity, uuid)"
-           ")");
-
-    // updated_at is maintained by a trigger rather than by each UPDATE: a query
-    // that forgets the assignment does not fail, the row just stops syncing.
-    q.exec("CREATE OR REPLACE FUNCTION touch_updated_at() RETURNS TRIGGER AS $$ "
-           "BEGIN NEW.updated_at = NOW(); RETURN NEW; END; $$ LANGUAGE plpgsql");
-
-    for (const char *table : syncTables) {
-        const QString t = QString::fromLatin1(table);
-        q.exec(QStringLiteral("DROP TRIGGER IF EXISTS %1_touch_updated_at ON %1").arg(t));
-        q.exec(QStringLiteral("CREATE TRIGGER %1_touch_updated_at BEFORE UPDATE ON %1 "
-                              "FOR EACH ROW EXECUTE FUNCTION touch_updated_at()").arg(t));
-    }
-
-    // The previous release added these; the tombstone table replaced them
-    // before anything read them. Dropping keeps one mechanism rather than two,
-    // which is what stops a later reader filtering on the wrong one.
-    for (const char *table : syncTables)
-        q.exec(QStringLiteral("ALTER TABLE %1 DROP COLUMN IF EXISTS deleted_at").arg(QString::fromLatin1(table)));
-
-    qInfo() << "Database schema initialized";
-    return true;
+bool DatabaseManager::setChosen()
+{
+    QSqlQuery q(m_db);
+    if (q.exec("INSERT INTO library_info (key, value) VALUES ('chosen', '1') ON CONFLICT (key) DO NOTHING"))
+        return true;
+    qWarning() << "setChosen error:" << q.lastError().text();
+    return false;
 }
 
 // ─── Book CRUD ──────────────────────────────────────────────
 
-QVector<Book> DatabaseManager::fetchAllBooks()
+QVector<Book> DatabaseManager::fetchAllBooks(bool *failed)
 {
+    if (failed)
+        *failed = true;
+    QHash<int, QStringList> tags;
+    if (!fetchTagsByBook(m_db, &tags))
+        return {};
+
     QVector<Book> books;
     QSqlQuery q(m_db);
-    q.prepare("SELECT * FROM books ORDER BY updated_at DESC");
-
-    if (!q.exec()) {
-        qWarning() << "fetchAllBooks error:" << q.lastError().text();
-        return books;
-    }
-
+    q.prepare("SELECT * FROM books ORDER BY updated_at DESC, id DESC");
+    q.exec();
     while (q.next()) {
         Book book = Book::fromSqlRecord(q.record());
-        book.tags = fetchTagsForBook(book.id);
+        book.tags = tags.value(book.id);
         books.append(book);
     }
+    // Reading can also break off half way.
+    if (q.lastError().isValid()) {
+        qWarning() << "fetchAllBooks error:" << q.lastError().text();
+        return {};
+    }
+    if (failed)
+        *failed = false;
     return books;
 }
 
@@ -344,20 +155,30 @@ std::optional<Book> DatabaseManager::fetchBookById(int id, bool *failed)
     q.prepare("SELECT * FROM books WHERE id = :id");
     q.bindValue(":id", id);
 
-    const bool ran = q.exec();
     if (failed)
-        *failed = !ran;
-    if (!ran || !q.next()) {
+        *failed = true;
+    if (!q.exec()) {
         qWarning() << "fetchBookById error:" << q.lastError().text();
+        return std::nullopt;
+    }
+    if (!q.next()) {
+        if (failed)
+            *failed = false;
+        qWarning() << "fetchBookById: no book" << id;
         return std::nullopt;
     }
 
     Book book = Book::fromSqlRecord(q.record());
-    book.tags = fetchTagsForBook(book.id);
+    bool tagsFailed = false;
+    book.tags = fetchTagsForBook(book.id, &tagsFailed);
+    if (tagsFailed)
+        return std::nullopt;
+    if (failed)
+        *failed = false;
     return book;
 }
 
-int DatabaseManager::insertBook(const Book &book)
+int DatabaseManager::insertBook(const Book &book, bool *refused)
 {
     QSqlQuery q(m_db);
     q.prepare(
@@ -368,8 +189,7 @@ int DatabaseManager::insertBook(const Book &book)
         "VALUES (:title, :author, :genre, :pageCount, :startDate, :endDate, "
         "  :rating, :status, :notes, :isbn, :publisher, :pubYear, :language, "
         "  :coverPath, :itemType, :isNonFiction, :audioMode, :currentPage, :series, "
-        "  :pubDate, :summary, :review, :isPriority, :readCount) "
-        "RETURNING id"
+        "  :pubDate, :summary, :review, :isPriority, :readCount)"
     );
 
     q.bindValue(":title",        book.title);
@@ -400,18 +220,20 @@ int DatabaseManager::insertBook(const Book &book)
     q.bindValue(":readCount",    book.readCount > 0 ? book.readCount
                                  : (book.status == QStringLiteral("read") ? 1 : 0));
 
-    if (!q.exec() || !q.next()) {
+    if (!q.exec()) {
         qWarning() << "insertBook error:" << q.lastError().text();
+        if (refused)
+            *refused = BookWorm::isRefusal(q.lastError());
         return -1;
     }
 
-    return q.value(0).toInt();
+    return q.lastInsertId().toInt();
 }
 
 bool DatabaseManager::updateBook(const Book &book, bool *found)
 {
     QSqlQuery q(m_db);
-    q.prepare(
+    q.prepare(QStringLiteral(
         "UPDATE books SET title = :title, author = :author, genre = :genre, "
         "  page_count = :pageCount, start_date = :startDate, end_date = :endDate, "
         "  rating = :rating, status = :status, notes = :notes, isbn = :isbn, "
@@ -421,9 +243,9 @@ bool DatabaseManager::updateBook(const Book &book, bool *found)
         "  current_page = :currentPage, "
         "  series = :series, publication_date = :pubDate, "
         "  summary = :summary, review = :review, is_priority = :isPriority, "
-        "  read_count = :readCount, updated_at = NOW(), client_updated_at = NOW() "
+        "  read_count = :readCount, updated_at = %1, client_updated_at = %1 "
         "WHERE id = :id"
-    );
+    ).arg(NOW));
 
     q.bindValue(":id",           book.id);
     q.bindValue(":title",        book.title);
@@ -472,72 +294,108 @@ bool DatabaseManager::updateBook(const Book &book, bool *found)
  * cannot distinguish "deleted" from "never existed", so its next pull would
  * re-create it here.
  *
- * Failure is logged but not fatal. Losing a tombstone means the deletion does
- * not reach the other device until something else touches that book — annoying,
- * and much better than refusing to delete a book locally because a bookkeeping
- * insert failed.
+ * Both or neither, in one transaction. Without the tombstone the deletion never
+ * reaches the other device; a tombstone for a row that is still here would
+ * delete it everywhere else.
+ *
+ * Not a deleted_at column, unlike on the server. The server must serve tombstones
+ * to any client for an indefinite window; this side only has to remember its own
+ * until they are pushed, and a column would need a condition in every query here.
  */
-void DatabaseManager::recordTombstone(const QString &entity, int id)
+bool DatabaseManager::recordTombstone(const QString &entity, int id)
 {
     QSqlQuery q(m_db);
-    q.prepare(QStringLiteral("INSERT INTO sync_tombstones (entity, uuid) "
-                             "SELECT :entity, uuid FROM %1 WHERE id = :id "
-                             "ON CONFLICT (entity, uuid) DO NOTHING").arg(entity));
+    q.prepare(QStringLiteral("INSERT INTO sync_tombstones (entity, uuid, deleted_at) "
+                             "SELECT :entity, uuid, "
+                             "       %2 "
+                             "  FROM %1 WHERE id = :id "
+                             "ON CONFLICT (entity, uuid) DO NOTHING").arg(entity, LATER_THAN_ROW));
     q.bindValue(":entity", entity);
     q.bindValue(":id", id);
 
-    if (!q.exec())
-        qWarning() << "recordTombstone failed for" << entity << id << ":" << q.lastError().text();
+    if (q.exec())
+        return true;
+    qWarning() << "recordTombstone failed for" << entity << id << ":" << q.lastError().text();
+    return false;
+}
+
+bool DatabaseManager::deleteRow(const QString &table, int id, const char *caller)
+{
+    Transaction transaction(m_db);
+    if (!transaction || !recordTombstone(table, id))
+        return false;
+
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral("DELETE FROM %1 WHERE id = :id").arg(table));
+    q.bindValue(":id", id);
+
+    if (!q.exec()) {
+        qWarning().nospace() << caller << " error: " << q.lastError().text();
+        return false;
+    }
+    return transaction.commit();
 }
 
 bool DatabaseManager::deleteBook(int id)
 {
-    QSqlQuery q(m_db);
-    recordTombstone(QStringLiteral("books"), id);
-
-    q.prepare("DELETE FROM books WHERE id = :id");
-    q.bindValue(":id", id);
-
-    if (!q.exec()) {
-        qWarning() << "deleteBook error:" << q.lastError().text();
-        return false;
-    }
-    return true;
+    return deleteRow(QStringLiteral("books"), id, "deleteBook");
 }
 
 // ─── Tags ───────────────────────────────────────────────────
 
-QStringList DatabaseManager::fetchTagsForBook(int bookId)
+QStringList DatabaseManager::fetchTagsForBook(int bookId, bool *failed)
 {
     QStringList tags;
     QSqlQuery q(m_db);
     q.prepare(
         "SELECT t.name FROM tags t "
         "JOIN book_tags bt ON bt.tag_id = t.id "
-        "WHERE bt.book_id = :bookId ORDER BY t.name"
+        "WHERE bt.book_id = :bookId"
     );
     q.bindValue(":bookId", bookId);
 
-    if (q.exec()) {
-        while (q.next())
-            tags.append(q.value(0).toString());
-    }
+    q.exec();
+    while (q.next())
+        tags.append(q.value(0).toString());
+    if (q.lastError().isValid())
+        qWarning() << "fetchTagsForBook error:" << q.lastError().text();
+    if (failed)
+        *failed = q.lastError().isValid();
+    std::sort(tags.begin(), tags.end(), NameOrder());
     return tags;
+}
+
+bool DatabaseManager::fetchTagsByBook(const QSqlDatabase &db, QHash<int, QStringList> *tags)
+{
+    QSqlQuery q(db);
+    q.exec("SELECT bt.book_id, t.name FROM book_tags bt JOIN tags t ON t.id = bt.tag_id");
+    while (q.next())
+        (*tags)[q.value(0).toInt()].append(q.value(1).toString());
+    if (q.lastError().isValid()) {
+        qWarning() << "fetchTagsByBook error:" << q.lastError().text();
+        return false;
+    }
+
+    const NameOrder before;
+    for (QStringList &names : *tags)
+        std::sort(names.begin(), names.end(), before);
+    return true;
 }
 
 QStringList DatabaseManager::fetchAllTags()
 {
     QStringList tags;
-    QSqlQuery q("SELECT name FROM tags ORDER BY name", m_db);
+    QSqlQuery q("SELECT name FROM tags", m_db);
     while (q.next())
         tags.append(q.value(0).toString());
+    std::sort(tags.begin(), tags.end(), NameOrder());
     return tags;
 }
 
 QVariantList DatabaseManager::fetchAllTagsWithColors()
 {
     QVariantList result;
-    QSqlQuery q("SELECT id, name, color FROM tags ORDER BY name", m_db);
+    QSqlQuery q("SELECT id, name, color FROM tags", m_db);
     while (q.next()) {
         QVariantMap entry;
         entry["id"]    = q.value("id").toInt();
@@ -545,13 +403,15 @@ QVariantList DatabaseManager::fetchAllTagsWithColors()
         entry["color"] = q.value("color").toString();
         result.append(entry);
     }
+    sortByName(result, QStringLiteral("name"));
     return result;
 }
 
 bool DatabaseManager::addTagWithColor(const QString &name, const QString &color)
 {
     QSqlQuery q(m_db);
-    q.prepare("INSERT INTO tags (name, color) VALUES (:name, :color) ON CONFLICT (name) DO NOTHING");
+    q.prepare(QStringLiteral("INSERT INTO tags (name, color, client_updated_at) VALUES (:name, :color, %1) "
+                             "ON CONFLICT (name) DO NOTHING").arg(AFTER_DELETIONS));
     q.bindValue(":name", name.trimmed());
     q.bindValue(":color", color.isEmpty() ? "#808080" : color);
 
@@ -565,8 +425,8 @@ bool DatabaseManager::addTagWithColor(const QString &name, const QString &color)
 bool DatabaseManager::updateTag(int id, const QString &name, const QString &color)
 {
     QSqlQuery q(m_db);
-    q.prepare("UPDATE tags SET name = :name, color = :color, client_updated_at = NOW() "
-              "WHERE id = :id");
+    q.prepare(QStringLiteral("UPDATE tags SET name = :name, color = :color, client_updated_at = %1 "
+                             "WHERE id = :id").arg(LATER_THAN_ROW));
     q.bindValue(":id", id);
     q.bindValue(":name", name.trimmed());
     q.bindValue(":color", color.isEmpty() ? "#808080" : color);
@@ -580,69 +440,58 @@ bool DatabaseManager::updateTag(int id, const QString &name, const QString &colo
 
 bool DatabaseManager::deleteTag(int id)
 {
-    QSqlQuery q(m_db);
-    recordTombstone(QStringLiteral("tags"), id);
-
-    q.prepare("DELETE FROM tags WHERE id = :id");
-    q.bindValue(":id", id);
-
-    if (!q.exec()) {
-        qWarning() << "deleteTag error:" << q.lastError().text();
-        return false;
-    }
-    return true;
+    return deleteRow(QStringLiteral("tags"), id, "deleteTag");
 }
 
-bool DatabaseManager::syncTagsForBook(int bookId, const QStringList &tags)
+bool DatabaseManager::syncTagsForBook(int bookId, const QStringList &tags, bool *refused)
 {
-    if (!m_db.transaction())
+    Transaction transaction(m_db);
+    if (!transaction)
         return false;
+
+    const auto ran = [refused](QSqlQuery &q) {
+        if (q.exec())
+            return true;
+        qWarning() << "syncTagsForBook error:" << q.lastError().text();
+        if (refused)
+            *refused = BookWorm::isRefusal(q.lastError());
+        return false;
+    };
 
     // Remove existing associations
     QSqlQuery q(m_db);
     q.prepare("DELETE FROM book_tags WHERE book_id = :bookId");
     q.bindValue(":bookId", bookId);
-    if (!q.exec()) {
-        m_db.rollback();
+    if (!ran(q))
         return false;
-    }
 
+    // The same name is one tag, letter for letter, as tags.name is UNIQUE.
+    QSet<QString> seen;
     for (const QString &tagName : tags) {
         const QString trimmed = tagName.trimmed();
-        if (trimmed.isEmpty())
+        if (trimmed.isEmpty() || seen.contains(trimmed))
             continue;
+        seen.insert(trimmed);
 
         // Upsert tag
         QSqlQuery upsert(m_db);
-        upsert.prepare("INSERT INTO tags (name) VALUES (:name) ON CONFLICT (name) DO NOTHING");
+        upsert.prepare(QStringLiteral("INSERT INTO tags (name, client_updated_at) VALUES (:name, %1) "
+                                      "ON CONFLICT (name) DO NOTHING").arg(AFTER_DELETIONS));
         upsert.bindValue(":name", trimmed);
-        if (!upsert.exec()) {
-            m_db.rollback();
+        if (!ran(upsert))
             return false;
-        }
-
-        // Get tag id
-        QSqlQuery getId(m_db);
-        getId.prepare("SELECT id FROM tags WHERE name = :name");
-        getId.bindValue(":name", trimmed);
-        if (!getId.exec() || !getId.next()) {
-            m_db.rollback();
-            return false;
-        }
-        int tagId = getId.value(0).toInt();
 
         // Link book <-> tag
         QSqlQuery link(m_db);
-        link.prepare("INSERT INTO book_tags (book_id, tag_id) VALUES (:bookId, :tagId)");
+        link.prepare("INSERT INTO book_tags (book_id, tag_id) "
+                     "VALUES (:bookId, (SELECT id FROM tags WHERE name = :name))");
         link.bindValue(":bookId", bookId);
-        link.bindValue(":tagId", tagId);
-        if (!link.exec()) {
-            m_db.rollback();
+        link.bindValue(":name", trimmed);
+        if (!ran(link))
             return false;
-        }
     }
 
-    return m_db.commit();
+    return transaction.commit();
 }
 
 // ─── Quotes ─────────────────────────────────────────────────
@@ -683,17 +532,7 @@ bool DatabaseManager::addQuote(int bookId, const QString &quote, int page)
 
 bool DatabaseManager::removeQuote(int quoteId)
 {
-    QSqlQuery q(m_db);
-    recordTombstone(QStringLiteral("favorite_quotes"), quoteId);
-
-    q.prepare("DELETE FROM favorite_quotes WHERE id = :id");
-    q.bindValue(":id", quoteId);
-
-    if (!q.exec()) {
-        qWarning() << "removeQuote error:" << q.lastError().text();
-        return false;
-    }
-    return true;
+    return deleteRow(QStringLiteral("favorite_quotes"), quoteId, "removeQuote");
 }
 
 // ─── Highlights ─────────────────────────────────────────────
@@ -702,7 +541,8 @@ QVariantList DatabaseManager::fetchHighlightsForBook(int bookId)
 {
     QVariantList list;
     QSqlQuery q(m_db);
-    q.prepare("SELECT id, title, page, note FROM highlights WHERE book_id = :bookId ORDER BY page, id");
+    q.prepare("SELECT id, title, page, note FROM highlights "
+              "WHERE book_id = :bookId ORDER BY page IS NULL, page, id");
     q.bindValue(":bookId", bookId);
 
     if (q.exec()) {
@@ -736,37 +576,28 @@ bool DatabaseManager::addHighlight(int bookId, const QString &title, int page, c
 
 bool DatabaseManager::removeHighlight(int highlightId)
 {
-    QSqlQuery q(m_db);
-    recordTombstone(QStringLiteral("highlights"), highlightId);
-
-    q.prepare("DELETE FROM highlights WHERE id = :id");
-    q.bindValue(":id", highlightId);
-
-    if (!q.exec()) {
-        qWarning() << "removeHighlight error:" << q.lastError().text();
-        return false;
-    }
-    return true;
+    return deleteRow(QStringLiteral("highlights"), highlightId, "removeHighlight");
 }
 
 // ─── Challenges ─────────────────────────────────────────────
 
 bool DatabaseManager::setSeriesBooks(const QString &oldName, const QString &name, const QList<int> &bookIds)
 {
-    QStringList ids;
+    QJsonArray ids;
     for (int id : bookIds)
-        ids.append(QString::number(id));
+        ids.append(id);
 
     // One statement, so a series is never left half changed. Only rows that
     // really change are stamped; the stamp is what sync sends.
     QSqlQuery q(m_db);
-    q.prepare("UPDATE books SET "
-              "  series = CASE WHEN id = ANY(CAST(:ids AS int[])) THEN CAST(:name AS text) END, "
-              "  updated_at = NOW(), client_updated_at = NOW() "
-              "WHERE (id = ANY(CAST(:ids AS int[])) AND series IS DISTINCT FROM CAST(:name AS text)) "
-              "   OR (TRIM(series) = CAST(:old AS text) AND TRIM(series) <> '' "
-              "       AND NOT id = ANY(CAST(:ids AS int[])))");
-    q.bindValue(":ids", QStringLiteral("{%1}").arg(ids.join(QLatin1Char(','))));
+    q.prepare(QStringLiteral(
+        "UPDATE books SET "
+        "  series = CASE WHEN id IN (SELECT value FROM json_each(:ids)) THEN :name END, "
+        "  updated_at = %1, client_updated_at = %1 "
+        "WHERE (id IN (SELECT value FROM json_each(:ids)) AND series IS NOT :name) "
+        "   OR (TRIM(series) = :old AND TRIM(series) <> '' "
+        "       AND id NOT IN (SELECT value FROM json_each(:ids)))").arg(NOW));
+    q.bindValue(":ids", QString::fromUtf8(QJsonDocument(ids).toJson(QJsonDocument::Compact)));
     q.bindValue(":name", name);
     q.bindValue(":old", oldName);
 
@@ -783,7 +614,7 @@ QVariantList DatabaseManager::fetchAllChallenges()
     QSqlQuery q(m_db);
     q.prepare("SELECT id, name, metric, target_value, deadline, created_at, "
               "  period_unit, period_count "
-              "FROM challenges ORDER BY deadline");
+              "FROM challenges ORDER BY deadline, id");
 
     if (!q.exec()) {
         qWarning() << "fetchAllChallenges error:" << q.lastError().text();
@@ -796,7 +627,7 @@ QVariantList DatabaseManager::fetchAllChallenges()
         QVariantMap ch;
         const QString metric = q.value("metric").toString();
         const int target      = q.value("target_value").toInt();
-        const QDate start     = q.value("created_at").toDateTime().date();
+        const QDate start     = localDay(q.value("created_at"));
         const QDate deadline  = q.value("deadline").toDate();
 
         ch["id"]          = q.value("id").toInt();
@@ -862,7 +693,7 @@ int DatabaseManager::insertChallenge(const QString &name, const QString &metric,
     // target_books is kept in sync for backward compatibility with the old column.
     q.prepare("INSERT INTO challenges (name, metric, target_books, target_value, deadline, "
               "  period_unit, period_count) "
-              "VALUES (:name, :metric, :target, :target, :deadline, :unit, :count) RETURNING id");
+              "VALUES (:name, :metric, :target, :target, :deadline, :unit, :count)");
     q.bindValue(":name", name);
     q.bindValue(":metric", metric);
     q.bindValue(":target", targetValue);
@@ -870,33 +701,57 @@ int DatabaseManager::insertChallenge(const QString &name, const QString &metric,
     q.bindValue(":unit", periodUnit);
     q.bindValue(":count", periodCount);
 
-    if (!q.exec() || !q.next()) {
+    if (!q.exec()) {
         qWarning() << "insertChallenge error:" << q.lastError().text();
         return -1;
     }
-    return q.value(0).toInt();
+    return q.lastInsertId().toInt();
 }
 
 bool DatabaseManager::updateChallenge(int id, const QString &name, const QString &metric, int targetValue,
                                       const QDate &start, const QDate &deadline, bool *found)
 {
+    Transaction transaction(m_db);
+    if (!transaction)
+        return false;
+
     QSqlQuery q(m_db);
-    // The day a challenge starts is the day in created_at. Moving either end makes
-    // it an explicit range, no longer the period it was set up as.
+    q.prepare("SELECT created_at, deadline, period_unit, period_count FROM challenges WHERE id = :id");
+    q.bindValue(":id", id);
+    if (!q.exec()) {
+        qWarning() << "updateChallenge error:" << q.lastError().text();
+        return false;
+    }
+    if (!q.next()) {
+        if (found)
+            *found = false;
+        return false;
+    }
+
+    // The day a challenge starts is the local day of created_at. A start picked by
+    // hand is kept as noon, so it stays that day also in the neighbouring zones.
+    const bool sameStart = localDay(q.value("created_at")) == start;
+    const QVariant createdAt = sameStart ? q.value("created_at")
+                                         : Library::instant(QDateTime(start, QTime(12, 0)));
+    // Moving either end makes it an explicit range, no longer the period it was
+    // set up as.
+    const bool samePeriod = sameStart && q.value("deadline").toDate() == deadline;
+    const QVariant unit = samePeriod ? q.value("period_unit") : QStringLiteral("custom");
+    const QVariant count = samePeriod ? q.value("period_count") : 0;
+
     // client_updated_at is what makes sync pick the change up.
-    q.prepare("UPDATE challenges SET name = :name, metric = :metric, "
-              "  target_books = :target, target_value = :target, "
-              "  period_unit = CASE WHEN deadline = :deadline AND created_at::date = :start "
-              "                THEN period_unit ELSE 'custom' END, "
-              "  period_count = CASE WHEN deadline = :deadline AND created_at::date = :start "
-              "                 THEN period_count ELSE 0 END, "
-              "  created_at = CASE WHEN created_at::date = :start THEN created_at ELSE CAST(:start AS date) END, "
-              "  deadline = :deadline, client_updated_at = NOW() "
-              "WHERE id = :id");
+    q.prepare(QStringLiteral(
+        "UPDATE challenges SET name = :name, metric = :metric, "
+        "  target_books = :target, target_value = :target, "
+        "  period_unit = :unit, period_count = :count, "
+        "  created_at = :createdAt, deadline = :deadline, client_updated_at = %1 "
+        "WHERE id = :id").arg(NOW));
     q.bindValue(":name", name);
     q.bindValue(":metric", metric);
     q.bindValue(":target", targetValue);
-    q.bindValue(":start", start);
+    q.bindValue(":unit", unit);
+    q.bindValue(":count", count);
+    q.bindValue(":createdAt", createdAt);
     q.bindValue(":deadline", deadline);
     q.bindValue(":id", id);
 
@@ -904,24 +759,12 @@ bool DatabaseManager::updateChallenge(int id, const QString &name, const QString
         qWarning() << "updateChallenge error:" << q.lastError().text();
         return false;
     }
-    if (found)
-        *found = q.numRowsAffected() == 1;
-    return q.numRowsAffected() == 1;
+    return transaction.commit();
 }
 
 bool DatabaseManager::deleteChallenge(int id)
 {
-    QSqlQuery q(m_db);
-    recordTombstone(QStringLiteral("challenges"), id);
-
-    q.prepare("DELETE FROM challenges WHERE id = :id");
-    q.bindValue(":id", id);
-
-    if (!q.exec()) {
-        qWarning() << "deleteChallenge error:" << q.lastError().text();
-        return false;
-    }
-    return true;
+    return deleteRow(QStringLiteral("challenges"), id, "deleteChallenge");
 }
 
 QVariantList DatabaseManager::fetchBooksForChallenge(int challengeId)
@@ -934,7 +777,7 @@ QVariantList DatabaseManager::fetchBooksForChallenge(int challengeId)
     if (!q.exec() || !q.next())
         return result;
 
-    QDate start = q.value("created_at").toDateTime().date();
+    QDate start = localDay(q.value("created_at"));
     QDate deadline = q.value("deadline").toDate();
 
     QSqlQuery booksQ(m_db);
@@ -942,7 +785,7 @@ QVariantList DatabaseManager::fetchBooksForChallenge(int challengeId)
         "SELECT id, title, author, end_date, cover_image_path FROM books "
         "WHERE status = 'read' AND end_date IS NOT NULL "
         "AND end_date >= :start AND end_date <= :deadline "
-        "ORDER BY end_date"
+        "ORDER BY end_date, id"
     );
     booksQ.bindValue(":start", start);
     booksQ.bindValue(":deadline", deadline);
@@ -986,15 +829,16 @@ bool DatabaseManager::recordSession(int bookId, int pageStart, int pageEnd, cons
         return false;
 
     QSqlQuery q(m_db);
-    q.prepare(
+    q.prepare(QStringLiteral(
         "INSERT INTO reading_sessions (book_id, session_date, page_start, page_end, source) "
-        "VALUES (:bookId, CURRENT_DATE, :pageStart, :pageEnd, :source) "
+        "VALUES (:bookId, :today, :pageStart, :pageEnd, :source) "
         "ON CONFLICT (book_id, session_date, source) DO UPDATE SET "
-        "  page_start = LEAST(reading_sessions.page_start, EXCLUDED.page_start), "
-        "  page_end = GREATEST(reading_sessions.page_end, EXCLUDED.page_end), "
-        "  client_updated_at = NOW()"
-    );
+        "  page_start = min(reading_sessions.page_start, excluded.page_start), "
+        "  page_end = max(reading_sessions.page_end, excluded.page_end), "
+        "  client_updated_at = %1"
+    ).arg(NOW));
     q.bindValue(":bookId",    bookId);
+    q.bindValue(":today",     QDate::currentDate());
     q.bindValue(":pageStart", pageStart);
     q.bindValue(":pageEnd",   pageEnd);
     q.bindValue(":source",    source);
@@ -1008,17 +852,7 @@ bool DatabaseManager::recordSession(int bookId, int pageStart, int pageEnd, cons
 
 bool DatabaseManager::deleteSession(int sessionId)
 {
-    QSqlQuery q(m_db);
-    recordTombstone(QStringLiteral("reading_sessions"), sessionId);
-
-    q.prepare("DELETE FROM reading_sessions WHERE id = :id");
-    q.bindValue(":id", sessionId);
-
-    if (!q.exec()) {
-        qWarning() << "deleteSession error:" << q.lastError().text();
-        return false;
-    }
-    return true;
+    return deleteRow(QStringLiteral("reading_sessions"), sessionId, "deleteSession");
 }
 
 bool DatabaseManager::sessionDateTaken(int sessionId, const QDate &newDate)
@@ -1048,27 +882,22 @@ bool DatabaseManager::updateSession(int sessionId, const QDate &newDate, int new
         return false;
 
     // page_start is the anchor; the edited page count only moves page_end.
-    QSqlQuery sel(m_db);
-    sel.prepare("SELECT page_start FROM reading_sessions WHERE id = :id");
-    sel.bindValue(":id", sessionId);
-    if (!sel.exec() || !sel.next()) {
-        qWarning() << "updateSession: session not found" << sessionId;
-        return false;
-    }
-    const int pageStart = sel.value(0).toInt();
-
     QSqlQuery q(m_db);
-    q.prepare(
-        "UPDATE reading_sessions SET session_date = :date, page_end = :pageEnd, "
-        "       client_updated_at = NOW() "
+    q.prepare(QStringLiteral(
+        "UPDATE reading_sessions SET session_date = :date, page_end = page_start + :pages, "
+        "       client_updated_at = %1 "
         "WHERE id = :id"
-    );
+    ).arg(NOW));
     q.bindValue(":date",    newDate);
-    q.bindValue(":pageEnd", pageStart + newPages);
+    q.bindValue(":pages",   newPages);
     q.bindValue(":id",      sessionId);
 
     if (!q.exec()) {
         qWarning() << "updateSession error:" << q.lastError().text();
+        return false;
+    }
+    if (q.numRowsAffected() == 0) {
+        qWarning() << "updateSession: session not found" << sessionId;
         return false;
     }
     return true;
@@ -1088,7 +917,7 @@ QVariantList DatabaseManager::sessionDates(int year, const QString &audioMode)
         "SELECT DISTINCT s.session_date "
         "FROM reading_sessions s JOIN books b ON b.id = s.book_id "
         "WHERE s.source = 'manual' "
-        "  AND (:year = 0 OR EXTRACT(YEAR FROM s.session_date) = :year) "
+        "  AND (:year = 0 OR " YEAR_OF("s.session_date") " = :year) "
         "  AND (COALESCE(:audio, '') = '' OR COALESCE(b.audio_mode, 'none') = :audio) "
         "ORDER BY s.session_date DESC"
     );
@@ -1117,7 +946,7 @@ QVariantList DatabaseManager::pagesPerDay(int year, const QString &audioMode, in
             "SELECT s.session_date, SUM(s.page_end - s.page_start) AS pages "
             "FROM reading_sessions s JOIN books b ON b.id = s.book_id "
             "WHERE s.source = 'manual' "
-            "  AND EXTRACT(YEAR FROM s.session_date) = :year "
+            "  AND " YEAR_OF("s.session_date") " = :year "
             "  AND (COALESCE(:audio, '') = '' OR COALESCE(b.audio_mode, 'none') = :audio) "
             "GROUP BY s.session_date ORDER BY s.session_date"
         );
@@ -1127,11 +956,11 @@ QVariantList DatabaseManager::pagesPerDay(int year, const QString &audioMode, in
             "SELECT s.session_date, SUM(s.page_end - s.page_start) AS pages "
             "FROM reading_sessions s JOIN books b ON b.id = s.book_id "
             "WHERE s.source = 'manual' "
-            "  AND s.session_date >= CURRENT_DATE - :days::integer "
+            "  AND s.session_date >= :from "
             "  AND (COALESCE(:audio, '') = '' OR COALESCE(b.audio_mode, 'none') = :audio) "
             "GROUP BY s.session_date ORDER BY s.session_date"
         );
-        q.bindValue(":days", lastNDays);
+        q.bindValue(":from", QDate::currentDate().addDays(-lastNDays));
     }
     q.bindValue(":audio", audioMode);
 
@@ -1153,10 +982,10 @@ QVariantList DatabaseManager::pagesByWeekday(int year, const QString &audioMode)
     QVariantList result;
     QSqlQuery q(m_db);
     q.prepare(
-        "SELECT EXTRACT(DOW FROM s.session_date) AS dow, SUM(s.page_end - s.page_start) AS pages "
+        "SELECT CAST(strftime('%w', s.session_date) AS INTEGER) AS dow, SUM(s.page_end - s.page_start) AS pages "
         "FROM reading_sessions s JOIN books b ON b.id = s.book_id "
         "WHERE s.source = 'manual' "
-        "  AND (:year = 0 OR EXTRACT(YEAR FROM s.session_date) = :year) "
+        "  AND (:year = 0 OR " YEAR_OF("s.session_date") " = :year) "
         "  AND (COALESCE(:audio, '') = '' OR COALESCE(b.audio_mode, 'none') = :audio) "
         "GROUP BY dow ORDER BY dow"
     );
@@ -1183,7 +1012,7 @@ QVariantList DatabaseManager::recentSessions(int year, const QString &audioMode,
     q.prepare(
         "SELECT s.id, s.session_date, s.page_start, s.page_end, s.source, b.title, b.author "
         "FROM reading_sessions s JOIN books b ON b.id = s.book_id "
-        "WHERE (:year = 0 OR EXTRACT(YEAR FROM s.session_date) = :year) "
+        "WHERE (:year = 0 OR " YEAR_OF("s.session_date") " = :year) "
         "  AND (COALESCE(:audio, '') = '' OR COALESCE(b.audio_mode, 'none') = :audio) "
         "ORDER BY s.session_date DESC, s.id DESC LIMIT :limit"
     );
@@ -1223,7 +1052,7 @@ QVariantList DatabaseManager::readingProjections()
         "LEFT JOIN reading_sessions s ON s.book_id = b.id AND s.source = 'manual' "
         "WHERE b.status = 'reading' "
         "GROUP BY b.id, b.title, b.author, b.current_page, b.page_count "
-        "ORDER BY b.title"
+        "ORDER BY b.id"
     );
 
     if (!q.exec()) {
@@ -1265,6 +1094,7 @@ QVariantList DatabaseManager::readingProjections()
         }
         result.append(entry);
     }
+    sortByName(result, QStringLiteral("title"));
     return result;
 }
 
@@ -1320,7 +1150,7 @@ int DatabaseManager::totalSessionPages(int year, const QString &audioMode)
         "SELECT COALESCE(SUM(s.page_end - s.page_start), 0) "
         "FROM reading_sessions s JOIN books b ON b.id = s.book_id "
         "WHERE s.source = 'manual' "
-        "  AND (:year = 0 OR EXTRACT(YEAR FROM s.session_date) = :year) "
+        "  AND (:year = 0 OR " YEAR_OF("s.session_date") " = :year) "
         "  AND (COALESCE(:audio, '') = '' OR COALESCE(b.audio_mode, 'none') = :audio)"
     );
     q.bindValue(":year", year);
@@ -1340,7 +1170,7 @@ int DatabaseManager::readingDayCount(int year, const QString &audioMode)
         "SELECT COUNT(DISTINCT s.session_date) "
         "FROM reading_sessions s JOIN books b ON b.id = s.book_id "
         "WHERE s.source = 'manual' "
-        "  AND (:year = 0 OR EXTRACT(YEAR FROM s.session_date) = :year) "
+        "  AND (:year = 0 OR " YEAR_OF("s.session_date") " = :year) "
         "  AND (COALESCE(:audio, '') = '' OR COALESCE(b.audio_mode, 'none') = :audio)"
     );
     q.bindValue(":year", year);
@@ -1357,24 +1187,22 @@ int DatabaseManager::readingDayCount(int year, const QString &audioMode)
 
 bool DatabaseManager::resetAllData()
 {
+    Transaction transaction(m_db);
+    if (!transaction)
+        return false;
+
     QSqlQuery q(m_db);
-    // Order matters for foreign keys
-    bool ok = true;
-    ok = q.exec("DELETE FROM favorite_quotes") && ok;
-    ok = q.exec("DELETE FROM highlights") && ok;
-    ok = q.exec("DELETE FROM reading_sessions") && ok;
-    ok = q.exec("DELETE FROM book_tags") && ok;
-    ok = q.exec("DELETE FROM challenges") && ok;
-    ok = q.exec("DELETE FROM books") && ok;
-    ok = q.exec("DELETE FROM tags") && ok;
-    // Reset is local-only: queuing a tombstone per row would push a wipe to the
-    // server, which is not what "reset this computer" asks for.
-    ok = q.exec("DELETE FROM sync_tombstones") && ok;
-
-    if (!ok)
-        qWarning() << "resetAllData error:" << q.lastError().text();
-
-    return ok;
+    // Order matters for foreign keys. The tombstones go too: reset is local-only,
+    // and queuing one per row would push a wipe to the server, which is not what
+    // "reset this computer" asks for.
+    for (const char *table : { "favorite_quotes", "highlights", "reading_sessions", "book_tags",
+                               "challenges", "books", "tags", "sync_tombstones" }) {
+        if (!q.exec(QStringLiteral("DELETE FROM %1").arg(QLatin1String(table)))) {
+            qWarning() << "resetAllData error:" << q.lastError().text();
+            return false;
+        }
+    }
+    return transaction.commit();
 }
 
 // ─── Statistics ─────────────────────────────────────────────
@@ -1384,7 +1212,7 @@ int DatabaseManager::totalBooksRead(int year)
     QSqlQuery q(m_db);
     if (year > 0) {
         q.prepare("SELECT COUNT(*) FROM books WHERE status = 'read'"
-                  " AND EXTRACT(YEAR FROM end_date) = :year");
+                  " AND " YEAR_OF("end_date") " = :year");
         q.bindValue(":year", year);
         q.exec();
     } else {
@@ -1398,7 +1226,7 @@ int DatabaseManager::totalPagesRead(int year)
     QSqlQuery q(m_db);
     if (year > 0) {
         q.prepare("SELECT COALESCE(SUM(page_count), 0) FROM books WHERE status = 'read'"
-                  " AND EXTRACT(YEAR FROM end_date) = :year");
+                  " AND " YEAR_OF("end_date") " = :year");
         q.bindValue(":year", year);
         q.exec();
     } else {
@@ -1412,7 +1240,7 @@ double DatabaseManager::averageRating(int year)
     QSqlQuery q(m_db);
     if (year > 0) {
         q.prepare("SELECT COALESCE(AVG(rating), 0) FROM books WHERE rating > 0"
-                  " AND EXTRACT(YEAR FROM COALESCE(end_date, start_date)) = :year");
+                  " AND " YEAR_OF("COALESCE(end_date, start_date)") " = :year");
         q.bindValue(":year", year);
         q.exec();
     } else {
@@ -1428,14 +1256,14 @@ QVariantList DatabaseManager::genreDistribution(int year)
     if (year > 0) {
         q.prepare("SELECT genre, COUNT(*) as count FROM books "
                   "WHERE status = 'read' AND genre IS NOT NULL AND genre != '' "
-                  "AND EXTRACT(YEAR FROM end_date) = :year "
-                  "GROUP BY genre ORDER BY count DESC");
+                  "AND " YEAR_OF("end_date") " = :year "
+                  "GROUP BY genre");
         q.bindValue(":year", year);
         q.exec();
     } else {
         q.exec("SELECT genre, COUNT(*) as count FROM books "
                "WHERE status = 'read' AND genre IS NOT NULL AND genre != '' "
-               "GROUP BY genre ORDER BY count DESC");
+               "GROUP BY genre");
     }
 
     while (q.next()) {
@@ -1444,6 +1272,10 @@ QVariantList DatabaseManager::genreDistribution(int year)
         entry["count"] = q.value("count").toInt();
         result.append(entry);
     }
+    sortByName(result, QStringLiteral("genre"));
+    std::stable_sort(result.begin(), result.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value("count").toInt() > b.toMap().value("count").toInt();
+    });
     return result;
 }
 
@@ -1451,7 +1283,7 @@ QVariantList DatabaseManager::booksPerMonth()
 {
     QVariantList result;
     QSqlQuery q(
-        "SELECT TO_CHAR(end_date, 'YYYY-MM') as month, COUNT(*) as count "
+        "SELECT strftime('%Y-%m', end_date) as month, COUNT(*) as count "
         "FROM books WHERE status = 'read' AND end_date IS NOT NULL "
         "GROUP BY month ORDER BY month DESC LIMIT 12",
         m_db
@@ -1476,7 +1308,7 @@ int DatabaseManager::totalBooks(int year)
     QSqlQuery q(m_db);
     if (year > 0) {
         q.prepare("SELECT COUNT(*) FROM books"
-                  " WHERE EXTRACT(YEAR FROM COALESCE(end_date, start_date)) = :year");
+                  " WHERE " YEAR_OF("COALESCE(end_date, start_date)") " = :year");
         q.bindValue(":year", year);
         q.exec();
     } else {
@@ -1491,7 +1323,7 @@ double DatabaseManager::averagePagesPerBook(int year)
     if (year > 0) {
         q.prepare("SELECT COALESCE(AVG(page_count), 0) FROM books "
                   "WHERE status IN ('read', 'reading') AND page_count > 0"
-                  " AND EXTRACT(YEAR FROM COALESCE(end_date, start_date)) = :year");
+                  " AND " YEAR_OF("COALESCE(end_date, start_date)") " = :year");
         q.bindValue(":year", year);
     } else {
         q.prepare("SELECT COALESCE(AVG(page_count), 0) FROM books "
@@ -1511,9 +1343,8 @@ QVariantList DatabaseManager::topAuthors(int year)
         "SELECT author, COUNT(*) AS count, COALESCE(AVG(NULLIF(rating, 0)), 0) AS avg_rating "
         "FROM books "
         "WHERE status = 'read' AND author <> '' "
-        "  AND (:allYears OR EXTRACT(YEAR FROM end_date) = :year) "
-        "GROUP BY author HAVING COUNT(*) >= 2 "
-        "ORDER BY count DESC, avg_rating DESC, author LIMIT 6"
+        "  AND (:allYears OR " YEAR_OF("end_date") " = :year) "
+        "GROUP BY author HAVING COUNT(*) >= 2"
     );
     q.bindValue(":allYears", year <= 0);
     q.bindValue(":year", year);
@@ -1529,7 +1360,16 @@ QVariantList DatabaseManager::topAuthors(int year)
         entry["avgRating"] = q.value("avg_rating").toDouble();
         result.append(entry);
     }
-    return result;
+    // Cut only once sorted: which of several equal authors is left out is a
+    // matter of their names.
+    sortByName(result, QStringLiteral("author"));
+    std::stable_sort(result.begin(), result.end(), [](const QVariant &a, const QVariant &b) {
+        const QVariantMap x = a.toMap(), y = b.toMap();
+        if (x.value("count") != y.value("count"))
+            return x.value("count").toInt() > y.value("count").toInt();
+        return x.value("avgRating").toDouble() > y.value("avgRating").toDouble();
+    });
+    return result.mid(0, 6);
 }
 
 // Every rating from 6 down to 1, including those never given; empty when nothing
@@ -1539,11 +1379,10 @@ QVariantList DatabaseManager::ratingDistribution(int year)
     QVariantList result;
     QSqlQuery q(m_db);
     q.prepare(
-        "SELECT r.rating, COUNT(b.id) AS count "
-        "FROM generate_series(1, 6) AS r(rating) "
-        "LEFT JOIN books b ON b.rating = r.rating AND b.status = 'read' "
-        "  AND (:allYears OR EXTRACT(YEAR FROM b.end_date) = :year) "
-        "GROUP BY r.rating ORDER BY r.rating DESC"
+        "SELECT rating, COUNT(*) AS count FROM books "
+        "WHERE status = 'read' AND rating IS NOT NULL "
+        "  AND (:allYears OR " YEAR_OF("end_date") " = :year) "
+        "GROUP BY rating"
     );
     q.bindValue(":allYears", year <= 0);
     q.bindValue(":year", year);
@@ -1552,15 +1391,15 @@ QVariantList DatabaseManager::ratingDistribution(int year)
         qWarning() << "ratingDistribution error:" << q.lastError().text();
         return result;
     }
-    int rated = 0;
-    while (q.next()) {
-        QVariantMap entry;
-        entry["rating"] = q.value("rating").toInt();
-        entry["count"]  = q.value("count").toInt();
-        rated += entry["count"].toInt();
-        result.append(entry);
-    }
-    return rated > 0 ? result : QVariantList();
+    QHash<int, int> counts;
+    while (q.next())
+        counts[q.value(0).toInt()] = q.value(1).toInt();
+    if (counts.isEmpty())
+        return result;
+
+    for (int rating = 6; rating >= 1; --rating)
+        result.append(QVariantMap{ { "rating", rating }, { "count", counts.value(rating) } });
+    return result;
 }
 
 QVariantList DatabaseManager::booksPerYear()
@@ -1569,10 +1408,10 @@ QVariantList DatabaseManager::booksPerYear()
     QSqlQuery q(m_db);
     q.prepare(
         "SELECT "
-        "  EXTRACT(YEAR FROM end_date)::INT AS year, "
+        "  " YEAR_OF("end_date") " AS year, "
         "  COUNT(*) AS count, "
         "  COALESCE(SUM(page_count), 0) AS total_pages, "
-        "  COALESCE(AVG(page_count), 0)::INT AS avg_pages, "
+        "  CAST(round(COALESCE(AVG(page_count), 0)) AS INTEGER) AS avg_pages, "
         "  COALESCE(AVG(NULLIF(rating, 0)), 0) AS avg_rating "
         "FROM books "
         "WHERE status = 'read' AND end_date IS NOT NULL "
@@ -1596,54 +1435,27 @@ QVariantList DatabaseManager::booksPerYear()
     return result;
 }
 
+// Always twelve entries, January to December.
 QVariantList DatabaseManager::booksPerMonthForYear(int year)
 {
-    QVariantList result;
     QSqlQuery q(m_db);
     q.prepare(
-        "SELECT m.month_num, COALESCE(b.count, 0) AS count "
-        "FROM generate_series(1, 12) AS m(month_num) "
-        "LEFT JOIN ("
-        "  SELECT EXTRACT(MONTH FROM end_date)::INT AS month_num, COUNT(*) AS count "
-        "  FROM books "
-        "  WHERE status = 'read' AND end_date IS NOT NULL "
-        "    AND EXTRACT(YEAR FROM end_date) = :year "
-        "  GROUP BY month_num"
-        ") b ON m.month_num = b.month_num "
-        "ORDER BY m.month_num"
+        "SELECT CAST(strftime('%m', end_date) AS INTEGER) AS month_num, COUNT(*) AS count "
+        "FROM books "
+        "WHERE status = 'read' AND " YEAR_OF("end_date") " = :year "
+        "GROUP BY month_num"
     );
     q.bindValue(":year", year);
 
-    if (!q.exec()) {
+    QHash<int, int> counts;
+    if (!q.exec())
         qWarning() << "booksPerMonthForYear error:" << q.lastError().text();
-        // Return 12 zero entries as fallback
-        for (int i = 1; i <= 12; ++i) {
-            QVariantMap entry;
-            entry["month"] = i;
-            entry["count"] = 0;
-            result.append(entry);
-        }
-        return result;
-    }
+    while (q.next())
+        counts[q.value(0).toInt()] = q.value(1).toInt();
 
-    while (q.next()) {
-        QVariantMap entry;
-        entry["month"] = q.value("month_num").toInt();
-        entry["count"] = q.value("count").toInt();
-        result.append(entry);
-    }
-
-    // Ensure exactly 12 entries
-    if (result.size() < 12) {
-        result.clear();
-        for (int i = 1; i <= 12; ++i) {
-            QVariantMap entry;
-            entry["month"] = i;
-            entry["count"] = 0;
-            result.append(entry);
-        }
-    }
-
+    QVariantList result;
+    for (int month = 1; month <= 12; ++month)
+        result.append(QVariantMap{ { "month", month }, { "count", counts.value(month) } });
     return result;
 }
 
@@ -1657,7 +1469,7 @@ QVariantMap DatabaseManager::statusDistribution(int year)
     QSqlQuery q(m_db);
     if (year > 0) {
         q.prepare("SELECT status, COUNT(*) AS count FROM books"
-                  " WHERE EXTRACT(YEAR FROM COALESCE(end_date, start_date)) = :year"
+                  " WHERE " YEAR_OF("COALESCE(end_date, start_date)") " = :year"
                   " GROUP BY status");
         q.bindValue(":year", year);
         q.exec();
@@ -1676,9 +1488,9 @@ QVariantList DatabaseManager::getAvailableYears()
     QSqlQuery q(m_db);
     q.prepare(
         "SELECT DISTINCT y FROM ("
-        "  SELECT EXTRACT(YEAR FROM start_date)::INT AS y FROM books WHERE start_date IS NOT NULL "
+        "  SELECT " YEAR_OF("start_date") " AS y FROM books WHERE start_date IS NOT NULL "
         "  UNION "
-        "  SELECT EXTRACT(YEAR FROM end_date)::INT AS y FROM books WHERE end_date IS NOT NULL"
+        "  SELECT " YEAR_OF("end_date") " AS y FROM books WHERE end_date IS NOT NULL"
         ") sub ORDER BY y DESC"
     );
 

@@ -1,5 +1,7 @@
 #include "bookcontroller.h"
 #include "../database/databasemanager.h"
+#include "../database/nameorder.h"
+#include "../database/transaction.h"
 
 #include <QFile>
 #include <QTextStream>
@@ -8,6 +10,9 @@
 #include <QSet>
 #include <QHash>
 #include <algorithm>
+
+using BookWorm::NameOrder;
+using BookWorm::Transaction;
 
 BookController::BookController(QObject *parent)
     : QObject(parent)
@@ -43,11 +48,22 @@ BookModel *BookController::abandonedModel() const { return m_abandonedModel; }
 
 void BookController::loadBooks()
 {
-    m_allBooks = DatabaseManager::instance().fetchAllBooks();
+    bool failed = false;
+    const QVector<Book> books = DatabaseManager::instance().fetchAllBooks(&failed);
+    // The list on show is better than an empty one that looks like a lost library.
+    if (failed)
+        return;
+    m_allBooks = books;
     applyFilters();
 }
 
-// PostgreSQL counts whole characters, QString counts UTF-16 units.
+void BookController::reload()
+{
+    m_lastDeleted = DeletedSnapshot{};
+    loadBooks();
+}
+
+// The database counts whole characters, QString counts UTF-16 units.
 static bool isLonger(const QString &text, int limit)
 {
     return text.toUcs4().size() > limit;
@@ -69,6 +85,10 @@ static QString textTooLong(const Book &book)
         if (isLonger(column.text, column.limit))
             return QString::fromLatin1(column.message);
     }
+    for (const QString &tag : book.tags) {
+        if (isLonger(tag, 128))
+            return QStringLiteral("A tag is too long (up to 128 characters)");
+    }
     return QString();
 }
 
@@ -79,20 +99,23 @@ QString BookController::saveBook(const QVariantMap &bookData, bool isNew)
     if (book.title.isEmpty() || book.author.isEmpty())
         return QStringLiteral("Title and author are required");
 
+    book.tags.removeDuplicates();   // m_allBooks shows these, not what is stored.
     const QString tooLong = textTooLong(book);
     if (!tooLong.isEmpty())
         return tooLong;
 
     DatabaseManager &db = DatabaseManager::instance();
+    // The book and its tags are one save.
+    Transaction transaction(db.database());
 
     if (isNew) {
-        const int newId = db.insertBook(book);
+        const int newId = transaction ? db.insertBook(book) : -1;
         if (newId < 0)
             return QStringLiteral("Failed to add book");
 
         book.id = newId;
-        if (!book.tags.isEmpty())
-            db.syncTagsForBook(newId, book.tags);
+        if (!db.syncTagsForBook(newId, book.tags) || !transaction.commit())
+            return QStringLiteral("Failed to add book");
 
         m_allBooks.prepend(book);
         applyFilters();
@@ -101,10 +124,11 @@ QString BookController::saveBook(const QVariantMap &bookData, bool isNew)
     }
 
     bool found = true;
-    if (!db.updateBook(book, &found))
+    if (!transaction || !db.updateBook(book, &found))
         return found ? QStringLiteral("Failed to update book") : QStringLiteral("Book not found");
 
-    db.syncTagsForBook(book.id, book.tags);
+    if (!db.syncTagsForBook(book.id, book.tags) || !transaction.commit())
+        return QStringLiteral("Failed to update book");
     updateCachedBook(book);
     return QString();
 }
@@ -163,32 +187,32 @@ bool BookController::undoDelete()
     // Re-insert the book. It gets a fresh id (the old one is gone); children are
     // relinked to that new id below.
     Book book = m_lastDeleted.book;
-    const int newId = db.insertBook(book);
-    if (newId < 0) {
-        emit errorOccurred("Failed to restore book");
-        return false;
-    }
+    Transaction transaction(db.database());
+    const int newId = transaction ? db.insertBook(book) : -1;
     book.id = newId;
-
-    if (!book.tags.isEmpty())
-        db.syncTagsForBook(newId, book.tags);
+    bool ok = newId > 0 && db.syncTagsForBook(newId, book.tags);
 
     for (const QVariant &v : std::as_const(m_lastDeleted.quotes)) {
         const QVariantMap q = v.toMap();
-        db.addQuote(newId, q.value("quote").toString(), q.value("page").toInt());
+        ok = ok && db.addQuote(newId, q.value("quote").toString(), q.value("page").toInt());
     }
     for (const QVariant &v : std::as_const(m_lastDeleted.highlights)) {
         const QVariantMap h = v.toMap();
-        db.addHighlight(newId, h.value("title").toString(),
-                        h.value("page").toInt(), h.value("note").toString());
+        ok = ok && db.addHighlight(newId, h.value("title").toString(),
+                                   h.value("page").toInt(), h.value("note").toString());
     }
     for (const QVariant &v : std::as_const(m_lastDeleted.sessions)) {
         const QVariantMap s = v.toMap();
-        db.restoreSession(newId, s.value("date").toDate(),
-                          s.value("pageStart").toInt(), s.value("pageEnd").toInt(),
-                          s.value("source").toString());
+        ok = ok && db.restoreSession(newId, s.value("date").toDate(),
+                                     s.value("pageStart").toInt(), s.value("pageEnd").toInt(),
+                                     s.value("source").toString());
     }
 
+    // All of it or nothing, and then the snapshot stays for another try.
+    if (!ok || !transaction.commit()) {
+        emit errorOccurred("Failed to restore book");
+        return false;
+    }
     m_lastDeleted = DeletedSnapshot{};  // single-level undo — consume the snapshot
 
     m_allBooks.prepend(book);
@@ -230,14 +254,18 @@ bool BookController::updateReadingProgress(int bookId, int newCurrentPage)
     const int previousPage = book.currentPage;
     book.currentPage = newCurrentPage;
 
-    if (!DatabaseManager::instance().updateBook(book)) {
+    DatabaseManager &db = DatabaseManager::instance();
+    Transaction transaction(db.database());
+    bool saved = transaction && db.updateBook(book);
+    if (saved) {
+        // Skipped automatically when the page did not advance.
+        db.recordSession(bookId, previousPage, newCurrentPage, QStringLiteral("manual"));
+        saved = transaction.commit();
+    }
+    if (!saved) {
         emit errorOccurred("Failed to update progress");
         return false;
     }
-
-    // Skipped automatically when the page did not advance.
-    DatabaseManager::instance().recordSession(bookId, previousPage, newCurrentPage,
-                                              QStringLiteral("manual"));
 
     updateCachedBook(book);
     return true;
@@ -271,13 +299,16 @@ QString BookController::markAsRead(int bookId, int rating, const QString &review
     if (!trimmedReview.isEmpty())
         book.review = trimmedReview;
 
+    DatabaseManager &db = DatabaseManager::instance();
+    Transaction transaction(db.database());
     bool found = true;
-    if (!DatabaseManager::instance().updateBook(book, &found))
+    if (!transaction || !db.updateBook(book, &found))
         return found ? QStringLiteral("Failed to update book") : QStringLiteral("Book not found");
 
     // Closing session, tagged separately so it does not distort pace averages.
-    DatabaseManager::instance().recordSession(bookId, previousPage, book.currentPage,
-                                              QStringLiteral("completion"));
+    db.recordSession(bookId, previousPage, book.currentPage, QStringLiteral("completion"));
+    if (!transaction.commit())
+        return QStringLiteral("Failed to update book");
 
     updateCachedBook(book);
     return QString();
@@ -456,7 +487,7 @@ QStringList BookController::getAllGenres()
             genres.append(book.genre);
         }
     }
-    genres.sort();
+    std::sort(genres.begin(), genres.end(), NameOrder());
     return genres;
 }
 
@@ -470,7 +501,7 @@ QStringList BookController::getAllSeries()
             seriesList.append(book.series);
         }
     }
-    seriesList.sort();
+    std::sort(seriesList.begin(), seriesList.end(), NameOrder());
     return seriesList;
 }
 
@@ -484,7 +515,7 @@ QStringList BookController::getAllAuthors()
             authors.append(book.author);
         }
     }
-    authors.sort();
+    std::sort(authors.begin(), authors.end(), NameOrder());
     return authors;
 }
 
@@ -498,7 +529,7 @@ QStringList BookController::getAllPublishers()
             publishers.append(book.publisher);
         }
     }
-    publishers.sort();
+    std::sort(publishers.begin(), publishers.end(), NameOrder());
     return publishers;
 }
 
@@ -514,7 +545,7 @@ QStringList BookController::getSeriesForAuthor(const QString &author)
             seriesList.append(book.series);
         }
     }
-    seriesList.sort();
+    std::sort(seriesList.begin(), seriesList.end(), NameOrder());
     return seriesList;
 }
 
@@ -586,7 +617,7 @@ QStringList BookController::getDefaultGenres()
     }
 
     QStringList result(all.begin(), all.end());
-    result.sort();
+    std::sort(result.begin(), result.end(), NameOrder());
     return result;
 }
 
@@ -928,6 +959,14 @@ bool BookController::exportToCsv(const QString &filePath)
     if (path.startsWith("file://"))
         path = QUrl(path).toLocalFile();
 
+    // Before the file is opened, which empties it.
+    bool failed = false;
+    const auto allBooks = DatabaseManager::instance().fetchAllBooks(&failed);
+    if (failed) {
+        emit errorOccurred("Export failed: the library cannot be read");
+        return false;
+    }
+
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         emit errorOccurred("Export failed: cannot write to the chosen file");
@@ -940,7 +979,6 @@ bool BookController::exportToCsv(const QString &filePath)
     out << "title,author,genre,page_count,start_date,end_date,rating,status,"
            "notes,isbn,publisher,publication_year,language,item_type,is_non_fiction,audio_mode,current_page,tags,is_priority\n";
 
-    const auto allBooks = DatabaseManager::instance().fetchAllBooks();
     for (const Book &book : allBooks) {
         out << escapeCsvField(book.title) << ','
             << escapeCsvField(book.author) << ','
@@ -1073,6 +1111,15 @@ int BookController::exportAllNotesToMarkdown(const QString &filePath)
     if (path.startsWith("file://"))
         path = QUrl(path).toLocalFile();
 
+    DatabaseManager &db = DatabaseManager::instance();
+    // Before the file is opened, which empties it.
+    bool failed = false;
+    const auto allBooks = db.fetchAllBooks(&failed);
+    if (failed) {
+        emit errorOccurred("Export failed: the library cannot be read");
+        return -1;
+    }
+
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         emit errorOccurred("Export failed: cannot write to the chosen file");
@@ -1082,8 +1129,6 @@ int BookController::exportAllNotesToMarkdown(const QString &filePath)
     QTextStream out(&file);
     out << QStringLiteral("# Reading notes\n\n");
 
-    DatabaseManager &db = DatabaseManager::instance();
-    const auto allBooks = db.fetchAllBooks();
     int written = 0;
     for (const Book &book : allBooks) {
         const QString md = buildBookMarkdown(book,
@@ -1120,6 +1165,13 @@ int BookController::importFromCsv(const QString &filePath)
 
     int imported = 0;
     auto &db = DatabaseManager::instance();
+    // One transaction, so the disk is written once rather than once a book. A
+    // book that is refused is only left out; any other error stops the import.
+    Transaction transaction(db.database());
+    if (!transaction) {
+        emit errorOccurred("Import failed: the library cannot be written");
+        return -1;
+    }
 
     while (!in.atEnd()) {
         const QString line = in.readLine().trimmed();
@@ -1176,15 +1228,23 @@ int BookController::importFromCsv(const QString &filePath)
         if (book.status.isEmpty())
             book.status = QStringLiteral("planned");
 
-        int newId = db.insertBook(book);
-        if (newId > 0) {
-            if (!book.tags.isEmpty())
-                db.syncTagsForBook(newId, book.tags);
+        bool refused = false;
+        Transaction row(db.database());
+        const int newId = row ? db.insertBook(book, &refused) : -1;
+        if (newId > 0 && db.syncTagsForBook(newId, book.tags, &refused) && row.commit()) {
             ++imported;
+        } else if (!refused) {
+            emit errorOccurred("Import failed: the library cannot be written");
+            return -1;
         }
     }
 
     file.close();
+
+    if (!transaction.commit()) {
+        emit errorOccurred("Import failed: the library cannot be written");
+        return -1;
+    }
 
     if (imported > 0) {
         loadBooks();
@@ -1305,8 +1365,9 @@ static QDate effectiveDate(const Book &book)
 
 void BookController::sortBooks(QVector<Book> &books)
 {
+    const NameOrder names;
     if (m_sortMode == QStringLiteral("default")) {
-        std::stable_sort(books.begin(), books.end(), [this](const Book &a, const Book &b) {
+        std::stable_sort(books.begin(), books.end(), [this, &names](const Book &a, const Book &b) {
             // Priority hoisting applies to the default sort only. The other modes are
             // orderings the user asked for explicitly, so they deliberately ignore isPriority.
             if (m_priorityEnabled && a.isPriority != b.isPriority)
@@ -1326,23 +1387,23 @@ void BookController::sortBooks(QVector<Book> &books)
             QDate db = effectiveDate(b);
             if (da != db) return da > db;
 
-            return a.author.toLower() < b.author.toLower();
+            return names(a.author, b.author);
         });
     } else if (m_sortMode == QStringLiteral("title_asc")) {
-        std::stable_sort(books.begin(), books.end(), [](const Book &a, const Book &b) {
-            return a.title.toLower() < b.title.toLower();
+        std::stable_sort(books.begin(), books.end(), [&names](const Book &a, const Book &b) {
+            return names(a.title, b.title);
         });
     } else if (m_sortMode == QStringLiteral("title_desc")) {
-        std::stable_sort(books.begin(), books.end(), [](const Book &a, const Book &b) {
-            return a.title.toLower() > b.title.toLower();
+        std::stable_sort(books.begin(), books.end(), [&names](const Book &a, const Book &b) {
+            return names(b.title, a.title);
         });
     } else if (m_sortMode == QStringLiteral("author_asc")) {
-        std::stable_sort(books.begin(), books.end(), [](const Book &a, const Book &b) {
-            return a.author.toLower() < b.author.toLower();
+        std::stable_sort(books.begin(), books.end(), [&names](const Book &a, const Book &b) {
+            return names(a.author, b.author);
         });
     } else if (m_sortMode == QStringLiteral("author_desc")) {
-        std::stable_sort(books.begin(), books.end(), [](const Book &a, const Book &b) {
-            return a.author.toLower() > b.author.toLower();
+        std::stable_sort(books.begin(), books.end(), [&names](const Book &a, const Book &b) {
+            return names(b.author, a.author);
         });
     } else if (m_sortMode == QStringLiteral("rating_desc")) {
         std::stable_sort(books.begin(), books.end(), [](const Book &a, const Book &b) {

@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/C++17-00599C?style=for-the-badge&logo=cplusplus&logoColor=white"/>
   <img src="https://img.shields.io/badge/QML-41CD52?style=for-the-badge&logo=qt&logoColor=white"/>
   <img src="https://img.shields.io/badge/Qt_6.10-41CD52?style=for-the-badge&logo=qt&logoColor=white"/>
-  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white"/>
+  <img src="https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white"/>
   <img src="https://img.shields.io/badge/CMake-064F8C?style=for-the-badge&logo=cmake&logoColor=white"/>
   <img src="https://img.shields.io/badge/macOS-000000?style=for-the-badge&logo=apple&logoColor=white"/>
 </p>
@@ -16,28 +16,32 @@
 ## Description
 
 BookWorm tracks a personal library: what you are reading, what you have read,
-and what is next. It is a **Qt 6 (C++/QML) macOS application** backed by
-PostgreSQL — and, if you want it, a small server of your own and an iPhone app
-that moves the page count from wherever you happen to be reading.
+and what is next. It is a **Qt 6 (C++/QML) macOS application** that keeps
+the library in one file on your Mac — and, if you want it, a small server of your
+own and an iPhone app that moves the page count from wherever you happen to be
+reading.
 
 The desktop application is the product. The other two parts are optional and
-exist only so a second device can exist; with sync switched off, BookWorm never
-touches the network and never mentions that it could.
+exist only so a second device can exist; with sync switched off, BookWorm uses
+the network only when you look a book up in an open catalogue.
 
-**Keywords:** *book tracker, reading list, Qt6, QML, PostgreSQL, desktop app, self-hosted sync, iOS*.
+**Keywords:** *book tracker, reading list, Qt6, QML, SQLite, desktop app, self-hosted sync, iOS*.
 
 ## Install — pick one
 
 | | **Desktop only** | **Full environment** |
 | --- | --- | --- |
 | You get | The complete application on one Mac | The same, plus your own server and the iPhone app, syncing both ways |
-| Needs | Homebrew, Qt, PostgreSQL | The above, plus a VPS (or a local Node) and Xcode |
-| Network | None. Ever. | Your server, over TLS |
+| Needs | Homebrew and Qt, to build it | The above, plus a VPS (or a local Node) and Xcode |
+| Network | Only to look a book up in open catalogues | Your server, over TLS |
 | Time | ~15 min | ~1 h |
 | Guide | **[INSTALL-DESKTOP.md](docs/INSTALL-DESKTOP.md)** | **[INSTALL-FULL.md](docs/INSTALL-FULL.md)** |
 
 Starting with the desktop and adding the rest later costs nothing — the full
 guide begins from exactly that state.
+
+**Coming from version 1.9 or earlier?** Make a backup there before you replace
+the application: [Moving from version 1.9](docs/INSTALL-DESKTOP.md#4-moving-from-version-19-or-earlier).
 
 ## Documentation
 
@@ -45,7 +49,7 @@ guide begins from exactly that state.
 | --- | --- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the three parts fit together, and the eight rules that keep them honest |
 | [docs/API.md](docs/API.md) | The HTTP contract, written so a client can be built without reading the server |
-| [docs/INSTALL-DESKTOP.md](docs/INSTALL-DESKTOP.md) | Desktop install, and the Qt PostgreSQL driver step that is easy to miss |
+| [docs/INSTALL-DESKTOP.md](docs/INSTALL-DESKTOP.md) | Desktop install, moving from version 1.9, backups, and what to do when the library does not open |
 | [docs/achievements.md](docs/achievements.md) | Every achievement, its rule and its target — generated from the catalogue, so it cannot drift |
 | [docs/INSTALL-FULL.md](docs/INSTALL-FULL.md) | Server, sync and the iPhone app |
 | [server/deploy/RUNBOOK.md](server/deploy/RUNBOOK.md) | Provisioning, upgrading and operating the VPS |
@@ -73,12 +77,13 @@ guide begins from exactly that state.
 
 **Backup**
 
-- One ZIP holding a full database dump, every cover image and a manifest, verified before it is written and produced through a temporary file so a failed run cannot destroy the last good one. Manual, or on an interval, with a reminder when there has been none for two weeks.
-- Restore trial-loads the archive into a scratch database first, shows the book count on both sides, takes a safety backup of what it is about to replace, and asks you to type `RESTORE`.
+- One ZIP holding a copy of the library, every cover image and a manifest, read back and compared before it is written and produced through a temporary file so a failed run cannot destroy the last good one. Manual, or on an interval, with a reminder when there has been none for two weeks.
+- Restore checks the whole archive first, shows the book count on both sides, takes a safety backup of what it is about to replace, and asks you to type `RESTORE`. It replaces everything or nothing.
+- Backups made by version 1.9 and earlier can still be restored.
 
 **A standalone application**
 
-- `desktop/tools/package-app.sh` builds a `BookWorm.app` and a DMG with Qt inside, so a Homebrew upgrade cannot stop it from opening. PostgreSQL is still needed.
+- `desktop/tools/package-app.sh` builds a `BookWorm.app` and a DMG with Qt inside, so it needs neither Homebrew nor a database server to run.
 
 **Sync** *(optional)*
 
@@ -106,9 +111,9 @@ guide begins from exactly that state.
 | **Language** | C++17 + QML |
 | **Framework** | Qt 6.10+ (Homebrew) |
 | **Qt Modules** | Core, Sql, Qml, Quick, QuickControls2, Charts, ChartsQml, Widgets |
-| **Database** | PostgreSQL 16+ |
+| **Library** | One SQLite file, through the SQLite of macOS |
 | **Build system** | CMake 3.21+ |
-| **Platform** | macOS (Apple Silicon / Intel) |
+| **Platform** | macOS. The packaged application: Apple silicon only |
 | **Server** *(optional)* | Node 24 + Fastify, PostgreSQL 16, Caddy |
 | **iPhone** *(optional)* | Swift 6 + SwiftUI, iOS 17+, no third-party packages |
 | **Theme** | Material Dark / Light |
@@ -116,18 +121,19 @@ guide begins from exactly that state.
 ### Architecture
 
 ```
-User --> QML Signal --> BookController (Q_INVOKABLE) --> DatabaseManager --> PostgreSQL
+User --> QML Signal --> BookController (Q_INVOKABLE) --> DatabaseManager --> library.sqlite
                                                      |
                                        BookModel::setBooks() --> QML bindings --> UI
 ```
 
-- **DatabaseManager** — Singleton. PostgreSQL connection, schema init with idempotent migrations, all CRUD operations.
+- **Library** — The file itself: where it is, how it is opened, its schema and the version of it.
+- **DatabaseManager** — Singleton. The one connection, all CRUD operations.
 - **Book** — Plain struct (25 fields), serialization via `toVariantMap()` / `fromVariantMap()`.
 - **BookModel** — `QAbstractListModel` with 23 roles, registered as `QML_ELEMENT`.
 - **BookController** — QML bridge: filtering, search, CSV import/export, tag/quote/challenge management.
 - **StatisticsProvider** — Computes reading stats exposed as QML properties.
 - **SyncManager** — Everything network, and nothing at all until sync is configured.
-- **BackupManager** — ZIP backup and verified restore.
+- **BackupManager** — ZIP backup and verified restore, of old archives too.
 - **Theme.qml** — Singleton managing colors, fonts, spacing, and translations via `tr()`.
 
 A fuller account of the whole system — including how the desktop and the phone
@@ -146,13 +152,14 @@ BookWorm/
 ├── desktop/                          Qt6 C++/QML application — CMake
 │   ├── qml/                          Main window, theme, components
 │   ├── src/
-│   │   ├── database/                 Singleton PostgreSQL manager
+│   │   ├── database/                 The library file, all queries
 │   │   ├── models/                   Book struct, QAbstractListModel
 │   │   ├── controllers/              QML bridge
 │   │   ├── statistics/               Stats queries
 │   │   ├── sync/                     API client, sync manager, Keychain
 │   │   └── backup/                   ZIP backup and restore
-│   └── sql/init.sql                  Reference schema
+│   ├── tests/                        QML and C++ tests
+│   └── tools/                        Packaging, and the check of a package
 ├── server/                           Node + Fastify API — npm
 │   ├── src/                          auth, books, collections, covers, sync
 │   ├── migrations/                   node-pg-migrate

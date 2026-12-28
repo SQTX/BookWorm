@@ -12,7 +12,7 @@ Item {
 
     Component {
         id: stripComponent
-        BackupReminder { width: 800; libraryHasBooks: true; canBackUp: true }
+        BackupReminder { width: 800; libraryHasBooks: true }
     }
 
     TestCase {
@@ -71,11 +71,6 @@ Item {
             compare(backUp.count, 1);
             compare(settings.count, 1);
             compare(strip.visible, true);  // only a finished backup hides it
-        }
-
-        function test_cannot_back_up_without_pg_dump() {
-            make({ lastRun: "", canBackUp: false });
-            compare(part("backUp").enabledState, false);
         }
 
         function test_polish() {

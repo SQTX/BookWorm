@@ -34,6 +34,11 @@ qt_add_executable(BookWorm
     src/main.cpp
     src/database/databasemanager.h
     src/database/databasemanager.cpp
+    src/database/library.h
+    src/database/library.cpp
+    src/database/nameorder.h
+    src/database/nameorder.cpp
+    src/database/transaction.h
     src/models/book.h
     src/models/book.cpp
     src/models/bookmodel.h
@@ -48,10 +53,14 @@ qt_add_executable(BookWorm
     src/sync/syncrepository.cpp
     src/sync/syncmanager.h
     src/sync/syncmanager.cpp
+    src/sync/firststart.h
     src/sync/apiclient.h
     src/sync/apiclient.cpp
     src/backup/backupmanager.h
     src/backup/backupmanager.cpp
+    src/backup/followrestores.h
+    src/backup/dumpimporter.h
+    src/backup/dumpimporter.cpp
     src/achievements/achievementcatalog.h
     src/achievements/achievementcatalog.cpp
     src/achievements/achievementmanager.h
@@ -81,6 +90,7 @@ qt_add_qml_module(BookWorm
         qml/components/BookCard.qml
         qml/components/BookContextMenu.qml
         qml/components/BackupReminder.qml
+        qml/components/WelcomeDialog.qml
         qml/components/UpdatePageDialog.qml
         qml/components/BookForm.qml
         qml/components/BookLookupBar.qml
@@ -121,10 +131,12 @@ qt_add_qml_module(BookWorm
         qml/components/common/FormField.qml
         qml/components/common/FormInput.qml
         qml/components/common/FormSelect.qml
+        qml/components/common/FilterSelect.qml
         qml/components/common/SuggestInput.qml
         qml/components/common/WheelScroll.qml
         qml/components/common/SectionLabel.qml
         qml/components/common/AppButton.qml
+        qml/components/common/AppDialog.qml
         qml/components/common/Chip.qml
         qml/components/common/IconButton.qml
         qml/components/common/PageHeader.qml

@@ -164,7 +164,7 @@ Item {
             save();
             compare(page.attempts.length, 0);
             compare(field(d.tag).text.length, d.limit + 1);   // nothing is cut off
-            // Counted as PostgreSQL does: the emoji is one character.
+            // Counted as the database does: the emoji is one character.
             field(d.tag).text = "x".repeat(d.limit - 1) + "\u{1F600}";
             compare(field("problem").text, "");
             save();

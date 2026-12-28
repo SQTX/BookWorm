@@ -39,6 +39,36 @@ ApplicationWindow {
         currentPage = index;
         stackView.replace(null, component);
     }
+
+    // A window that is open over the page, such as a book form or the tags. It is
+    // about the library on show, and saves by the numbers of that one. Popups are
+    // not items; they are among what an item holds. Settings do not count.
+    function openWindow() {
+        function within(held) {
+            for (var i = 0; i < held.length; ++i) {
+                var one = held[i];
+                if (!one || one === settingsDialog)
+                    continue;
+                if (one.modal !== undefined && one.opened !== undefined) {
+                    if (one.modal && one.visible)
+                        return one;
+                } else if (one.data && !(one.delegate && one.contentItem)) {   // Not every card.
+                    var hit = within(one.data);
+                    if (hit)
+                        return hit;
+                }
+            }
+            return null;
+        }
+        return within(contentData);
+    }
+    // Says so when there is one.
+    function noWindowOpen() {
+        if (!openWindow())
+            return true;
+        csvToast.show(Theme.tr("Close the open window first."));
+        return false;
+    }
     onClosing: close => close.accepted = mayLeavePage()
 
     // Persistence for settings.
@@ -98,7 +128,7 @@ ApplicationWindow {
 
     function runAutomaticBackup() {
         var folder = root.backupFolder.toString().replace("file://", "");
-        var stamp = new Date().toISOString().substring(0, 10);
+        var stamp = Qt.formatDate(new Date(), "yyyy-MM-dd");
         var path = folder + "/bookworm-" + stamp + ".zip";
         backupManager.backupTo(path);
     }
@@ -107,9 +137,16 @@ ApplicationWindow {
         Theme.setTheme(root.appStyle);
         Theme.language = root.appLanguage;
 
-        // Read before any filter can apply: an empty search result is not an
-        // empty library.
-        root.libraryHasBooks = bookController.model.count > 0;
+        root.lookForBooks();
+
+        // An archive of the empty library would only look like a backup.
+        if (!firstStart.chosen) {
+            // The last start loaded a backup, and could not save the choice.
+            if (firstStart.holdsBooks())
+                welcomeDialog.problem = welcomeDialog._loaded;
+            welcomeDialog.open();
+            return;
+        }
 
         // Runs to completion before the window is drawn, so the reminder already
         // knows how it went.
@@ -117,9 +154,24 @@ ApplicationWindow {
             runAutomaticBackup();
     }
 
+    // The library itself is asked: the model holds what the filters leave, and an
+    // empty search result is not an empty library.
+    function lookForBooks() { libraryHasBooks = firstStart.holdsBooks(); }
+    Connections {
+        target: bookController
+        function onBooksChanged() { root.lookForBooks(); }
+    }
+    // Books from a backup or from the server only show here.
+    Connections {
+        target: bookController.model
+        function onCountChanged() { root.lookForBooks(); }
+    }
+
     onAppLanguageChanged: Theme.language = root.appLanguage
 
     // ── Native macOS Menu Bar ──
+    // It works past a modal dialog, so what needs a library waits for one here, and
+    // Settings, with the restore, wait until no other window is open.
     Platform.MenuBar {
         Platform.Menu {
             title: "BookWorm"
@@ -133,7 +185,8 @@ ApplicationWindow {
             Platform.MenuItem {
                 text: Theme.tr("Settings") + "…"
                 shortcut: "Ctrl+,"
-                onTriggered: settingsDialog.open()
+                enabled: firstStart.chosen
+                onTriggered: if (root.noWindowOpen()) settingsDialog.open()
             }
             Platform.MenuSeparator {}
             Platform.MenuItem {
@@ -145,14 +198,17 @@ ApplicationWindow {
             title: Theme.tr("File")
             Platform.MenuItem {
                 text: Theme.tr("Import CSV")
+                enabled: firstStart.chosen
                 onTriggered: importDialog.open()
             }
             Platform.MenuItem {
                 text: Theme.tr("Export CSV")
+                enabled: firstStart.chosen
                 onTriggered: exportDialog.open()
             }
             Platform.MenuItem {
                 text: Theme.tr("Export notes (Markdown)")
+                enabled: firstStart.chosen
                 onTriggered: exportNotesDialog.open()
             }
         }
@@ -267,12 +323,10 @@ ApplicationWindow {
 
             Item { Layout.preferredHeight: Theme.spacingXL }
 
-            Button {
+            AppButton {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.bottomMargin: Theme.spacingLarge
-                text: "OK"
-                flat: true
-                Material.foreground: Theme.primary
+                Layout.bottomMargin: Theme.spacingXL
+                text: Theme.tr("Close")
                 onClicked: aboutDialog.close()
             }
         }
@@ -281,6 +335,8 @@ ApplicationWindow {
     RowLayout {
         anchors.fill: parent
         spacing: 0
+        // The dialog of the first start stops the mouse only; this stops the keyboard.
+        enabled: firstStart.chosen
 
         // Sidebar
         Rectangle {
@@ -565,8 +621,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.margins: Theme.pageMargin
                 Layout.bottomMargin: 0
-                libraryHasBooks: root.libraryHasBooks
-                canBackUp: backupManager.pgDumpPath() !== ""
+                libraryHasBooks: root.libraryHasBooks && firstStart.chosen
                 lastRun: root.backupLastRun
                 automatic: root.backupAutomatic && root.backupFolder !== ""
                 intervalValue: root.backupIntervalValue
@@ -580,6 +635,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 initialItem: bookListComponent
+                // The overlay stops the mouse only; this stops the keyboard.
+                enabled: !restoreOverlay.visible
 
                 pushEnter: Transition {
                     PropertyAnimation { property: "opacity"; from: 0; to: 1; duration: 200 }
@@ -712,8 +769,10 @@ ApplicationWindow {
 
         onChooseBackupFolderRequested: backupFolderDialog.open()
         onBackupRequested: backupSaveDialog.open()
-        onRestoreRequested: restoreOpenDialog.open()
-        onResetRequested: resetConfirmDialog.open()
+        // Settings may also have come up by themselves, with the question of the
+        // first exchange.
+        onRestoreRequested: if (root.noWindowOpen()) restoreOpenDialog.open()
+        onResetRequested: if (root.noWindowOpen()) resetConfirmDialog.open()
         onExportCsvRequested: exportDialog.open()
         onImportCsvRequested: importDialog.open()
         onExportNotesRequested: exportNotesDialog.open()
@@ -1063,75 +1122,17 @@ ApplicationWindow {
     }
 
     // ── Reset confirmation dialog ──
-    Dialog {
+    AppDialog {
         id: resetConfirmDialog
-        title: ""
-        modal: true
-        standardButtons: Dialog.NoButton
-        anchors.centerIn: parent
-        width: Math.min(400, parent.width - 48)
-        padding: 0
+        title: Theme.tr("Reset Data")
+        text: Theme.tr("Are you sure you want to delete all data? This action cannot be undone.")
+        acceptText: Theme.tr("Reset")
+        destructive: true
 
-        Material.theme: Theme.isDark ? Material.Dark : Material.Light
-        Material.accent: Theme.primary
-
-        background: Panel {
-            radius: Theme.radiusLarge
-            elevated: true
-        }
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 0
-
-            Text {
-                Layout.topMargin: Theme.spacingLarge
-                Layout.leftMargin: Theme.spacingXL
-                text: Theme.tr("Reset Data")
-                color: Theme.dangerHover
-                font.pixelSize: Theme.fontSizeTitle
-                font.bold: true
-            }
-
-            Rectangle { Layout.fillWidth: true; Layout.topMargin: Theme.spacingMedium; height: 1; color: Theme.divider }
-
-            Text {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingXL
-                text: Theme.tr("Are you sure you want to delete all data? This action cannot be undone.")
-                color: Theme.textOnSurface
-                font.pixelSize: Theme.fontSizeMedium
-                wrapMode: Text.Wrap
-            }
-
-            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.divider }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingLarge
-                spacing: Theme.spacingMedium
-
-                Item { Layout.fillWidth: true }
-
-                Button {
-                    text: Theme.tr("Cancel")
-                    flat: true
-                    Material.foreground: Theme.textSecondary
-                    onClicked: resetConfirmDialog.reject()
-                }
-
-                Button {
-                    text: "OK"
-                    Material.background: Theme.danger
-                    Material.foreground: Theme.dangerText
-                    onClicked: {
-                        bookController.resetAllData();
-                        bookController.loadBooks();
-                        resetConfirmDialog.close();
-                        csvToast.show(Theme.tr("All data has been reset"));
-                    }
-                }
-            }
+        onAccepted: {
+            bookController.resetAllData();
+            bookController.loadBooks();
+            csvToast.show(Theme.tr("All data has been reset"));
         }
     }
 
@@ -1226,9 +1227,16 @@ ApplicationWindow {
                        : StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
 
         onAccepted: {
+            if (!firstStart.chosen) {
+                welcomeDialog.busy = true;
+                welcomeDialog.archivePath = selectedFile;
+                archiveInspectTimer.start();
+                return;
+            }
             var info = backupManager.inspectArchive(selectedFile);
             if (!info.valid) {
-                csvToast.show(info.error);
+                restoreFailureDialog.message = info.error;
+                restoreFailureDialog.open();
                 return;
             }
             restoreConfirmDialog.archivePath = selectedFile;
@@ -1238,143 +1246,113 @@ ApplicationWindow {
     }
 
     // ── Restore confirmation dialog ──
-    Dialog {
+    AppDialog {
         id: restoreConfirmDialog
-        title: ""
-        modal: true
-        standardButtons: Dialog.NoButton
         closePolicy: Dialog.NoAutoClose
-        anchors.centerIn: parent
-        width: Math.min(440, parent.width - 48)
-        padding: 0
+        width: 480
 
-        // Declared here on the Dialog root — properties nested inside the layout
-        // below are unreachable from these handlers, the way BookForm.qml learned.
         property string archivePath: ""
         property int archiveBooks: 0
         property string confirmText: ""
 
+        title: Theme.tr("Restore replaces everything")
+        text: Theme.tr("Every book currently in your library will be permanently replaced by the contents of this archive. This action cannot be undone.")
+        acceptText: Theme.tr("Restore from Backup")
+        acceptEnabled: confirmText === Theme.tr("RESTORE")
+        destructive: true
+
         onOpened: confirmText = ""
         onRejected: confirmText = ""
-
-        Material.theme: Theme.isDark ? Material.Dark : Material.Light
-        Material.accent: Theme.primary
-
-        background: Panel {
-            radius: Theme.radiusLarge
-            elevated: true
+        onAccepted: {
+            // Text still being typed belongs to the present library, and
+            // to its safety backup.
+            if (!root.mayLeavePage()) {
+                csvToast.show(Theme.tr("The restore was not started: the text on this page could not be saved."), 5000);
+                return;
+            }
+            // Show the overlay, then yield to the event loop before making
+            // the blocking restoreFrom() call — setting visible: true and
+            // calling restoreFrom() on the same line would never paint,
+            // because the event loop never runs between them. The 50ms
+            // delay gives the (separate) render thread a chance to actually
+            // draw and present the frame before the GUI thread freezes for
+            // the duration of the restore.
+            restoreOverlay.visible = true;
+            restoreStartTimer.pendingPath = archivePath;
+            restoreStartTimer.start();
         }
 
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 0
+        Text {
+            objectName: "syncWarning"
+            Layout.fillWidth: true
+            visible: syncManager.enabled
+            text: Theme.tr("Sync is on. The next exchange brings back what the server knows: books deleted since this backup can disappear again, and later edits return. To go back in time, cancel and disconnect first: Settings → Sync → Disconnect.")
+            color: Theme.dangerHover
+            font.pixelSize: Theme.fontSizeMedium
+            wrapMode: Text.Wrap
+        }
 
-            Text {
-                Layout.topMargin: Theme.spacingLarge
-                Layout.leftMargin: Theme.spacingXL
-                text: Theme.tr("Restore replaces everything")
-                color: Theme.dangerHover
-                font.pixelSize: Theme.fontSizeTitle
-                font.bold: true
+        Text {
+            Layout.fillWidth: true
+            text: Theme.tr("Books now") + ": " + bookController.model.count + "\n"
+                  + Theme.tr("Books in archive") + ": " + restoreConfirmDialog.archiveBooks
+            color: Theme.textSecondary
+            font.pixelSize: Theme.fontSizeSmall
+        }
+
+        Text {
+            Layout.fillWidth: true
+            text: Theme.tr("Safety backup will be written to") + ": " + backupManager.safetyBackupDir()
+            color: Theme.textSecondary
+            font.pixelSize: Theme.fontSizeSmall
+            wrapMode: Text.Wrap
+        }
+
+        FormField {
+            Layout.topMargin: Theme.spacingSmall
+            label: Theme.tr("Type %1 to confirm").replace("%1", Theme.tr("RESTORE"))
+            FormInput {
+                text: restoreConfirmDialog.confirmText
+                onTextChanged: restoreConfirmDialog.confirmText = text
             }
+        }
+    }
 
-            Rectangle { Layout.fillWidth: true; Layout.topMargin: Theme.spacingMedium; height: 1; color: Theme.divider }
+    // ── First start ──
+    WelcomeDialog {
+        id: welcomeDialog
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingXL
-                spacing: Theme.spacingSmall
+        property url archivePath
+        readonly property string _loaded: Theme.tr("The backup was loaded, and only your choice could not be saved. Press “Start a new library” to try again: the loaded books stay.")
 
-                Text {
-                    Layout.fillWidth: true
-                    text: Theme.tr("Every book currently in your library will be permanently replaced by the contents of this archive. This action cannot be undone.")
-                    color: Theme.textOnSurface
-                    font.pixelSize: Theme.fontSizeMedium
-                    wrapMode: Text.Wrap
-                }
+        function choose() {
+            if (firstStart.choose())
+                close();
+            else
+                problem = firstStart.holdsBooks() ? _loaded : Theme.tr("Your choice could not be saved. Try again.");
+        }
 
-                Text {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.spacingSmall
-                    text: Theme.tr("Books now") + ": " + bookController.model.count
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSizeSmall
-                }
+        onNewLibrary: { problem = ""; choose(); }
+        onLoadBackup: { problem = ""; restoreOpenDialog.open(); }
+        onBackupAccepted: {
+            busy = true;
+            restoreStartTimer.pendingPath = archivePath;
+            restoreStartTimer.start();
+        }
+    }
 
-                Text {
-                    Layout.fillWidth: true
-                    text: Theme.tr("Books in archive") + ": " + restoreConfirmDialog.archiveBooks
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.spacingSmall
-                    text: Theme.tr("Safety backup will be written to") + ": " + backupManager.safetyBackupDir()
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSizeSmall
-                    wrapMode: Text.WrapAnywhere
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.spacingMedium
-                    text: Theme.tr("Type %1 to confirm").replace("%1", Theme.tr("RESTORE"))
-                    color: Theme.textOnSurface
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-
-                TextField {
-                    id: restoreConfirmField
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 32
-                    topPadding: 4; bottomPadding: 4
-                    font.pixelSize: Theme.fontSizeMedium
-                    Material.accent: Theme.primary
-                    text: restoreConfirmDialog.confirmText
-                    onTextChanged: restoreConfirmDialog.confirmText = text
-                }
-            }
-
-            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.divider }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingLarge
-                spacing: Theme.spacingMedium
-
-                Item { Layout.fillWidth: true }
-
-                Button {
-                    text: Theme.tr("Cancel")
-                    flat: true
-                    Material.foreground: Theme.textSecondary
-                    onClicked: restoreConfirmDialog.reject()
-                }
-
-                Button {
-                    text: Theme.tr("Restore from Backup")
-                    enabled: restoreConfirmDialog.confirmText === Theme.tr("RESTORE")
-                    opacity: enabled ? 1.0 : 0.4
-                    Material.background: Theme.danger
-                    Material.foreground: Theme.dangerText
-                    onClicked: {
-                        var path = restoreConfirmDialog.archivePath;
-                        restoreConfirmDialog.close();
-                        // Show the overlay, then yield to the event loop before making
-                        // the blocking restoreFrom() call — setting visible: true and
-                        // calling restoreFrom() on the same line would never paint,
-                        // because the event loop never runs between them. The 50ms
-                        // delay gives the (separate) render thread a chance to actually
-                        // draw and present the frame before the GUI thread freezes for
-                        // the duration of the restore.
-                        restoreOverlay.visible = true;
-                        restoreStartTimer.pendingPath = path;
-                        restoreStartTimer.start();
-                    }
-                }
-            }
+    // Deferred for the same reason as restoreStartTimer below.
+    Timer {
+        id: archiveInspectTimer
+        interval: 50
+        onTriggered: {
+            var info = backupManager.inspectArchive(welcomeDialog.archivePath);
+            welcomeDialog.busy = false;
+            if (info.valid)
+                welcomeDialog.ask(decodeURIComponent(welcomeDialog.archivePath.toString().replace(/^.*\//, "")),
+                                  info.bookCount);
+            else
+                welcomeDialog.problem = Theme.backupMessage(info.error);
         }
     }
 
@@ -1385,7 +1363,8 @@ ApplicationWindow {
         interval: 50
         repeat: false
         property string pendingPath: ""
-        onTriggered: backupManager.restoreFrom(pendingPath)
+        // An empty library before the choice has nothing that a safety backup could save.
+        onTriggered: backupManager.restoreFrom(pendingPath, firstStart.chosen || firstStart.holdsBooks())
     }
 
     // ── Restore progress overlay ──
@@ -1429,137 +1408,36 @@ ApplicationWindow {
     }
 
     // ── Restore failure dialog ──
-    // Failure messages here (especially the SAFETY BACKUP one) are the user's only
-    // path back to their data if the load fails after the schema has already been
-    // dropped. A toast fades in ~2.5s and clips multi-line text — this dialog stays
-    // open until dismissed, wraps text, and exposes the safety backup path (when the
-    // message carries one) in a selectable, copyable field.
-    Dialog {
+    // Not a toast: it stays until it is dismissed, because somebody who has just
+    // asked for a restore has to know that they still have the old library.
+    AppDialog {
         id: restoreFailureDialog
-        title: ""
-        modal: true
-        standardButtons: Dialog.NoButton
         closePolicy: Dialog.NoAutoClose
-        anchors.centerIn: parent
-        width: Math.min(520, parent.width - 48)
-        padding: 0
+        width: 520
 
         property string message: ""
-        // Recognizes every path-bearing failure message restoreFrom() emits:
-        // "SAFETY BACKUP: <path>", "(safety backup: <path>)", "(attempted: <path>)".
-        // Messages with no recoverable path (e.g. "psql not found") leave this empty
-        // and the copy field below simply does not appear.
-        readonly property string safetyPath: {
-            var m = message.match(/SAFETY BACKUP:\s*(.+?)(?:\n|$)/);
-            if (m) return m[1].trim();
-            m = message.match(/\(safety backup:\s*(.+?)\)/);
-            if (m) return m[1].trim();
-            m = message.match(/\(attempted:\s*(.+?)\)/);
-            if (m) return m[1].trim();
-            return "";
-        }
 
-        Material.theme: Theme.isDark ? Material.Dark : Material.Light
-        Material.accent: Theme.primary
+        title: Theme.tr("Restore failed")
+        cancelText: ""
+        acceptText: Theme.tr("Close")
 
-        background: Panel {
-            radius: Theme.radiusLarge
-            elevated: true
-        }
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 0
+        Flickable {
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(failureMessageText.implicitHeight, 220)
+            clip: true
+            contentWidth: width
+            contentHeight: failureMessageText.implicitHeight
+            ScrollBar.vertical: ScrollBar {}
 
             Text {
-                Layout.topMargin: Theme.spacingLarge
-                Layout.leftMargin: Theme.spacingXL
-                text: Theme.tr("Restore failed")
-                color: Theme.dangerHover
-                font.pixelSize: Theme.fontSizeTitle
-                font.bold: true
-            }
-
-            Rectangle { Layout.fillWidth: true; Layout.topMargin: Theme.spacingMedium; height: 1; color: Theme.divider }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingXL
-                spacing: Theme.spacingSmall
-
-                Flickable {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(failureMessageText.implicitHeight, 220)
-                    clip: true
-                    contentWidth: width
-                    contentHeight: failureMessageText.implicitHeight
-                    ScrollBar.vertical: ScrollBar {}
-
-                    Text {
-                        id: failureMessageText
-                        width: parent.width
-                        text: restoreFailureDialog.message
-                        color: Theme.textOnSurface
-                        font.pixelSize: Theme.fontSizeMedium
-                        wrapMode: Text.WordWrap
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.spacingMedium
-                    spacing: Theme.spacingSmall
-                    visible: restoreFailureDialog.safetyPath !== ""
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: Theme.tr("Safety backup path")
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontSizeSmall
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Theme.spacingSmall
-
-                        TextField {
-                            id: safetyPathField
-                            Layout.fillWidth: true
-                            readOnly: true
-                            selectByMouse: true
-                            text: restoreFailureDialog.safetyPath
-                            font.pixelSize: Theme.fontSizeSmall
-                            Material.accent: Theme.primary
-                        }
-
-                        Button {
-                            text: Theme.tr("Copy")
-                            flat: true
-                            onClicked: {
-                                safetyPathField.selectAll();
-                                safetyPathField.copy();
-                                safetyPathField.deselect();
-                            }
-                        }
-                    }
-                }
-            }
-
-            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.divider }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingLarge
-                spacing: Theme.spacingMedium
-
-                Item { Layout.fillWidth: true }
-
-                Button {
-                    text: Theme.tr("Close")
-                    Material.background: Theme.primary
-                    Material.foreground: Theme.dangerText
-                    onClicked: restoreFailureDialog.close()
-                }
+                id: failureMessageText
+                width: parent.width
+                textFormat: Text.PlainText
+                text: Theme.backupMessage(restoreFailureDialog.message)
+                      + "\n\n" + Theme.tr("Your library was not changed.")
+                color: Theme.textOnSurface
+                font.pixelSize: Theme.fontSizeMedium
+                wrapMode: Text.WordWrap
             }
         }
     }
@@ -1567,16 +1445,33 @@ ApplicationWindow {
     Connections {
         target: backupManager
         function onBackupFinished(ok, message) {
-            csvToast.show(message);
+            csvToast.show(Theme.backupMessage(message), ok ? undefined : 5000);
             if (ok)
                 root.backupLastRun = new Date().toISOString();
         }
         function onRestoreFinished(ok, message) {
             restoreOverlay.visible = false;
+            if (!firstStart.chosen) {
+                welcomeDialog.busy = false;
+                welcomeDialog.archiveName = "";
+                if (ok)
+                    welcomeDialog.choose();
+                else
+                    welcomeDialog.problem = Theme.backupMessage(message);
+                // Otherwise the window stays, and says why.
+                if (!firstStart.chosen)
+                    return;
+            }
             if (ok) {
-                csvToast.show(message);
-                bookController.loadBooks();
-                statsProvider.refresh();
+                csvToast.show(Theme.backupMessage(message), 5000);
+                undoHideTimer.stop();
+                undoToast.opacity = 0;
+                // A page still open shows the old library, and must not write to
+                // this one.
+                var page = stackView.currentItem;
+                if (page && page.abandon)
+                    page.abandon();
+                root.showPage(0, bookListComponent);
             } else {
                 restoreFailureDialog.message = message;
                 restoreFailureDialog.open();
@@ -1674,10 +1569,13 @@ ApplicationWindow {
                 flat: true
                 Material.foreground: Theme.primary
                 onClicked: {
+                    if (!bookController.undoDelete()) {
+                        undoHideTimer.restart();   // It can be tried again.
+                        return;
+                    }
                     undoHideTimer.stop();
                     undoToast.opacity = 0;
-                    if (bookController.undoDelete())
-                        csvToast.show(Theme.tr("Book restored"));
+                    csvToast.show(Theme.tr("Book restored"));
                 }
             }
         }

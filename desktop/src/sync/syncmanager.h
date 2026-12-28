@@ -28,6 +28,8 @@ class SyncManager : public QObject
     Q_PROPERTY(QString email READ email NOTIFY configChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY statusChanged)
+    Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY pausedChanged)
+    Q_PROPERTY(bool undecided READ undecided NOTIFY configChanged)
     Q_PROPERTY(int pendingDeletions READ pendingDeletions NOTIFY statusChanged)
 
 public:
@@ -51,6 +53,26 @@ public:
     int pendingDeletions() const;
 
     /**
+     * Whether the library is one that must not be synchronised at the moment:
+     * none has been chosen yet, or a restore is replacing it.
+     *
+     * While it is, nothing is sent and the Keychain is not read, whoever asks.
+     * An exchange under way is abandoned: its replies name books by id, and the
+     * same id may be another book afterwards. The cursor has not moved, so the
+     * exchange that follows the pause makes up for it.
+     */
+    bool paused() const { return m_paused; }
+    void setPaused(bool paused);
+
+    /**
+     * Whether it is still open which library the first exchange takes: from
+     * signing in until it is settled, also after "cancel" and across restarts.
+     *
+     * Until then nothing is exchanged by itself. syncNow() asks again.
+     */
+    bool undecided() const { return m_undecided; }
+
+    /**
      * Log in and, if that works, decide what the first exchange should do.
      *
      * Emits firstSyncDecisionRequired when both sides hold data — the one case
@@ -66,7 +88,8 @@ public:
     /** Forget the session. Leaves both libraries alone. */
     Q_INVOKABLE void disconnectFromServer();
 
-    /** Push what changed here, then take what changed there. */
+    /** Push what changed here, then take what changed there. While undecided(),
+     *  read the server and ask instead. */
     Q_INVOKABLE void syncNow();
 
     /**
@@ -111,6 +134,7 @@ public:
 signals:
     void configChanged();
     void statusChanged();
+    void pausedChanged();
 
     /** Both libraries hold data and cannot be matched automatically. */
     void firstSyncDecisionRequired(int localBooks, int serverBooks);
@@ -119,6 +143,10 @@ signals:
 
     /** Rows arrived from the server, so the views need rebuilding. */
     void remoteChangesApplied();
+
+    /** Just before it, when the library held no book until now: these are not
+     *  news, but what the user has had elsewhere. */
+    void firstBooksArrived();
 
 private:
     void loadSettings();
@@ -140,11 +168,23 @@ private:
     void withSession(std::function<void(bool)> then);
     void saveSettings();
     void setStatus(const QString &status, bool busy = false);
+    /** What to say when nothing is going on. */
+    QString idleStatus() const;
+    bool mayExchange() const { return m_enabled && !m_paused && !m_undecided; }
+    /** It is settled which library the first exchange takes. */
+    void decided();
 
     void decideFirstSync();
     void performUpload();
     void sendWholeLibrary();
+    /** Ends the exchange when the server has rejected the session during it. */
+    bool stopSignedOut();
+    /** Ends an exchange before anything is sent: a part would pass for all. */
+    void stopUnreadable();
     void performDownload();
+    /** Stores them, and says so when they are the first books here.
+     *  @returns what SyncRepository::applyChanges() does. */
+    int applyFromServer(const QJsonObject &changes);
     void performIncremental();
     void pushAndPull();
 
@@ -177,7 +217,7 @@ private:
     void downloadCovers();
 
     QDateTime cursor() const;
-    void setCursor(const QString &serverTime);
+    void setCursor(const QDateTime &collected);
 
     /**
      * Keep the periodic exchange running exactly while sync is on.
@@ -202,6 +242,10 @@ private:
     QString m_email;
     QString m_status;
     bool m_busy = false;
+    bool m_paused = false;
+    bool m_undecided = false;
+    /** The question is on its way or open, and has to be asked again after a pause. */
+    bool m_deciding = false;
     bool m_sessionChecked = false;
     bool m_sessionReading = false;
     std::vector<std::function<void(bool)>> m_sessionWaiters;

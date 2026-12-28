@@ -29,13 +29,12 @@ speak to it differently.
 
 ## Step 1 — the desktop application
 
-Follow [`INSTALL-DESKTOP.md`](INSTALL-DESKTOP.md) sections 1–5 and come back
+Follow [`INSTALL-DESKTOP.md`](INSTALL-DESKTOP.md) sections 1–3 and come back
 here. Leave sync alone for now; it is configured in step 4, after there is
 something to point it at.
 
-Do not skip the Qt PostgreSQL driver section. It is the one step that is not
-automatic, and its failure looks like a broken install rather than a missing
-file.
+If you have a library in version 1.9 or earlier, move it first
+([section 4 there](INSTALL-DESKTOP.md#4-moving-from-version-19-or-earlier)).
 
 ---
 
@@ -69,20 +68,23 @@ Full detail, and what to do when a step fails, is in
 
 ### The local way (same Mac, for trying it out)
 
+The server keeps its data in PostgreSQL, which the desktop does not need. The
+second line puts its tools within reach of this terminal:
+
 ```bash
-brew install node
+brew install node postgresql@16
+export PATH="$(brew --prefix postgresql@16)/bin:$PATH"
+brew services start postgresql@16
 cd server
 cp .env.example .env
 ```
 
 Edit `.env`:
 
-- `DATABASE_URL` — **a different database from the desktop's.**
-  `postgres://$(whoami)@localhost:5432/bookworm_dev`. This is not a
-  preference: the server's ownership migration adds a `NOT NULL user_id` column
-  that the desktop knows nothing about, so pointing the server at `wormbook`
-  would stop the desktop being able to add a book. `npm run migrate` refuses to
-  run against `wormbook` for exactly this reason.
+- `DATABASE_URL` — `postgres://$(whoami)@localhost:5432/bookworm_dev`. Never
+  `wormbook`: that is where version 1.9 of the desktop kept its library, and the
+  server's migrations would make it unusable there. `npm run migrate` refuses to
+  run against it.
 - `JWT_SECRET` — `openssl rand -base64 48`. The server refuses to start with
   anything under 32 characters.
 
@@ -124,7 +126,9 @@ and a server is the one moment where data can be lost, and it is the one moment
 the software will not decide for you.
 
 - Desktop has books, server is empty → everything uploads. Normal.
-- Server has books, desktop is empty → everything downloads. Normal.
+- Server has books, desktop is empty → books, tags, reading sessions and covers
+  download. Quotes, highlights and challenges stay on the server, so a new Mac is
+  better started from a backup.
 - **Both hold data** → BookWorm stops and asks. It cannot merge them: rows are
   matched by `uuid`, minted by whichever client created them, so the same book
   added on two machines is two rows with two uuids and nothing can tell that
@@ -158,10 +162,11 @@ If something looks wrong, the log is at:
 
 It records every exchange and why one did nothing.
 
-> **After rebuilding the desktop app you must connect once more.** The app is
-> unsigned, so each build is a new identity to macOS and cannot read the token
-> the previous build stored. The log says `no session could be restored`. This
-> is expected, not a fault.
+> **After rebuilding the desktop app, macOS may ask once whether it may use the
+> Keychain.** Without a signing certificate, each build is a new application to
+> macOS. Choose "Always Allow"; there is no need to connect again. If the question
+> is refused, the log says `no session could be restored`, and the next start asks
+> again.
 
 ---
 

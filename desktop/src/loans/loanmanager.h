@@ -40,6 +40,9 @@ public:
     int lentOutCount() const;
     int borrowedCount() const;
 
+    /** Read the open loans again, for when the whole library was replaced. */
+    void reload();
+
     /**
      * Open a loan. @p direction is "lent" (you gave it away) or "borrowed"
      * (it is not yours).
@@ -98,7 +101,6 @@ signals:
     void changed();
 
 private:
-    void ensureSchema();
     void refreshOpen();
 
     /** Shared shape for openLoans/history/forBook, so the three cannot drift. */

@@ -13,6 +13,7 @@ Item {
     property var calls: []
     property bool lent: false
     property string refusal: ""
+    property var updated: null
 
     ListModel { id: none }
     ListModel {
@@ -46,7 +47,7 @@ Item {
         function getBookDetails(id) { return { id: id, title: "Solaris", isPriority: false }; }
         function updateReadingProgress(id, p) { page.calls.push("progress " + id + " " + p); }
         function markAsRead(id, rating, review) { page.calls.push("read " + id + " " + rating + " " + review); return page.refusal; }
-        function updateBook(data) { page.calls.push("update " + data.id + " priority " + data.isPriority); }
+        function updateBook(data) { page.updated = data; page.calls.push("update " + data.id + " priority " + data.isPriority); }
         function deleteBook(id) { page.calls.push("delete " + id); }
     }
     property QtObject syncManager: QtObject {
@@ -142,13 +143,28 @@ Item {
             wait(300);
         }
 
+        // The script picks a time zone where the day is not the one of UTC.
+        function test_6_reading_starts_today() {
+            var today = Qt.formatDate(new Date(), "yyyy-MM-dd");
+            verify(new Date().toISOString().substring(0, 10) !== today);
+            var menu = null;
+            for (var i = 0; i < list.data.length; ++i) {
+                if (list.data[i] && list.data[i].startReadingRequested)
+                    menu = list.data[i];
+            }
+            verify(menu);
+            menu.startReadingRequested();
+            compare(page.updated.status, "reading");
+            compare(page.updated.startDate, today);
+        }
+
         function test_5_a_failed_finish_keeps_the_review() {
             rightClickCard();
             mouseClick(named("markAsRead"));
             wait(300);
             named("finishReview").text = "good";
             page.refusal = "Failed to update book";
-            var ok = named("finishButtons").standardButton(DialogButtonBox.Ok);
+            var ok = named("dialogAccept");
             mouseClick(ok);
             wait(300);
             compare(named("finishReview").text, "good");

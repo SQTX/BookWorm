@@ -3,10 +3,12 @@
 #include <QSqlDatabase>
 #include <QVector>
 #include <QVariantList>
+#include <QHash>
 #include <QPair>
 #include <QDate>
 #include <optional>
 
+#include "library.h"
 #include "../models/book.h"
 
 class DatabaseManager
@@ -14,39 +16,52 @@ class DatabaseManager
 public:
     static DatabaseManager &instance();
 
-    bool connect();
+    // Opens the library file, setting up its schema. On failure `error` says why
+    // and lastOpenResult() whether a newer version wrote it.
+    bool connect(QString *error = nullptr);
+    BookWorm::Library::OpenResult lastOpenResult() const { return m_lastOpenResult; }
     void disconnect();
     bool isConnected() const;
 
-    // Read-only access to the underlying connection for callers that need to run
-    // their own queries (e.g. BackupManager). Do not open a second connection to
-    // the same database — QPSQL only needs one.
+    // Whether the user has said which library this file is to hold: a new one or
+    // one from a backup. False as well when that cannot be read.
+    bool isChosen() const;
+    bool setChosen();
+
+    // For callers that run their own queries (e.g. BackupManager). Do not open a
+    // second connection to the live file: it would wait for this one's locks, and
+    // closing it can drop them.
     QSqlDatabase database() const { return m_db; }
 
-    bool initializeSchema();
-
     // Book CRUD
-    QVector<Book> fetchAllBooks();
-    // `failed` tells a query that did not run from a book that is not there.
+    // `failed` tells a query that did not run from books that are not there.
+    // A book whose tags cannot be read counts: saving it would erase them.
+    QVector<Book> fetchAllBooks(bool *failed = nullptr);
     std::optional<Book> fetchBookById(int id, bool *failed = nullptr);
     // True also when the question fails: the caller deletes on "no".
     bool coverInUse(const QString &path) const;
-    int  insertBook(const Book &book);
+    // -1 on any error; `refused` is set when it was only this row's (isRefusal).
+    int  insertBook(const Book &book, bool *refused = nullptr);
     // False also when there is no such book, which `found` then says.
     bool updateBook(const Book &book, bool *found = nullptr);
     bool deleteBook(int id);
 
-    /** Record a pending deletion for sync. Must run before the row is removed. */
-    void recordTombstone(const QString &entity, int id);
+    /** Record a pending deletion for sync. Must run before the row is removed,
+     *  which it may not be when this fails. */
+    bool recordTombstone(const QString &entity, int id);
 
     // Tags
-    QStringList fetchTagsForBook(int bookId);
+    QStringList fetchTagsForBook(int bookId, bool *failed = nullptr);
+    // The tag names of every book that has any, in the order they are shown.
+    // False when the question failed, which is not the same as having none.
+    static bool fetchTagsByBook(const QSqlDatabase &db, QHash<int, QStringList> *tags);
     QStringList fetchAllTags();
     QVariantList fetchAllTagsWithColors();
     bool addTagWithColor(const QString &name, const QString &color);
     bool updateTag(int id, const QString &name, const QString &color);
     bool deleteTag(int id);
-    bool syncTagsForBook(int bookId, const QStringList &tags);
+    // All of them or, on any error, none; a name given twice counts once.
+    bool syncTagsForBook(int bookId, const QStringList &tags, bool *refused = nullptr);
 
     // Quotes
     QVariantList fetchQuotesForBook(int bookId);
@@ -126,10 +141,14 @@ public:
     QVariantList getAvailableYears();
 
 private:
+    // Deletes a row of a synced table and queues the news of it, both or neither.
+    bool deleteRow(const QString &table, int id, const char *caller);
+
     DatabaseManager() = default;
     ~DatabaseManager();
     DatabaseManager(const DatabaseManager &) = delete;
     DatabaseManager &operator=(const DatabaseManager &) = delete;
 
     QSqlDatabase m_db;
+    BookWorm::Library::OpenResult m_lastOpenResult = BookWorm::Library::OpenResult::Failed;
 };

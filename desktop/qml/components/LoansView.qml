@@ -90,7 +90,10 @@ Item {
                 }
                 EmptyState {
                     width: parent.width
-                    height: 260
+                    // Alone on the page it has all of it, and the page scrolls where
+                    // that is too low. The history, when open, follows it.
+                    height: root.showHistory && root.pastLoans.length > 0
+                            ? 260 : Math.max(scroller.height, implicitHeight)
                     visible: root.openLoans.length === 0
                     icon: "qrc:/qt/qml/BookWorm/src/img/icons/lending.svg"
                     title: Theme.tr("Nothing is out on loan")
@@ -154,27 +157,15 @@ Item {
         }
     }
 
-    Dialog {
+    AppDialog {
         id: deleteConfirm
         objectName: "deleteConfirm"
         property var loan: ({})
 
         title: Theme.tr("Delete from history")
-        modal: true
-        width: 360
-        anchors.centerIn: parent
-        standardButtons: Dialog.Cancel | Dialog.Yes
-        Material.theme: Theme.isDark ? Material.Dark : Material.Light
-        Material.accent: Theme.primary
-        background: Panel { elevated: true }
-
-        Text {
-            width: parent.width
-            text: Theme.tr("Are you sure you want to delete") + " \"" + (deleteConfirm.loan.title || "") + "\"?"
-            color: Theme.textOnSurface
-            font.pixelSize: Theme.fontSizeMedium
-            wrapMode: Text.Wrap
-        }
+        text: Theme.tr("Are you sure you want to delete") + " \"" + (loan.title || "") + "\"?"
+        acceptText: Theme.tr("Delete")
+        destructive: true
 
         onAccepted: loans.deleteLoan(loan.id)
     }

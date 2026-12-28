@@ -1,11 +1,17 @@
 #include "achievementmanager.h"
 
 #include "../database/databasemanager.h"
+#include "../database/library.h"
+#include "../database/transaction.h"
 
+#include <QDate>
+#include <QDateTime>
 #include <QDebug>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariantMap>
+
+#include <algorithm>
 
 using BookWorm::Achievements::Definition;
 using BookWorm::Achievements::Metric;
@@ -22,6 +28,14 @@ namespace {
  */
 const QString SEED_MARKER = QStringLiteral("__seeded__");
 
+const QString NOW = QString::fromLatin1(BookWorm::Library::NOW_SQL);
+
+/** An instant as the page shows it: the local time, without a zone. */
+QString localTime(const QVariant &instant)
+{
+    return instant.toDateTime().toLocalTime().toString(Qt::ISODate);
+}
+
 /** @returns the single integer a scalar aggregate produced, or 0. */
 int scalar(QSqlQuery &q)
 {
@@ -35,59 +49,24 @@ int scalar(QSqlQuery &q)
 AchievementManager::AchievementManager(QObject *parent)
     : QObject(parent)
 {
-    ensureSchema();
     loadUnlocked();
-
     if (!m_unlocked.contains(SEED_MARKER))
         seedSilently();
 }
 
-void AchievementManager::ensureSchema()
+int AchievementManager::unlockedCount() const
 {
-    QSqlQuery q(DatabaseManager::instance().database());
+    const auto &all = BookWorm::Achievements::catalog();
+    return int(std::count_if(all.begin(), all.end(), [this](const Definition &def) {
+        return m_unlocked.contains(def.key);
+    }));
+}
 
-    // The key is the primary key rather than a serial: the catalogue names it,
-    // it never changes, and making it the identity is what makes recording an
-    // unlock idempotent without a prior read.
-    if (!q.exec(QStringLiteral(
-            "CREATE TABLE IF NOT EXISTS achievements_unlocked ("
-            "  key VARCHAR(64) PRIMARY KEY,"
-            "  unlocked_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()"
-            ")"))) {
-        qWarning() << "achievements: cannot create table:" << q.lastError().text();
-    }
-
-    // NULL means earned but not yet put in front of the user.
-    //
-    // Whether the column already exists is asked explicitly rather than handled
-    // with ADD COLUMN IF NOT EXISTS, because the backfill below must run once —
-    // at the moment of the upgrade — and never again. An earlier attempt used a
-    // time window instead ("anything older than an hour was surely already
-    // shown"), which is wrong in the one case this feature exists for: an
-    // achievement earned on the phone yesterday is a genuine backlog, and the
-    // window silently ate it. A test caught it doing exactly that.
-    const bool hasShownAt = q.exec(QStringLiteral(
-            "SELECT 1 FROM information_schema.columns "
-            " WHERE table_name = 'achievements_unlocked' AND column_name = 'shown_at'"))
-        && q.next();
-
-    if (hasShownAt)
-        return;
-
-    if (!q.exec(QStringLiteral(
-            "ALTER TABLE achievements_unlocked "
-            "  ADD COLUMN shown_at TIMESTAMP WITH TIME ZONE"))) {
-        qWarning() << "achievements: cannot add shown_at:" << q.lastError().text();
-        return;
-    }
-
-    // Every row that existed before this column did was announced under the old
-    // rule, which showed it and recorded nothing. Marking them seen is the only
-    // reading that does not replay years of history at the next launch.
-    if (!q.exec(QStringLiteral(
-            "UPDATE achievements_unlocked SET shown_at = unlocked_at WHERE shown_at IS NULL"))) {
-        qWarning() << "achievements: cannot backfill shown_at:" << q.lastError().text();
-    }
+void AchievementManager::reload()
+{
+    loadUnlocked();
+    seedSilently();
+    emit changed();
 }
 
 void AchievementManager::loadUnlocked()
@@ -102,11 +81,11 @@ void AchievementManager::loadUnlocked()
 
     while (q.next()) {
         Record record;
-        record.unlockedAt = q.value(1).toDateTime().toString(Qt::ISODate);
+        record.unlockedAt = localTime(q.value(1));
         // Null stays an empty string rather than becoming an epoch date, so
         // "never shown" is distinguishable from "shown in 1970".
         if (!q.value(2).isNull())
-            record.shownAt = q.value(2).toDateTime().toString(Qt::ISODate);
+            record.shownAt = localTime(q.value(2));
         m_unlocked.insert(q.value(0).toString(), record);
     }
 }
@@ -122,12 +101,13 @@ QHash<Metric, int> AchievementManager::measure() const
     q.exec(QStringLiteral("SELECT COUNT(*) FROM books WHERE status = 'read'"));
     values[Metric::BooksRead] = scalar(q);
 
-    // EXTRACT on end_date, not on created_at: a book entered today and finished
+    // The year of end_date, not of created_at: a book entered today and finished
     // two years ago belongs to the year it was read.
-    q.exec(QStringLiteral(
+    q.prepare(QStringLiteral(
         "SELECT COUNT(*) FROM books "
-        " WHERE status = 'read' AND end_date IS NOT NULL "
-        "   AND EXTRACT(YEAR FROM end_date) = EXTRACT(YEAR FROM CURRENT_DATE)"));
+        " WHERE status = 'read' AND CAST(strftime('%Y', end_date) AS INTEGER) = :year"));
+    q.bindValue(QStringLiteral(":year"), QDate::currentDate().year());
+    q.exec();
     values[Metric::BooksReadThisYear] = scalar(q);
 
     q.exec(QStringLiteral(
@@ -160,16 +140,16 @@ QHash<Metric, int> AchievementManager::measure() const
         "SELECT COALESCE(MAX(len), 0) FROM ("
         "  SELECT COUNT(*) AS len FROM ("
         "    SELECT session_date,"
-        "           session_date - (ROW_NUMBER() OVER (ORDER BY session_date))::int AS run"
+        "           julianday(session_date) - ROW_NUMBER() OVER (ORDER BY session_date) AS run"
         "      FROM (SELECT DISTINCT session_date FROM reading_sessions) d"
         "  ) g GROUP BY run"
         ") runs"));
     values[Metric::LongestStreak] = scalar(q);
 
     // read_count is 1 for a book read once, so a reread is every count past the
-    // first. GREATEST guards the rows backfilled before the column existed.
+    // first. max() guards the rows backfilled before the column existed.
     q.exec(QStringLiteral(
-        "SELECT COALESCE(SUM(GREATEST(read_count - 1, 0)), 0) FROM books"));
+        "SELECT COALESCE(SUM(max(read_count - 1, 0)), 0) FROM books"));
     values[Metric::Rereads] = scalar(q);
 
     q.exec(QStringLiteral(
@@ -184,13 +164,13 @@ QHash<Metric, int> AchievementManager::measure() const
     return values;
 }
 
-bool AchievementManager::persist(const QString &key, bool alreadySeen)
+bool AchievementManager::persist(const QString &key, int *fresh, bool alreadySeen)
 {
     QSqlQuery q(DatabaseManager::instance().database());
     q.prepare(alreadySeen
         ? QStringLiteral(
-              "INSERT INTO achievements_unlocked (key, shown_at) VALUES (:key, NOW()) "
-              "ON CONFLICT (key) DO NOTHING")
+              "INSERT INTO achievements_unlocked (key, shown_at) VALUES (:key, %1) "
+              "ON CONFLICT (key) DO NOTHING").arg(NOW)
         : QStringLiteral(
               "INSERT INTO achievements_unlocked (key) VALUES (:key) "
               "ON CONFLICT (key) DO NOTHING"));
@@ -204,12 +184,19 @@ bool AchievementManager::persist(const QString &key, bool alreadySeen)
     // The conflict clause is what makes this the single source of truth for
     // "has this been announced". Two callers racing, or a recheck arriving
     // twice, cannot produce two notifications for one achievement.
-    return q.numRowsAffected() > 0;
+    if (q.numRowsAffected() > 0)
+        ++*fresh;
+    return true;
 }
 
 void AchievementManager::seedSilently()
 {
     const QHash<Metric, int> values = measure();
+
+    // All or nothing: without the marker the next launch does it again.
+    BookWorm::Transaction transaction(DatabaseManager::instance().database());
+    if (!transaction)
+        return;
 
     int seeded = 0;
     for (const Definition &def : BookWorm::Achievements::catalog()) {
@@ -217,38 +204,48 @@ void AchievementManager::seedSilently()
             continue;
         // Stamped as shown: these are history, not events, and announcing them
         // is the thing this whole function exists to avoid.
-        if (persist(def.key, /*alreadySeen=*/true))
-            ++seeded;
+        if (!persist(def.key, &seeded, /*alreadySeen=*/true))
+            return;
     }
 
-    persist(SEED_MARKER, /*alreadySeen=*/true);
+    int marker = 0;
+    if (!persist(SEED_MARKER, &marker, /*alreadySeen=*/true) || !transaction.commit())
+        return;
     loadUnlocked();
 
     if (seeded > 0)
         qInfo() << "achievements: recorded" << seeded << "already earned";
-
-    emit changed();
 }
 
 void AchievementManager::recheck()
 {
-    const QHash<Metric, int> values = measure();
-
-    int fresh = 0;
-    for (const Definition &def : BookWorm::Achievements::catalog()) {
-        if (m_unlocked.contains(def.key))
-            continue;
-        if (values.value(def.metric) < def.threshold)
-            continue;
-        // persist() decides, not the in-memory set: it is the write that says
-        // this is the first time, and it says so atomically.
-        if (persist(def.key))
-            ++fresh;
+    // Seeding failed earlier. Until it is done, old reading would pass for news.
+    if (!m_unlocked.contains(SEED_MARKER)) {
+        reload();
+        return;
     }
 
-    if (fresh > 0) {
-        loadUnlocked();
-        emit changed();
+    const QHash<Metric, int> values = measure();
+
+    QStringList earned;
+    for (const Definition &def : BookWorm::Achievements::catalog()) {
+        if (!m_unlocked.contains(def.key) && values.value(def.metric) >= def.threshold)
+            earned.append(def.key);
+    }
+
+    if (!earned.isEmpty()) {
+        BookWorm::Transaction transaction(DatabaseManager::instance().database());
+        int fresh = 0;
+        bool ok = bool(transaction);
+        for (const QString &key : std::as_const(earned)) {
+            // persist() decides, not the in-memory set: it is the write that says
+            // this is the first time, and it says so atomically.
+            ok = ok && persist(key, &fresh);
+        }
+        if (ok && fresh > 0 && transaction.commit()) {
+            loadUnlocked();
+            emit changed();
+        }
     }
 
     // Unconditionally, even when nothing new was found. What is waiting to be
@@ -262,40 +259,39 @@ void AchievementManager::announcePending()
 {
     QSqlQuery q(DatabaseManager::instance().database());
     if (!q.exec(QStringLiteral(
-            "SELECT key FROM achievements_unlocked "
-            " WHERE shown_at IS NULL ORDER BY unlocked_at, key"))) {
+            "SELECT key, unlocked_at FROM achievements_unlocked WHERE shown_at IS NULL"))) {
         qWarning() << "achievements: cannot read the backlog:" << q.lastError().text();
         return;
     }
 
-    QStringList pending;
+    QHash<QString, QString> pending;
     while (q.next())
-        pending.append(q.value(0).toString());
+        pending.insert(q.value(0).toString(), q.value(1).toString());
 
     if (pending.isEmpty())
         return;
 
     // Catalogue order breaks a tie, and the ties are the common case: several
-    // achievements detected in one pass share a timestamp to the microsecond.
-    // Within a family the catalogue ascends, so ten books follows five instead
-    // of landing beside it in whatever order the key sorted.
-    const QVector<Definition> &all = BookWorm::Achievements::catalog();
+    // achievements detected in one pass share a timestamp. Within a family the
+    // catalogue ascends, so ten books follows five instead of landing beside it
+    // in whatever order the key sorted.
+    //
+    // A key with no definition is the seed marker, or an achievement retired
+    // from a later build. Skipped, and still marked shown below, so it cannot
+    // sit in the backlog for ever.
     QVector<const Definition *> ordered;
-    for (const QString &key : pending) {
-        for (const Definition &def : all) {
-            if (def.key == key) {
-                ordered.append(&def);
-                break;
-            }
-        }
-        // A key with no definition is the seed marker, or an achievement
-        // retired from a later build. Skipped, and still marked shown below, so
-        // it cannot sit in the backlog for ever.
+    for (const Definition &def : BookWorm::Achievements::catalog()) {
+        if (pending.contains(def.key))
+            ordered.append(&def);
     }
+    std::stable_sort(ordered.begin(), ordered.end(),
+                     [&pending](const Definition *a, const Definition *b) {
+                         return pending.value(a->key) < pending.value(b->key);
+                     });
 
     QSqlQuery mark(DatabaseManager::instance().database());
     mark.prepare(QStringLiteral(
-        "UPDATE achievements_unlocked SET shown_at = NOW() WHERE shown_at IS NULL"));
+        "UPDATE achievements_unlocked SET shown_at = %1 WHERE shown_at IS NULL").arg(NOW));
     if (!mark.exec()) {
         // Not shown at all rather than shown and forgotten. Emitting first and
         // failing to record it would replay the same notifications at every
