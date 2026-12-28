@@ -16,6 +16,23 @@ before you replace the application.
 
 ---
 
+## Opening a downloaded version
+
+The DMG on the [releases page](https://github.com/SQTX/BookWorm/releases) is ready to
+use: sections 1 and 2 are only for building BookWorm yourself.
+
+1. Open the DMG and drag BookWorm to Applications.
+2. Open BookWorm. macOS blocks it, because it is not notarised by Apple. Close the
+   message without moving the application to the Trash.
+3. In System Settings → Privacy & Security, scroll down and click **Open Anyway** next
+   to BookWorm, then confirm. This is needed once for each version.
+
+Do this only for a file from the releases page of this repository. Continue with
+[section 3](#3-the-first-start). The achievement notification is silent in this
+version.
+
+---
+
 ## 1. Requirements
 
 - A Mac with Apple silicon and [Homebrew](https://brew.sh). The packaging script of
@@ -53,7 +70,24 @@ Allow". There is no need to connect again.
 
 The bundle is signed with an Apple Development certificate if you have one, and
 ad-hoc otherwise. Neither is notarised, so it is for the Mac that built it, not
-for handing to others.
+for handing to others: a development certificate also carries its owner's e-mail address.
+
+`desktop/tools/package-app.sh --public` makes the DMG for the releases page, in
+`desktop/dist/public/`. It is signed ad-hoc, carries every licence and a page of
+instructions, and is checked for personal data.
+
+It is built with an official Qt, for macOS 14.4 and newer on both processors, because
+Homebrew's libraries work only on the kind of Mac and macOS they were installed on. That
+Qt is expected in `~/Qt/6.12.1/macos` (or where `BOOKWORM_QT` says). Get it with the
+[Qt Online Installer](https://www.qt.io/download-qt-installer): Qt 6.12.1 for macOS, with
+Qt Charts, Qt Multimedia, Qt Shader Tools and Qt Image Formats.
+
+The tests can use the same Qt, also as on an Intel Mac, which needs Rosetta:
+
+```bash
+BOOKWORM_QT=~/Qt/6.12.1/macos desktop/tests/run-db-tests.sh
+BOOKWORM_QT=~/Qt/6.12.1/macos BOOKWORM_ARCH=x86_64 desktop/tests/run-db-tests.sh
+```
 
 ---
 

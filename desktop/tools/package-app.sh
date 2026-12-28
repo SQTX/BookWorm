@@ -1,12 +1,23 @@
 #!/usr/bin/env bash
 # Build a BookWorm.app that carries its own Qt, and a DMG to install it from.
 #
-#   desktop/tools/package-app.sh
+#   desktop/tools/package-app.sh             for this Mac
+#   desktop/tools/package-app.sh --public    to hand to others
 #
 # Writes desktop/dist/BookWorm.app and desktop/dist/BookWorm-<version>.dmg, and
 # only once check-bundle.sh has passed: a failed run leaves the previous pair in
 # place. Installs nothing.
 #
+# --public writes to desktop/dist/public instead. It signs ad-hoc, because a
+# development certificate carries its owner's e-mail address and is not accepted on
+# another Mac anyway; adds the licences and a page of instructions; states the macOS
+# it needs; and leaves out the achievement sound, whose origin is not known.
+#
+# It is built with an official Qt, for Apple silicon and Intel: Homebrew's libraries
+# are made for one processor and for the macOS of the Mac they are installed on.
+# docs/INSTALL-DESKTOP.md says what to download.
+#
+# BOOKWORM_QT=path           that Qt, if not ~/Qt/6.12.1/macos
 # BOOKWORM_SIGN_IDENTITY=-   sign ad-hoc even if a certificate is available
 set -euo pipefail
 
@@ -15,9 +26,24 @@ DESKTOP="$(dirname "$TOOLS")"
 BUILD="$DESKTOP/build/package"
 DIST="$DESKTOP/dist"
 OPT=/opt/homebrew/opt
+OLDEST_MACOS=14.4   # What Qt 6.12 supports; for --public.
 
 step() { echo "==> $1"; }
 die()  { echo "error: $1" >&2; exit 1; }
+
+PUBLIC=""
+case "${1:-}" in
+    "") ;;
+    --public)
+        PUBLIC=1
+        BUILD="$DESKTOP/build/public"
+        DIST="$DESKTOP/dist/public"
+        BOOKWORM_SIGN_IDENTITY=-
+        QT="${BOOKWORM_QT:-$HOME/Qt/6.12.1/macos}"
+        [[ -x "$QT/bin/macdeployqt" ]] || die "no official Qt in $QT; see docs/INSTALL-DESKTOP.md"
+        ;;
+    *) die "usage: $0 [--public]" ;;
+esac
 
 # ── Who signs ──
 #
@@ -73,14 +99,21 @@ run() {
     "$@" > "$WORK/log" 2>&1 || { tail -40 "$WORK/log" | hide_identity >&2; die "$what failed"; }
 }
 
-run "Configuring" cmake -S "$DESKTOP" -B "$BUILD" \
-    -DCMAKE_PREFIX_PATH="$OPT/qtbase;$OPT/qtdeclarative;$OPT/qtcharts;$OPT/qtshadertools;$OPT/qtmultimedia" \
-    -DQt6Qml_DIR="$OPT/qtdeclarative/lib/cmake/Qt6Qml" \
-    -DQt6Quick_DIR="$OPT/qtdeclarative/lib/cmake/Qt6Quick" \
-    -DQt6QuickControls2_DIR="$OPT/qtdeclarative/lib/cmake/Qt6QuickControls2" \
-    -DQt6Charts_DIR="$OPT/qtcharts/lib/cmake/Qt6Charts" \
-    -DQt6ChartsQml_DIR="$OPT/qtcharts/lib/cmake/Qt6ChartsQml" \
-    -DQt6Multimedia_DIR="$OPT/qtmultimedia/lib/cmake/Qt6Multimedia" \
+if [[ -n "$PUBLIC" ]]; then
+    MACDEPLOYQT="$QT/bin/macdeployqt"
+    QT_CMAKE=(-DCMAKE_PREFIX_PATH="$QT" -DBOOKWORM_PUBLIC=ON
+              -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET="$OLDEST_MACOS")
+else
+    MACDEPLOYQT="$OPT/qtbase/bin/macdeployqt"
+    QT_CMAKE=(-DCMAKE_PREFIX_PATH="$OPT/qtbase;$OPT/qtdeclarative;$OPT/qtcharts;$OPT/qtshadertools;$OPT/qtmultimedia"
+              -DQt6Qml_DIR="$OPT/qtdeclarative/lib/cmake/Qt6Qml"
+              -DQt6Quick_DIR="$OPT/qtdeclarative/lib/cmake/Qt6Quick"
+              -DQt6QuickControls2_DIR="$OPT/qtdeclarative/lib/cmake/Qt6QuickControls2"
+              -DQt6Charts_DIR="$OPT/qtcharts/lib/cmake/Qt6Charts"
+              -DQt6ChartsQml_DIR="$OPT/qtcharts/lib/cmake/Qt6ChartsQml"
+              -DQt6Multimedia_DIR="$OPT/qtmultimedia/lib/cmake/Qt6Multimedia")
+fi
+run "Configuring" cmake -S "$DESKTOP" -B "$BUILD" "${QT_CMAKE[@]}" \
     -DBOOKWORM_PACKAGED=ON -DCMAKE_BUILD_TYPE=Release -Wno-dev
 run "Building" cmake --build "$BUILD" -j"$(sysctl -n hw.ncpu)"
 
@@ -89,7 +122,7 @@ run "Building" cmake --build "$BUILD" -j"$(sysctl -n hw.ncpu)"
 cp -R "$BUILD/BookWorm.app" "$APP"
 PLUGINS="$APP/Contents/PlugIns"
 QML="$APP/Contents/Resources/qml"
-run "Copying Qt" "$OPT/qtbase/bin/macdeployqt" "$APP" -qmldir="$DESKTOP/qml" -verbose=1
+run "Copying Qt" "$MACDEPLOYQT" "$APP" -qmldir="$DESKTOP/qml" -verbose=1
 
 # macdeployqt also copies plugins for Qt modules this application does not use,
 # without the frameworks they need. Named one by one: anything else unresolved is
@@ -119,11 +152,17 @@ drop_other_drivers() {
                 done | sort -u)"
         unused=""
         for lib in "$APP/Contents/Frameworks"/*.dylib; do
+            [[ -e "$lib" ]] || continue   # An official Qt leaves none at all.
             grep -qxF "$(basename "$lib")" <<< "$used" || { unused=1; echo "$lib"; rm "$lib" || return 1; }
         done
         [[ -n "$unused" ]] || return 0
     done
 }
+if [[ -n "$PUBLIC" ]]; then
+    # The first would load whatever OpenSSL the Mac has, Homebrew's included, and
+    # macOS has its own. FFmpeg is for formats this application does not play.
+    rm -f "$PLUGINS"/tls/libqopensslbackend.dylib "$PLUGINS"/multimedia/libffmpegmediaplugin.dylib
+fi
 run "Removing other database drivers" drop_other_drivers
 
 # What still names Homebrew after that: search paths from how Homebrew built the
@@ -150,6 +189,23 @@ run "Removing leftover Homebrew names" clean_names
 # The generated file sends Qt to the build directory for QML.
 printf '[Paths]\nPlugins = PlugIns\nQmlImports = Resources/qml\n' > "$APP/Contents/Resources/qt.conf"
 
+# ── What others need to know ──
+
+# The newest macOS that anything inside asks for. Without it, an older one starts the
+# application and stops it with a message about a library.
+needed_macos() {
+    find "$APP/Contents" -type f \( -name '*.dylib' -o -path '*.framework/Versions/A/Qt*' \
+        -o -path '*/Contents/MacOS/*' \) -exec otool -l {} + \
+        | awk '$1 == "minos" {print $2}' | sort -V | tail -1
+}
+if [[ -n "$PUBLIC" ]]; then
+    MACOS="$(needed_macos)"
+    [[ "$MACOS" == "$OLDEST_MACOS" ]] || die "something in the bundle needs macOS ${MACOS:-?}, not $OLDEST_MACOS"
+    chmod u+w "$APP/Contents/Info.plist"   # CMake writes it read-only.
+    plutil -replace LSMinimumSystemVersion -string "$MACOS" "$APP/Contents/Info.plist"
+    run "Collecting licences" "$TOOLS/collect-licenses.py" "$QT" "$APP" "$APP/Contents/Resources/licenses"
+fi
+
 # ── Sign, inside out ──
 
 sign() { codesign --force --timestamp=none --sign "$IDENTITY" "$@"; }
@@ -163,15 +219,22 @@ sign_all() {
 run "Signing" sign_all
 
 step "Checking"
-"$TOOLS/check-bundle.sh" "$APP" || die "the bundle did not pass; $DIST is unchanged"
+"$TOOLS/check-bundle.sh" ${PUBLIC:+--public} "$APP" || die "the bundle did not pass; $DIST is unchanged"
 
 # ── Wrap ──
 
-VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+# From the source: the bundle's own version has no room for "-beta".
+VERSION="$(sed -nE 's/.*APP_VERSION = "([^"]+)".*/\1/p' "$DESKTOP/src/constants.h")"
+[[ -n "$VERSION" ]] || die "no version in constants.h"
 DMG="BookWorm-$VERSION.dmg"
 mkdir "$WORK/image"
 cp -R "$APP" "$WORK/image/"
 ln -s /Applications "$WORK/image/Applications"
+if [[ -n "$PUBLIC" ]]; then
+    cp -R "$APP/Contents/Resources/licenses" "$WORK/image/Licences"
+    sed -e "s/@VERSION@/$VERSION/g" -e "s/@MACOS@/$MACOS/g" "$TOOLS/dmg-readme.txt" \
+        > "$WORK/image/Read me first - Najpierw przeczytaj.txt"
+fi
 run "Creating $DMG" hdiutil create -volname "BookWorm" -srcfolder "$WORK/image" -format UDZO "$WORK/$DMG"
 
 # When one of these fails, finish() puts the previous application back.
