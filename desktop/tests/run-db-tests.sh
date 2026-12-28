@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Run the C++ tests that need PostgreSQL. They get a database of their own, made
-# here and dropped at the end, and keep their settings in a temporary directory.
+# Run the C++ database tests. The library tests work on temporary files. The
+# PostgreSQL ones get a database of their own, made here and dropped at the end,
+# and keep their settings in a temporary directory.
 set -euo pipefail
 
 DESKTOP="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,5 +16,9 @@ cmake -S "$DESKTOP/tests/db" -B "$WORK" \
     -DCMAKE_BUILD_TYPE=Release > "$WORK/configure.log" || { cat "$WORK/configure.log"; exit 1; }
 cmake --build "$WORK" -j"$(sysctl -n hw.ncpu)" > "$WORK/build.log" 2>&1 || { cat "$WORK/build.log"; exit 1; }
 
+# Both run whatever the first one says; either failing fails the script.
+status=0
+QT_QPA_PLATFORM=offscreen "$WORK/tst_library" "$@" || status=1
 createdb "$BOOKWORM_DB_NAME"
-QT_QPA_PLATFORM=offscreen "$WORK/tst_bookcontroller" "$@"
+QT_QPA_PLATFORM=offscreen "$WORK/tst_bookcontroller" "$@" || status=1
+exit $status

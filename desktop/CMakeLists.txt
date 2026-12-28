@@ -34,6 +34,8 @@ qt_add_executable(BookWorm
     src/main.cpp
     src/database/databasemanager.h
     src/database/databasemanager.cpp
+    src/database/library.h
+    src/database/library.cpp
     src/models/book.h
     src/models/book.cpp
     src/models/bookmodel.h
@@ -52,6 +54,8 @@ qt_add_executable(BookWorm
     src/sync/apiclient.cpp
     src/backup/backupmanager.h
     src/backup/backupmanager.cpp
+    src/backup/dumpimporter.h
+    src/backup/dumpimporter.cpp
     src/achievements/achievementcatalog.h
     src/achievements/achievementcatalog.cpp
     src/achievements/achievementmanager.h

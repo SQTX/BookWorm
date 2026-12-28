@@ -26,6 +26,19 @@ target_compile_definitions(tst_bookcontroller PRIVATE
 target_link_libraries(tst_bookcontroller PRIVATE
     Qt6::Core Qt6::Qml Qt6::Sql Qt6::Test)
 
+# No server: temporary files only.
+add_executable(tst_library
+    tst_library.cpp
+    ${SRC}/backup/dumpimporter.h
+    ${SRC}/backup/dumpimporter.cpp
+    ${SRC}/database/library.h
+    ${SRC}/database/library.cpp
+)
+target_include_directories(tst_library PRIVATE ${SRC})
+target_compile_definitions(tst_library PRIVATE
+    DESKTOP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+target_link_libraries(tst_library PRIVATE Qt6::Core Qt6::Sql Qt6::Test)
+
 # Run by hand, not by run-db-tests.sh: records what the PostgreSQL version
 # answers into expected-1.9.json. See record_snapshot.cpp.
 add_executable(record_snapshot EXCLUDE_FROM_ALL
