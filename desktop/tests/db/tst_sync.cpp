@@ -901,6 +901,9 @@ private slots:
         QTest::newRow("during a first upload") << "upload";
         QTest::newRow("with a cursor of 1.9 still to come") << "1.9";
         QTest::newRow("with such a cursor, offline at first") << "1.9 offline";
+        QTest::newRow("made in 1.9, with such a cursor") << "1.9 before";
+        QTest::newRow("after the clock was set back") << "back";
+        QTest::newRow("after the clock was set back, offline at first") << "back offline";
     }
 
     // Whatever the server's clock says: here it is decades ahead.
@@ -909,10 +912,11 @@ private slots:
         QFETCH(QString, when);
         const bool first = when == QLatin1String("empty") || when == QLatin1String("download")
                            || when == QLatin1String("upload");
-        const bool ahead = when.startsWith(QLatin1String("1.9"));
+        const bool old = when.startsWith(QLatin1String("1.9"));
+        const bool back = when.startsWith(QLatin1String("back"));
         if (!first)
             connected();
-        if (ahead)
+        if (old)
             QSettings().setValue(QStringLiteral("sync/cursor"), SERVER_TIME);
         if (when == QLatin1String("download"))
             m_server->answers[PULL] = syncAnswer({ remoteBook(QStringLiteral("Solaris")) });
@@ -924,10 +928,17 @@ private slots:
             QVERIFY(db().insertBook(book) > 0);
         }
 
+        const auto edit = [] { QVERIFY(db().addTagWithColor(QStringLiteral("mine"), QStringLiteral("#111111"))); };
+        if (when == QLatin1String("1.9 before"))
+            edit();
+        QTest::qWait(5);
         SyncManager sync;
         QSignalSpy finished(&sync, &SyncManager::syncFinished);
         QTest::qWait(5);   // What follows is later than the start.
-        const auto edit = [] { QVERIFY(db().addTagWithColor(QStringLiteral("mine"), QStringLiteral("#111111"))); };
+        if (back) {        // An exchange was made ten minutes from now.
+            QSettings().setValue(QStringLiteral("sync/cursor"),
+                                 Library::instant(QDateTime::currentDateTimeUtc().addSecs(600)));
+        }
         const auto sent = [this] {
             const QJsonArray tags = QJsonDocument::fromJson(m_server->requests.last().body)["tags"].toArray();
             return m_server->requests.last().line == SYNC
@@ -950,10 +961,10 @@ private slots:
             QVERIFY(finished.takeFirst().at(0).toBool());
             QVERIFY(movedOn());
         }
-        if (when == QLatin1String("after") || ahead)
+        if (when == QLatin1String("after") || back || (old && when != QLatin1String("1.9 before")))
             edit();
         QTest::qWait(5);
-        if (when == QLatin1String("1.9 offline")) {
+        if (when.endsWith(QLatin1String("offline"))) {
             m_server->statuses[SYNC] = -1;
             sync.syncNow();
             QTRY_COMPARE(finished.size(), 1);

@@ -155,13 +155,6 @@ void SyncManager::loadSettings()
     m_enabled = s.value(QString::fromLatin1(KEY_ENABLED), false).toBool();
     m_serverUrl = s.value(QString::fromLatin1(KEY_URL)).toString();
     m_email = s.value(QString::fromLatin1(KEY_EMAIL)).toString();
-
-    // Version 1.9 stored the server's time. From a clock ahead of this one it
-    // would hold back every edit until then. Once, before there are any: at each
-    // exchange "now" would be later than the edit that it is made for.
-    const QDateTime now = QDateTime::currentDateTimeUtc();
-    if (cursor() > now)
-        setCursor(now);
 }
 
 void SyncManager::saveSettings()
@@ -188,7 +181,8 @@ void SyncManager::setCursor(const QDateTime &collected)
     // By this machine's clock, never the server's. It is not the cursor of
     // docs/API.md, which a client sends as `since`: nothing is, and every answer
     // brings everything. This one chooses which rows here have been edited since
-    // they were last sent, and those carry the time of this clock.
+    // they were last sent, and those carry the time of this clock. When it lies in
+    // the future, pushAndPull() does not trust it.
     QSettings s;
     s.setValue(QString::fromLatin1(KEY_CURSOR), BookWorm::Library::instant(collected));
 }
@@ -645,7 +639,10 @@ void SyncManager::pushAndPull()
 {
     bool batchFailed = false, tombstonesFailed = false;
     const QDateTime collected = QDateTime::currentDateTimeUtc();   // Edits from now on go next time.
-    QJsonObject batch = m_repo->collectChangedSince(cursor(), &batchFailed);
+    // A cursor still to come would skip edits made before it: this clock has been
+    // set back, or 1.9 stored the time of a server ahead. Then everything goes.
+    const QDateTime since = cursor() > collected ? QDateTime::fromSecsSinceEpoch(0) : cursor();
+    QJsonObject batch = m_repo->collectChangedSince(since, &batchFailed);
     const QJsonArray tombstones = m_repo->pendingTombstones(&tombstonesFailed);
     if (batchFailed || tombstonesFailed) {
         stopUnreadable();
