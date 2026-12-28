@@ -9,6 +9,19 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ---
 
+## Unreleased
+
+### Fixed
+
+- **A book that cannot be saved no longer takes the form with it.** The form stays
+  open with everything typed and says why in its bottom row, naming the field when
+  a text is too long. The same goes for a book deleted on another device while it
+  was being edited, which used to look saved.
+- Errors outside the form (deleting, exporting, updating progress and so on) used
+  to go unseen. They now show at the bottom of the window, above any open dialog.
+
+---
+
 ## v1.8.0 — 2026-12-27
 
 Every page drawn again on one grid, and an application that no longer needs

@@ -17,6 +17,10 @@ Item {
         function getSeriesForAuthor(a) { return []; }
         function getDefaultGenres() { return ["Fantasy", "Horror", "IT, Network"]; }
         function getAllTags() { return []; }
+        function saveBook(data, isNew) {
+            page.attempts.push({ data: data, isNew: isNew });
+            return page.refusal;
+        }
     }
 
     // As BookController.getBookDetails() returns it.
@@ -29,6 +33,10 @@ Item {
         summary: "sum", review: "rev", readCount: 3, tags: "a, b"
     })
 
+    // What was handed over to be saved, and the answer to give.
+    property var attempts: []
+    property string refusal: ""
+
     BookForm {
         id: form
         onAccepted: page.saved = bookData
@@ -39,7 +47,12 @@ Item {
         when: windowShown
 
         function init() { Theme.language = "pl"; page.saved = null; }
-        function cleanup() { form.close(); tryCompare(form, "visible", false); }
+        function cleanup() {
+            form.close();
+            tryCompare(form, "visible", false);
+            page.attempts = [];
+            page.refusal = "";
+        }
 
         function open(mode, data) {
             form.mode = mode;
@@ -60,6 +73,83 @@ Item {
             verify(page.saved);
             for (var key in page.solaris)
                 compare(page.saved[key], page.solaris[key], key);
+        }
+
+        function test_a_failed_save_keeps_the_form_data() {
+            return [
+                { tag: "add", mode: "add", isNew: true, key: "Failed to add book",
+                  pl: "Nie uda\u0142o si\u0119 doda\u0107 ksi\u0105\u017Cki" },
+                { tag: "edit", mode: "edit", isNew: false, key: "The ISBN is too long (up to 20 characters)",
+                  pl: "ISBN jest za d\u0142ugi (do 20 znak\u00F3w)" }
+            ];
+        }
+        function test_a_failed_save_keeps_the_form(d) {
+            open(d.mode, d.mode === "edit" ? page.solaris : null);
+            var typed = { title: "Eden", author: "Lem", currentPage: "12", pages: "300", year: "1959",
+                          series: "S2", publisher: "Iskry", isbn: "123456789012345678901",
+                          started: "01-09-2026", finished: "02-09-2026" };
+            for (var name in typed)
+                field(name).text = typed[name];
+            field("genres").add("Horror");
+            form.coverPath = "/tmp/cover.jpg";
+            compare(field("problem").text, "");
+
+            page.refusal = d.key;
+            save();
+            compare(page.attempts.length, 1);
+            compare(page.attempts[0].isNew, d.isNew);
+            compare(page.saved, null);
+            wait(Theme.durationMedium);
+            verify(form.opened);
+            for (name in typed)
+                compare(field(name).text, typed[name], name);
+            verify(field("genres").selected.indexOf("Horror") >= 0);
+            compare(form.coverPath, "/tmp/cover.jpg");
+
+            var message = field("problem");
+            verify(message.visible);
+            compare(message.text, d.pl);
+            verify(!message.truncated);
+            Theme.language = "en";
+            compare(message.text, d.key);
+
+            // Put right, it saves and closes.
+            page.refusal = "";
+            field("isbn").text = "978";
+            save();
+            compare(page.saved.isbn, "978");
+            compare(page.saved.title, "Eden");
+            tryCompare(form, "visible", false);
+        }
+
+        // The longest reasons, in the space left by the buttons.
+        function test_every_reason_fits_data() {
+            return [{ tag: "The genres are too long (up to 128 characters together)" },
+                    { tag: "The path to the cover is too long (up to 1024 characters)" },
+                    { tag: "Failed to update book" }, { tag: "Book not found" }];
+        }
+        function test_every_reason_fits(d) {
+            page.refusal = d.tag;
+            open("edit", page.solaris);
+            save();
+            ["pl", "en"].forEach(language => {
+                Theme.language = language;
+                waitForRendering(form.contentItem);
+                compare(field("problem").text, Theme.tr(d.tag));
+                verify(!field("problem").truncated, language);
+                verify(field("problem").height <= 60);
+            });
+        }
+
+        function test_a_reason_does_not_outlive_the_form() {
+            page.refusal = "Failed to update book";
+            open("edit", page.solaris);
+            save();
+            verify(field("problem").text !== "");
+            form.close();
+            tryCompare(form, "visible", false);
+            open("edit", page.solaris);
+            compare(field("problem").text, "");
         }
 
         function test_new_book_starts_empty() {

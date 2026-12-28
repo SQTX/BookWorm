@@ -1157,8 +1157,6 @@ ApplicationWindow {
         onAccepted: {
             if (bookController.exportToCsv(selectedFile)) {
                 csvToast.show(Theme.tr("Export completed successfully"));
-            } else {
-                csvToast.show(Theme.tr("Export failed"));
             }
         }
     }
@@ -1176,8 +1174,6 @@ ApplicationWindow {
             var n = bookController.exportAllNotesToMarkdown(selectedFile);
             if (n >= 0)
                 csvToast.show(Theme.tr("Exported notes for") + " " + n + " " + Theme.tr("books"));
-            else
-                csvToast.show(Theme.tr("Export failed"));
         }
     }
 
@@ -1191,8 +1187,6 @@ ApplicationWindow {
             var count = bookController.importFromCsv(selectedFile);
             if (count >= 0) {
                 csvToast.show(Theme.tr("Imported") + " " + count + " " + Theme.tr("books"));
-            } else {
-                csvToast.show(Theme.tr("Import failed"));
             }
         }
     }
@@ -1618,48 +1612,16 @@ ApplicationWindow {
         }
     }
 
-    // Simple toast notification
-    Rectangle {
+    Toast {
         id: csvToast
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        // Stacks above the undo toast when both are up — they shared this anchor
-        // and drew on top of each other.
-        anchors.bottomMargin: undoToast.opacity > 0 ? 32 + undoToast.height + Theme.spacingMedium : 32
-        width: toastLabel.implicitWidth + 48
-        height: 40
-        radius: 20
-        color: Theme.surface
-        border.width: 1
-        border.color: Theme.outline
-        opacity: 0
-        visible: opacity > 0
-        layer.enabled: visible
-        layer.effect: MultiEffect {
-            shadowEnabled: true
-            shadowColor: Theme.shadow
-            shadowBlur: 0.6
-            shadowVerticalOffset: 4
-        }
+        // Stacks above the undo toast when both are up.
+        lift: undoToast.opacity > 0 ? undoToast.height + Theme.spacingMedium : 0
+    }
 
-        function show(msg) {
-            toastLabel.text = msg;
-            toastAnim.restart();
-        }
-
-        Text {
-            id: toastLabel
-            anchors.centerIn: parent
-            color: Theme.textOnSurface
-            font.pixelSize: Theme.fontSizeMedium
-        }
-
-        SequentialAnimation {
-            id: toastAnim
-            NumberAnimation { target: csvToast; property: "opacity"; to: 1; duration: 200 }
-            PauseAnimation { duration: 2500 }
-            NumberAnimation { target: csvToast; property: "opacity"; to: 0; duration: 400 }
-        }
+    // What went wrong anywhere but in the book form, which says so itself.
+    Connections {
+        target: bookController
+        function onErrorOccurred(message) { csvToast.show(Theme.tr(message), 5000); }
     }
 
     // Undo toast — shown after a delete, with an action to restore the book.

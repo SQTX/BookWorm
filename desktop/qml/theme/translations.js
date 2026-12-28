@@ -148,8 +148,8 @@ var _pl = {
     "Export to CSV": "Eksportuj do CSV",
     "Import from CSV": "Importuj z CSV",
     "Export completed successfully": "Eksport zakończony pomyślnie",
-    "Export failed": "Błąd eksportu",
-    "Import failed": "Błąd importu",
+    "Export failed: cannot write to the chosen file": "Błąd eksportu: nie można zapisać wybranego pliku",
+    "Import failed: cannot read the chosen file": "Błąd importu: nie można odczytać wybranego pliku",
     "Imported": "Zaimportowano",
 
     // ── Tags popup ──
@@ -446,6 +446,25 @@ var _pl = {
     "Date": "Data",
     "A session for that day already exists": "Sesja na ten dzień już istnieje",
     "Failed to update session": "Nie udało się zaktualizować sesji",
+
+    // ── What could not be done ──
+    "Title and author are required": "Tytuł i autor są wymagane",
+    "The title is too long (up to 512 characters)": "Tytuł jest za długi (do 512 znaków)",
+    "The author is too long (up to 512 characters)": "Autor jest za długi (do 512 znaków)",
+    "The genres are too long (up to 128 characters together)": "Gatunki są za długie (razem do 128 znaków)",
+    "The ISBN is too long (up to 20 characters)": "ISBN jest za długi (do 20 znaków)",
+    "The publisher is too long (up to 256 characters)": "Wydawca jest za długi (do 256 znaków)",
+    "The series name is too long (up to 256 characters)": "Nazwa serii jest za długa (do 256 znaków)",
+    "The path to the cover is too long (up to 1024 characters)": "Ścieżka do okładki jest za długa (do 1024 znaków)",
+    "Book not found": "Nie znaleziono książki",
+    "Failed to add book": "Nie udało się dodać książki",
+    "Failed to update book": "Nie udało się zapisać książki",
+    "Failed to delete book": "Nie udało się usunąć książki",
+    "Failed to restore book": "Nie udało się przywrócić książki",
+    "Failed to update progress": "Nie udało się zapisać postępu",
+    "Failed to update the series": "Nie udało się zapisać serii",
+    "Highlight title is required": "Nazwa fragmentu jest wymagana",
+    "Invalid challenge data": "Nieprawidłowe dane wyzwania",
     "Invalid session values": "Nieprawidłowe wartości sesji",
     "Setting pages to 0 deletes this session": "Ustawienie 0 stron usuwa tę sesję",
 

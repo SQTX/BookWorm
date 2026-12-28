@@ -779,11 +779,5 @@ Item {
     BookForm {
         id: addDialog
         mode: "add"
-        onAccepted: {
-            if (mode === "edit")
-                bookController.updateBook(bookData);
-            else
-                bookController.addBook(bookData);
-        }
     }
 }
