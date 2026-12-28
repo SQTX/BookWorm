@@ -2,9 +2,11 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QHash>
 #include <QVector>
 #include <QSqlDatabase>
 #include <QString>
+#include <QStringList>
 
 /**
  * Translates between the local database and the shape `/v1/sync` speaks.
@@ -110,7 +112,10 @@ private:
     QJsonArray collectChallenges(const QDateTime &since, bool *failed) const;
 
     // False when the changes must not be stored; `written` counts the rows.
-    bool applyBooks(const QJsonArray &rows, int *written);
+    // `tags` gets the tag names of each book written, by its uuid.
+    bool applyBooks(const QJsonArray &rows, int *written, QHash<QString, QStringList> *tags);
+    /** Gives these books exactly these tags, as the server does with ours. */
+    bool applyBookTags(const QHash<QString, QStringList> &tags);
     bool applySessions(const QJsonArray &rows, int *written);
     bool applyTags(const QJsonArray &rows, int *written);
 

@@ -312,6 +312,77 @@ private slots:
         QCOMPARE(all["books"].toArray().at(0).toObject()["tags"].toArray(), QJsonArray{ tag });
     }
 
+    // The next edit here sends all tags of the book, and the server drops the rest.
+    void a_remote_book_brings_its_tags()
+    {
+        const QString comma = QStringLiteral("sci-fi, klasyka");
+        const auto tag = [](int n, const QString &name, bool gone = false) {
+            QJsonObject row{ { "uuid", UUID.arg(n) }, { "name", name }, { "color", "#123456" },
+                             { "updatedAt", "2025-01-02T10:00:00.500Z" } };
+            if (gone)
+                row["deletedAt"] = QStringLiteral("2025-01-03T10:00:00.500Z");
+            return row;
+        };
+        const auto book = [](const QString &updatedAt, const QJsonArray &tags) {
+            QJsonObject row = remoteBook(1, QStringLiteral("Solaris"), updatedAt);
+            row["tags"] = tags;
+            return QJsonArray{ row };
+        };
+        const auto linked = [] { return db().fetchTagsForBook(value(QStringLiteral("SELECT id FROM books")).toInt()); };
+        SyncRepository repository(db().database());
+
+        // Trimmed, and each once. The tag is the server's, not one made for its name.
+        QCOMPARE(repository.applyChanges({ { "books", book("2025-01-02T10:00:00.500Z", { comma, " Lem ", "Lem", "", comma }) },
+                                           { "tags", QJsonArray{ tag(1, comma), tag(2, "Lem") } } }), 3);
+        QCOMPARE(linked(), QStringList({ "Lem", comma }));
+        QCOMPARE(value(QStringLiteral("SELECT group_concat(uuid || color, ' ') FROM (SELECT * FROM tags ORDER BY uuid)")).toString(),
+                 UUID.arg(1) + QStringLiteral("#123456 ") + UUID.arg(2) + QStringLiteral("#123456"));
+        // Nothing of it is news for the server.
+        const QDateTime cursor = QDateTime::fromString(QStringLiteral("2025-01-02T10:00:00.500Z"), Qt::ISODateWithMs);
+        for (const QJsonValue &rows : repository.collectChangedSince(cursor))
+            QCOMPARE(rows.toArray(), QJsonArray());
+        QCOMPARE(repository.pendingTombstones(), QJsonArray());
+
+        // An edit here sends them both.
+        std::optional<Book> edited = db().fetchBookById(value(QStringLiteral("SELECT id FROM books")).toInt());
+        QVERIFY(edited);
+        edited->currentPage = 7;
+        QVERIFY(db().updateBook(*edited));
+        const QJsonArray sent = repository.collectChangedSince(cursor)["books"].toArray();
+        QCOMPARE(sent.size(), 1);
+        QCOMPARE(sent.at(0).toObject()["tags"].toArray(), QJsonArray({ "Lem", comma }));
+
+        // Older than that edit: the links here stay.
+        QCOMPARE(repository.applyChanges({ { "books", book("2025-01-02T10:00:00.600Z", {}) } }), 0);
+        QCOMPARE(linked(), QStringList({ "Lem", comma }));
+
+        // Later: the list is the server's, also with a name that came without its row.
+        QCOMPARE(repository.applyChanges({ { "books", book("2100-01-01T00:00:00.000Z", { comma, "nowy" }) } }), 1);
+        QCOMPARE(linked(), QStringList({ "nowy", comma }));
+        QCOMPARE(repository.pendingTombstones(), QJsonArray());
+
+        // Deleted there, the book itself unchanged.
+        QCOMPARE(repository.applyChanges({ { "tags", QJsonArray{ tag(1, comma, true) } } }), 1);
+        QCOMPARE(linked(), QStringList("nowy"));
+
+        // Without a list there is nothing to go by. An empty one says there are none.
+        QCOMPARE(apply({ remoteBook(1, "Eden", "2100-01-02T00:00:00.000Z") }), 1);
+        QCOMPARE(linked(), QStringList("nowy"));
+        QCOMPARE(repository.applyChanges({ { "books", book("2100-01-03T00:00:00.000Z", {}) } }), 1);
+        QCOMPARE(linked(), QStringList());
+    }
+
+    void a_refused_tag_does_not_cost_the_book()
+    {
+        QJsonObject remote = remoteBook(1, "Solaris", "2025-01-02T10:00:00.500Z");
+        remote["tags"] = QJsonArray{ "a", QString(200, 'x'), "b" };
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^applyBookTags:.*CHECK")));
+        QCOMPARE(apply({ remote }), 1);
+        QCOMPARE(db().fetchAllTags(), QStringList({ "a", "b" }));
+        QCOMPARE(SyncRepository(db().database()).collectAll()["books"].toArray().at(0).toObject()["tags"].toArray(),
+                 QJsonArray({ "a", "b" }));
+    }
+
     void an_older_remote_row_changes_nothing()
     {
         QCOMPARE(apply({ remoteBook(1, "Solaris", "2025-01-02T10:00:00.500Z") }), 1);
@@ -388,6 +459,8 @@ private slots:
         QTest::newRow("book deleted") << "DELETE ON books";
         QTest::newRow("tag") << "INSERT ON tags WHEN NEW.name = 'two'";
         QTest::newRow("tag deleted") << "DELETE ON tags";
+        QTest::newRow("book tag") << "INSERT ON book_tags";
+        QTest::newRow("book tag removed") << "DELETE ON book_tags WHEN OLD.book_id = 1";
         QTest::newRow("session") << "INSERT ON reading_sessions WHEN NEW.page_end = 2";
         QTest::newRow("session deleted") << "DELETE ON reading_sessions";
     }
@@ -407,8 +480,12 @@ private slots:
         const auto gone = [&time](int n) {
             return QJsonObject{ { "uuid", UUID.arg(n) }, { "bookUuid", UUID.arg(1) }, { "deletedAt", time } };
         };
+        const auto tagged = [](QJsonObject book, const QString &name) {
+            book["tags"] = QJsonArray{ name };
+            return book;
+        };
         SyncRepository repository(db().database());
-        QCOMPARE(repository.applyChanges({ { "books", QJsonArray{ remoteBook(1, "One", time), remoteBook(4, "Four", time) } },
+        QCOMPARE(repository.applyChanges({ { "books", QJsonArray{ tagged(remoteBook(1, "One", time), "one"), remoteBook(4, "Four", time) } },
                                            { "tags", QJsonArray{ tag(4, "four") } },
                                            { "readingSessions", QJsonArray{ session(4) } } }), 4);
         const auto all = [&repository] { return repository.collectAll(); };
@@ -417,7 +494,8 @@ private slots:
         QVERIFY(run(QStringLiteral("CREATE TRIGGER broken BEFORE %1 BEGIN "
                                    "SELECT abs(-9223372036854775807 - 1); END").arg(trigger)));
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^apply.*integer overflow")));
-        QCOMPARE(repository.applyChanges({ { "books", QJsonArray{ remoteBook(2, "Two", time), gone(4), remoteBook(3, "Three", time) } },
+        QCOMPARE(repository.applyChanges({ { "books", QJsonArray{ tagged(remoteBook(2, "Two", time), "three"), gone(4), remoteBook(3, "Three", time),
+                                                                tagged(remoteBook(1, "One", "2025-01-02T10:00:00.600Z"), "three") } },
                                            { "tags", QJsonArray{ tag(2, "two"), gone(4), tag(3, "three") } },
                                            { "readingSessions", QJsonArray{ session(2), gone(4), session(3) } } }), -1);
         QCOMPARE(all(), before);

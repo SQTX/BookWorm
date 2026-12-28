@@ -11,6 +11,7 @@
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QMimeDatabase>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -413,17 +414,21 @@ int SyncRepository::applyChanges(const QJsonObject &changes)
         return -1;
 
     int written = 0;
+    QHash<QString, QStringList> bookTags;
 
     // Same ordering rule as pushing: a session referencing a book that has not
     // been written yet cannot be placed.
-    const bool ok = applyBooks(changes.value("books").toArray(), &written)
+    // The links come after the tags, which bring their own uuid and colour.
+    const bool ok = applyBooks(changes.value("books").toArray(), &written, &bookTags)
                     && applyTags(changes.value("tags").toArray(), &written)
+                    && applyBookTags(bookTags)
                     && applySessions(changes.value("readingSessions").toArray(), &written);
 
     return ok && transaction.commit() ? written : -1;
 }
 
-bool SyncRepository::applyBooks(const QJsonArray &rows, int *written)
+bool SyncRepository::applyBooks(const QJsonArray &rows, int *written,
+                                QHash<QString, QStringList> *tags)
 {
     QSqlQuery q(m_db);
 
@@ -507,8 +512,51 @@ bool SyncRepository::applyBooks(const QJsonArray &rows, int *written)
         q.bindValue(":read_count", b.value("readCount").toInt());
         q.bindValue(":client_updated_at", instantFrom(b.value("updatedAt")));
 
+        const int before = *written;
         if (!applied(q, "applyBooks:", written))
             return false;
+        // A row that lost keeps its tags along with everything else.
+        if (*written > before && b.value("tags").isArray()) {
+            QStringList names;
+            for (const QJsonValue &name : b.value("tags").toArray())
+                names << name.toString().trimmed();
+            names.removeAll(QString());
+            names.removeDuplicates();
+            tags->insert(uuid, names);
+        }
+    }
+    return true;
+}
+
+bool SyncRepository::applyBookTags(const QHash<QString, QStringList> &tags)
+{
+    const char *const what = "applyBookTags:";
+    int links = 0;   // Part of a book, not rows of their own.
+    for (auto it = tags.cbegin(); it != tags.cend(); ++it) {
+        int bookId = -1;
+        if (!bookIdForUuid(it.key(), &bookId))
+            return false;
+        if (bookId < 0)
+            continue;   // Deleted further down the same list.
+
+        QSqlQuery q(m_db);
+        q.prepare("DELETE FROM book_tags WHERE book_id = :book");
+        q.bindValue(":book", bookId);
+        if (!applied(q, what, &links))
+            return false;
+
+        for (const QString &name : it.value()) {
+            q.prepare("INSERT INTO tags (name) VALUES (:name) ON CONFLICT (name) DO NOTHING");
+            q.bindValue(":name", name);
+            if (!applied(q, what, &links))
+                return false;
+            // No row for a name the schema has just refused.
+            q.prepare("INSERT INTO book_tags (book_id, tag_id) SELECT :book, id FROM tags WHERE name = :name");
+            q.bindValue(":book", bookId);
+            q.bindValue(":name", name);
+            if (!applied(q, what, &links))
+                return false;
+        }
     }
     return true;
 }
