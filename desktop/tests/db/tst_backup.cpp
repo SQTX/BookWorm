@@ -6,11 +6,14 @@
 #include <QProcess>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QSqlDriver>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QSqlRecord>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+
+#include <sqlite3.h>
 
 #include "backup/backupmanager.h"
 #include "backup/dumpimporter.h"
@@ -817,6 +820,7 @@ private slots:
         QTest::addColumn<QString>("kind");
         QTest::addColumn<QString>("error");
         const QString damaged = QStringLiteral("The library in the archive is damaged");
+        const QString old = QStringLiteral("Could not read the backup from version 1.9 or earlier. Reason: ");
         const QString foreign = QStringLiteral("The archive is not a BookWorm backup");
         const QString none = QStringLiteral("There is no library in the archive");
         QTest::newRow("no such file") << "missing" << "The file is not a readable ZIP archive";
@@ -825,8 +829,16 @@ private slots:
         QTest::newRow("no library") << "none" << none;
         QTest::newRow("only covers") << "covers" << none;
         QTest::newRow("both libraries") << "both" << "There are two libraries in the archive";
-        QTest::newRow("a dump cut short") << "cut dump" << damaged;
-        QTest::newRow("a dump with a bad value") << "bad dump" << damaged;
+        QTest::newRow("a dump cut short") << "cut dump"
+            << old + "books, line 521: the data ends early";
+        QTest::newRow("a dump with a bad value") << "bad dump"
+            << old + "books, line 484: the value of title cannot be read";
+        QTest::newRow("a dump without its end") << "no end"
+            << old + "The backup is cut short: the end of the dump is missing";
+        QTest::newRow("a dump that breaks a rule") << "bad rating"
+            << old + "books, line 484: CHECK constraint failed: rating >= 1 AND rating <= 6";
+        QTest::newRow("a dump with a session of no book") << "orphan dump"
+            << old + "reading_sessions, line 571: FOREIGN KEY constraint failed";
         QTest::newRow("a damaged file") << "damaged" << damaged;
         QTest::newRow("an empty file") << "empty" << damaged;
         QTest::newRow("a file of another program") << "other" << damaged;
@@ -854,6 +866,11 @@ private slots:
         else if (kind == "none") files.remove(QStringLiteral("covers/2.jpg"));
         else if (kind == "cut dump") files[sql] = dump.left(dump.size() / 2);
         else if (kind == "bad dump") files[sql] = QByteArray(dump).replace("\tEden\t", "\tEden\\q\t");
+        else if (kind == "no end") files[sql] = QByteArray(dump).replace("-- PostgreSQL database dump complete", "--");
+        else if (kind == "bad rating")
+            files[sql] = QByteArray(dump).replace("2023-07-02\t4\tread", "2023-07-02\t9\tread");
+        else if (kind == "orphan dump")
+            files[sql] = QByteArray(dump).replace("\n1\t31\t2024-01-29", "\n1\t999\t2024-01-29");
         else if (kind == "damaged" || kind == "zip") {
             files[file] = libraryFile();
             if (kind == "damaged") {
@@ -904,6 +921,20 @@ private slots:
         QVERIFY(!QFile::exists(QDir::tempPath() + QLatin1Char('/') + outside));
         // An archive that cannot be used is no reason for another backup.
         QVERIFY(!QFile::exists(dataDir() + QStringLiteral("/safety-backups")));
+    }
+
+    // Counted before anything is replaced: afterwards it could only be guessed.
+    void the_number_of_books_is_known()
+    {
+        sqlite3 *live = *static_cast<sqlite3 **>(db().database().driver()->handle().data());
+        const auto noCounting = [](void *, int action, const char *, const char *function,
+                                   const char *, const char *) {
+            return action == SQLITE_FUNCTION && qstrcmp(function, "count") == 0 ? SQLITE_DENY : SQLITE_OK;
+        };
+        sqlite3_set_authorizer(live, noCounting, nullptr);
+        const QString message = restoreFrom(OLD_ARCHIVE, true, false);
+        sqlite3_set_authorizer(live, nullptr, nullptr);
+        QCOMPARE(message, QStringLiteral("Restored 40 books, 2 covers"));
     }
 
     void links_in_an_archive_are_not_followed_data()
@@ -1128,6 +1159,18 @@ private slots:
                      qPrintable(key));
         }
         QVERIFY(found > 12);
+
+        // And every reason why an old backup cannot be read.
+        const QString importer = QString::fromUtf8(
+            contents(QStringLiteral(DESKTOP_DIR "/src/backup/dumpimporter.cpp")));
+        const QRegularExpression reason(QStringLiteral(
+            "\"(?:line %1: )?((?:[Tt]he (?:backup|data|table|value)|there is|a (?:COPY|row)|%1 values|another) [^\"]+)\""));
+        found = 0;
+        for (auto it = reason.globalMatch(importer); it.hasNext(); ++found) {
+            const QString key = it.next().captured(1);
+            QVERIFY2(polish.contains(QStringLiteral("\"%1\":").arg(key)), qPrintable(key));
+        }
+        QCOMPARE(found, 14);
     }
 };
 

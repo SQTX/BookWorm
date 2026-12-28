@@ -57,6 +57,30 @@ TestCase {
         compare(said("en", d.message), d.en);
     }
 
+    function test_reasons_of_old_backups_data() {
+        return [
+            { tag: "cut", reason: "The backup is cut short: the end of the dump is missing",
+              pl: "plik jest ucięty, brakuje jego końca" },
+            { tag: "place", reason: "books, line 521: the data ends early",
+              pl: "books, wiersz 521: dane się urywają" },
+            { tag: "other table", reason: "another table, line 7: the data ends early",
+              pl: "inna tabela, wiersz 7: dane się urywają" },
+            { tag: "line", reason: "line 9: a COPY statement that cannot be read",
+              pl: "wiersz 9: nieczytelne polecenie COPY" },
+            { tag: "column", reason: "books, line 484: the value of title cannot be read",
+              pl: "books, wiersz 484: nieczytelna wartość w kolumnie title" },
+            { tag: "two numbers", reason: "tags, line 4: 5 values where 6 were expected",
+              pl: "tags, wiersz 4: liczba wartości: 5, a powinno być: 6" },
+            { tag: "SQLite", reason: "books, line 484: CHECK constraint failed: rating >= 1 AND rating <= 6",
+              pl: "books, wiersz 484: CHECK constraint failed: rating >= 1 AND rating <= 6" }
+        ];
+    }
+    function test_reasons_of_old_backups(d) {
+        var message = "Could not read the backup from version 1.9 or earlier. Reason: ";
+        compare(said("en", message + d.reason), message + d.reason);
+        compare(said("pl", message + d.reason), "Nie udało się odczytać kopii z wersji 1.9 lub starszej. Powód: " + d.pl);
+    }
+
     function test_other_messages_are_translated_whole() {
         compare(said("pl", "Could not copy the library"), "Nie udało się skopiować biblioteki");
         compare(said("en", "Could not copy the library"), "Could not copy the library");

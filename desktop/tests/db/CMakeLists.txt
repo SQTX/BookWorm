@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Core Network Qml Sql Test)
+# The one of macOS, which Qt uses as well.
+find_package(SQLite3 REQUIRED)
 
 set(SRC ${CMAKE_CURRENT_SOURCE_DIR}/../../src)
 set(DATABASE
@@ -96,7 +98,7 @@ add_executable(tst_backup
 target_include_directories(tst_backup PRIVATE ${SRC} ${SRC}/achievements ${SRC}/loans)
 target_compile_definitions(tst_backup PRIVATE
     DESKTOP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
-target_link_libraries(tst_backup PRIVATE Qt6::Core Qt6::Qml Qt6::Sql Qt6::Test)
+target_link_libraries(tst_backup PRIVATE Qt6::Core Qt6::Qml Qt6::Sql Qt6::Test SQLite::SQLite3)
 
 # When sync may reach the server, and what it leaves alone. With a Keychain of its
 # own: the real one would show a permission panel.

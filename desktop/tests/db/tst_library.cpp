@@ -741,7 +741,7 @@ private slots:
         unknown.truncate(unknown.indexOf("\\."));
         row("unknown block without end",
             oneBook() + unknown + block("tags", "id name", { "1|SECRET" }) + TRAILER,
-            "forgotten, line");
+            "another table, line");
         row("a NUL byte", quote("id book_id quote", QByteArray("1|1|SECRET\0x", 12)),
             "favorite_quotes, line");
         row("unreadable header",

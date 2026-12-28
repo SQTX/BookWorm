@@ -101,7 +101,9 @@ bool findBlocks(QFile &file, QHash<QString, Block> &blocks, QString &error)
         do {
             // The next statement before the end: rows, or whole tables, are missing.
             if (file.atEnd() || !readLine(file, line) || isCopyStatement(line)) {
-                error = at(table, number, QStringLiteral("the data ends early"));
+                // Any name could stand there, and only ours may reach the user.
+                error = at(Library::TABLES.contains(table) ? table : QStringLiteral("another table"),
+                           number, QStringLiteral("the data ends early"));
                 return false;
             }
             ++number;

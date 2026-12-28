@@ -53,8 +53,8 @@ private:
     bool restore(const QString &filePath, bool withSafetyBackup, QString *message);
     bool unpack(const QString &archive, const QString &directory, QString *error);
     // Makes the library in an unpacked archive, of either kind, into a complete file
-    // of the current schema at outPath.
-    bool buildLibrary(const QString &unpackedDir, const QString &outPath, QString *error);
+    // of the current schema at outPath, and counts its books.
+    bool buildLibrary(const QString &unpackedDir, const QString &outPath, qint64 *books, QString *error);
     // Puts the contents of that file in the place of the live ones.
     bool replaceContents(const QString &builtPath, QString *error);
     // Copies covers/<id>.<ext> into the application's data and points the books at

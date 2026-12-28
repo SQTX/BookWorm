@@ -39,6 +39,8 @@ var _pl = {
     "Synchronisation is paused": "Synchronizacja jest wstrzymana",
     "Waiting for a decision": "Oczekiwanie na decyzję",
     "Connected — not synchronised": "Połączono — bez synchronizacji",
+    "Nothing is synchronised until you have chosen which library wins. “Sync now” asks again.":
+        "Nic nie jest synchronizowane, dopóki nie wybierzesz, która biblioteczka ma wygrać. Przycisk „Synchronizuj” zapyta ponownie.",
 
     // ── Settings dialog (rebuilt UI) ──
     "General": "Ogólne",
@@ -151,6 +153,9 @@ var _pl = {
     "Restore replaces everything": "Przywracanie zastąpi wszystko",
     "Every book currently in your library will be permanently replaced by the contents of this archive. This action cannot be undone.":
         "Każda książka w Twojej biblioteczce zostanie trwale zastąpiona zawartością tej kopii. Ta operacja jest nieodwracalna.",
+    "Sync is on. The next exchange brings back what the server knows: books deleted since this backup can disappear again, and later edits return. To go back in time, cancel and disconnect first: Settings → Sync → Disconnect.":
+        "Synchronizacja jest włączona. Najbliższa wymiana przywróci to, co zna serwer: książki usunięte po zrobieniu tej kopii mogą znowu zniknąć, a późniejsze zmiany wrócą. Aby cofnąć się w czasie, anuluj i najpierw się rozłącz: Ustawienia → Sync → Rozłącz.",
+    "Close the open window first.": "Najpierw zamknij otwarte okno.",
     "Books now": "Książek teraz",
     "Books in archive": "Książek w kopii",
     "Safety backup will be written to": "Kopia bezpieczeństwa trafi do",
@@ -169,6 +174,25 @@ var _pl = {
     "The library in the archive is damaged": "Biblioteczka w archiwum jest uszkodzona",
     "The library in the archive was saved by a newer version of BookWorm":
         "Biblioteczkę w archiwum zapisała nowsza wersja BookWorm",
+    "Could not read the backup from version 1.9 or earlier. Reason: %1":
+        "Nie udało się odczytać kopii z wersji 1.9 lub starszej. Powód: %1",
+    // The reasons, from dumpimporter.cpp and backupmanager.cpp.
+    "%1, line %2": "%1, wiersz %2",
+    "line %1": "wiersz %1",
+    "another table": "inna tabela",
+    "The backup could not be read": "nie da się odczytać pliku",
+    "the backup could not be read": "nie da się odczytać pliku",
+    "The backup could not be opened: %1": "nie da się otworzyć pliku: %1",
+    "The backup is cut short: the end of the dump is missing": "plik jest ucięty, brakuje jego końca",
+    "The backup has no books table": "w pliku nie ma tabeli książek",
+    "the data ends early": "dane się urywają",
+    "the table appears twice": "tabela występuje dwa razy",
+    "there is no id column": "brakuje kolumny id",
+    "a row without an id": "wpis bez id",
+    "a COPY statement that cannot be read": "nieczytelne polecenie COPY",
+    "%1 values where %2 were expected": "liczba wartości: %1, a powinno być: %2",
+    "the value of %1 cannot be read": "nieczytelna wartość w kolumnie %1",
+    "a row of %1 belongs to nothing": "wpis w tabeli %1 do niczego nie należy",
     "Could not make a safety backup": "Nie udało się wykonać kopii bezpieczeństwa",
     "Could not replace the library": "Nie udało się zastąpić biblioteczki",
     "Restored %1": "Przywrócono: %1",
@@ -811,7 +835,34 @@ function backupMessage(message, lang) {
     var about = message.match(/^(Could not write to|Could not copy the cover) ([\s\S]*)$/);
     if (about)
         return translate(about[1] + " %1", lang).arg(about[2]);
+    var old = message.match(/^(Could not read the backup from version 1\.9 or earlier\. Reason: )([\s\S]*)$/);
+    if (old)
+        return translate(old[1] + "%1", lang).arg(_importReason(old[2], lang));
     return translate(message, lang);
+}
+
+// Why an old backup could not be read. What SQLite says stays in English.
+function _importReason(reason, lang) {
+    var place = reason.match(/^(?:([^,:]+), )?line (\d+): ([\s\S]*)$/);
+    if (place) {
+        var where = place[1] === undefined ? translate("line %1", lang).arg(place[2])
+            : translate("%1, line %2", lang).arg(place[1] === "another table" ? translate(place[1], lang) : place[1]).arg(place[2]);
+        return where + ": " + _importReason(place[3], lang);
+    }
+    var forms = [
+        [/^(\d+) values where (\d+) were expected$/, "%1 values where %2 were expected"],
+        [/^the value of (\w+) cannot be read$/, "the value of %1 cannot be read"],
+        [/^a row of (\w+) belongs to nothing$/, "a row of %1 belongs to nothing"],
+        [/^The backup could not be opened: ([\s\S]*)$/, "The backup could not be opened: %1"]
+    ];
+    for (var i = 0; i < forms.length; i++) {
+        var found = reason.match(forms[i][0]);
+        if (found) {
+            var text = translate(forms[i][1], lang).arg(found[1]);
+            return found[2] === undefined ? text : text.arg(found[2]);
+        }
+    }
+    return translate(reason, lang);
 }
 
 // Month labels

@@ -173,6 +173,9 @@ bool refuse(QString *error, const QString &message, const QString &detail = QStr
 }
 
 const QString DAMAGED = QStringLiteral("The library in the archive is damaged");
+// Followed by the reason.
+const QString OLD_UNREADABLE =
+    QStringLiteral("Could not read the backup from version 1.9 or earlier. Reason: ");
 const QString NEWER =
     QStringLiteral("The library in the archive was saved by a newer version of BookWorm");
 
@@ -482,16 +485,15 @@ QVariantMap BackupManager::inspectArchive(const QString &filePath)
     QTemporaryDir temp;
     const QString built = temp.filePath(QStringLiteral("built.sqlite"));
     QString error;
+    qint64 books = 0;
     if (!unpack(localPath(filePath), temp.path(), &error)
-        || !buildLibrary(temp.filePath(QStringLiteral("content")), built, &error)) {
+        || !buildLibrary(temp.filePath(QStringLiteral("content")), built, &books, &error)) {
         result["error"] = error;
         return result;
     }
 
-    Connection library;
-    library.db.setDatabaseName(built);
-    result["valid"]     = library.db.open();
-    result["bookCount"] = int(rowCount(library.db, QStringLiteral("books")));
+    result["valid"]     = true;
+    result["bookCount"] = int(books);
     result["hasCovers"] = !coverFiles(temp.filePath(QStringLiteral("content"))).isEmpty();
     return result;
 }
@@ -514,7 +516,8 @@ bool BackupManager::restore(const QString &filePath, bool withSafetyBackup, QStr
     QTemporaryDir temp;
     const QString content = temp.filePath(QStringLiteral("content"));
     const QString built = temp.filePath(QStringLiteral("built.sqlite"));
-    if (!unpack(filePath, temp.path(), message) || !buildLibrary(content, built, message))
+    qint64 books = 0;
+    if (!unpack(filePath, temp.path(), message) || !buildLibrary(content, built, &books, message))
         return false;
 
     // 2. The way back. Milliseconds, so that two restores never share a name.
@@ -535,8 +538,7 @@ bool BackupManager::restore(const QString &filePath, bool withSafetyBackup, QStr
     int failedCovers = 0;
     restoreCovers(content, &covers, &failedCovers);
 
-    *message = QStringLiteral("Restored %1 books")
-                   .arg(rowCount(DatabaseManager::instance().database(), QStringLiteral("books")));
+    *message = QStringLiteral("Restored %1 books").arg(books);
     if (covers > 0)
         *message += QStringLiteral(", %1 covers").arg(covers);
     if (failedCovers > 0)
@@ -598,7 +600,8 @@ bool BackupManager::unpack(const QString &archive, const QString &directory, QSt
     return true;
 }
 
-bool BackupManager::buildLibrary(const QString &unpackedDir, const QString &outPath, QString *error)
+bool BackupManager::buildLibrary(const QString &unpackedDir, const QString &outPath, qint64 *books,
+                                 QString *error)
 {
     const QString file = unpackedDir + QLatin1Char('/') + LIBRARY_ENTRY;
     const QString dump = unpackedDir + QLatin1Char('/') + DUMP_ENTRY;
@@ -621,15 +624,25 @@ bool BackupManager::buildLibrary(const QString &unpackedDir, const QString &outP
             return refuse(error, newer ? NEWER : DAMAGED, wrong);
     }
 
+    // An old backup may be the only copy of a library, so its message says what is
+    // wrong. The reasons name tables and columns, and nothing that is in them.
+    const auto failed = [hasDump, error](const QString &why) {
+        return refuse(error, hasDump ? OLD_UNREADABLE + why : DAMAGED, why);
+    };
+
     Connection built;
     QString why;
     const Library::OpenResult opened = Library::open(built.db, outPath, &why);
-    if (opened != Library::OpenResult::Ok)
-        return refuse(error, opened == Library::OpenResult::TooNew ? NEWER : DAMAGED, why);
-    if (hasDump && !DumpImporter::import(dump, built.db, &why))
-        return refuse(error, DAMAGED, why);
+    if (opened == Library::OpenResult::TooNew)
+        return refuse(error, NEWER, why);
+    if (opened != Library::OpenResult::Ok || (hasDump && !DumpImporter::import(dump, built.db, &why)))
+        return failed(why);
     why = checkBuilt(built.db, DatabaseManager::instance().database());
-    return why.isEmpty() || refuse(error, DAMAGED, why);
+    if (!why.isEmpty())
+        return failed(why);
+    // Counted here, where it may still fail.
+    *books = rowCount(built.db, QStringLiteral("books"));
+    return *books >= 0 || failed(QStringLiteral("the books cannot be counted"));
 }
 
 bool BackupManager::replaceContents(const QString &builtPath, QString *error)
