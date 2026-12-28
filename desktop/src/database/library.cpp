@@ -2,10 +2,16 @@
 #include "../constants.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QUuid>
+#include <QtEndian>
+
+#include <optional>
 
 namespace BookWorm::Library {
 
@@ -223,6 +229,61 @@ OpenResult refuse(QSqlDatabase &db, QString *error, const QString &why,
     return result;
 }
 
+// user_version as the header of the file has it, without SQLite touching
+// anything. 0 for a file that is not there or not a database: opening tells.
+int versionInHeader(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return 0;
+    const QByteArray header = file.read(64);
+    if (header.size() < 64 || !header.startsWith("SQLite format 3"))
+        return 0;
+    return qFromBigEndian<qint32>(header.constData() + 60);
+}
+
+// What a WAL holds is newer than the header, and reading it through the file
+// itself would already change it. So it is read from a copy of the two.
+std::optional<int> versionThroughWal(const QString &path)
+{
+    QTemporaryDir temp;
+    const QString copy = temp.filePath(QStringLiteral("library.sqlite"));
+    if (!temp.isValid() || !QFile::copy(path, copy)
+        || !QFile::copy(path + QStringLiteral("-wal"), copy + QStringLiteral("-wal")))
+        return std::nullopt;
+    for (const QString &file : { copy, copy + QStringLiteral("-wal") })
+        QFile::setPermissions(file, QFile::ReadOwner | QFile::WriteOwner);
+
+    std::optional<int> version;
+    const QString name = QUuid::createUuid().toString();
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        db.setDatabaseName(copy);
+        if (db.open()) {
+            QSqlQuery q(db);
+            if (q.exec(QStringLiteral("PRAGMA user_version")) && q.next())
+                version = q.value(0).toInt();
+        }
+    }
+    QSqlDatabase::removeDatabase(name);
+    return version;
+}
+
+// Why a file of this version is not to be opened; empty when it is.
+QString refusalFor(int version)
+{
+    if (version > SCHEMA_VERSION)
+        return QStringLiteral("The library was written by a newer version of BookWorm");
+    if (version < 0)
+        return QStringLiteral("The library has a version number that means nothing: %1").arg(version);
+    return QString();
+}
+
+OpenResult resultFor(int version)
+{
+    return version > SCHEMA_VERSION ? OpenResult::TooNew : OpenResult::Failed;
+}
+
 } // namespace
 
 QString filePath()
@@ -238,7 +299,19 @@ OpenResult open(QSqlDatabase &db, const QString &path, QString *error)
     if (!QDir().mkpath(QFileInfo(path).absolutePath()))
         return refuse(db, error, QStringLiteral("Cannot create the folder for %1").arg(path));
 
-    db.setDatabaseName(path);
+    // Looked at before SQLite opens the file, which alone can change it.
+    const QString real = QFileInfo(path).exists() ? QFileInfo(path).canonicalFilePath() : path;
+    int found = versionInHeader(real);
+    if (found <= SCHEMA_VERSION && QFileInfo(real + QStringLiteral("-wal")).size() > 0) {
+        const std::optional<int> version = versionThroughWal(real);
+        if (!version)
+            return refuse(db, error, QStringLiteral("Cannot read the version of %1").arg(path));
+        found = *version;
+    }
+    if (!refusalFor(found).isEmpty())
+        return refuse(db, error, refusalFor(found), resultFor(found));
+
+    db.setDatabaseName(real);
     if (!db.open())
         return refuse(db, error, db.lastError().databaseText());
 
@@ -253,35 +326,50 @@ OpenResult open(QSqlDatabase &db, const QString &path, QString *error)
             failure = q.lastError().databaseText();
             return false;
         };
-
-        // Read before anything is written: a newer file must stay as it is.
-        int version = 0;
-        if (run(QStringLiteral("PRAGMA user_version")) && q.next())
-            version = q.value(0).toInt();
-        q.finish();
-
-        if (failure.isEmpty() && version > SCHEMA_VERSION) {
-            failure = QStringLiteral("The library was written by a newer version of BookWorm");
-            refusal = OpenResult::TooNew;
-        } else if (failure.isEmpty() && run(QStringLiteral("PRAGMA foreign_keys = ON"))) {
-            const QList<QStringList> steps = schemaSteps();
-            for (int step = version; failure.isEmpty() && step < steps.size(); ++step) {
-                if (!db.transaction()) {
-                    failure = db.lastError().databaseText();
-                    break;
-                }
-                bool done = true;
-                for (const QString &sql : steps.at(step))
-                    done = done && run(sql);
-                done = done && run(QStringLiteral("PRAGMA user_version = %1").arg(step + 1));
-                q.finish();
-                if (done && !db.commit()) {
-                    failure = db.lastError().databaseText();
-                    done = false;
-                }
-                if (!done)
-                    db.rollback();
+        const auto readVersion = [&q, &run, &failure, &refusal]() {
+            int version = 0;
+            if (run(QStringLiteral("PRAGMA user_version")) && q.next())
+                version = q.value(0).toInt();
+            q.finish();
+            if (failure.isEmpty() && !refusalFor(version).isEmpty()) {
+                failure = refusalFor(version);
+                refusal = resultFor(version);
             }
+            return version;
+        };
+
+        int version = readVersion();
+        // The library is one file, also when another tool has switched it to WAL.
+        if (failure.isEmpty() && run(QStringLiteral("PRAGMA journal_mode = DELETE"))
+            && q.next() && q.value(0).toString() == QStringLiteral("delete")) {
+            // Apple's SQLite leaves the WAL index behind. The change needs the
+            // file to itself, so nothing can be using it now.
+            QFile::remove(real + QStringLiteral("-shm"));
+        }
+        q.finish();
+        if (failure.isEmpty())
+            run(QStringLiteral("PRAGMA foreign_keys = ON"));
+
+        const QList<QStringList> steps = schemaSteps();
+        while (failure.isEmpty() && version < steps.size()) {
+            // The write lock first, then the version again: another start may
+            // have done this step while we waited.
+            if (!run(QStringLiteral("BEGIN IMMEDIATE")))
+                break;
+            version = readVersion();
+            if (failure.isEmpty() && version < steps.size()) {
+                for (const QString &sql : steps.at(version)) {
+                    if (!run(sql))
+                        break;
+                }
+                if (failure.isEmpty())
+                    run(QStringLiteral("PRAGMA user_version = %1").arg(++version));
+            }
+            q.finish();
+            if (failure.isEmpty())
+                run(QStringLiteral("COMMIT"));
+            if (!failure.isEmpty())
+                q.exec(QStringLiteral("ROLLBACK"));
         }
     }
 

@@ -22,6 +22,14 @@ const QByteArray END_OF_BLOCK = "\\.";
 const QByteArray END_OF_DUMP = "-- PostgreSQL database dump complete";
 const QByteArray EMPTY_VALUE = "\\N";
 
+// A COPY statement has no tab, a row of two or more columns always has one.
+// A row of a one-column table could read like this; none of ours is one, and
+// for any other it is better to refuse the backup than to lose a table.
+bool isCopyStatement(const QByteArray &line)
+{
+    return line.startsWith("COPY ") && line.endsWith("FROM stdin;") && !line.contains('\t');
+}
+
 // Where the rows of one table are in the file.
 struct Block {
     qint64 offset = 0;
@@ -70,7 +78,7 @@ bool findBlocks(QFile &file, QHash<QString, Block> &blocks, QString &error)
         ++number;
         if (line == END_OF_DUMP)
             complete = true;
-        if (!line.startsWith("COPY ") || !line.endsWith("FROM stdin;"))
+        if (!isCopyStatement(line))
             continue;
 
         // Skipping a statement that is not understood would lose its rows.
@@ -91,7 +99,8 @@ bool findBlocks(QFile &file, QHash<QString, Block> &blocks, QString &error)
             block.columns << unquoted(column);
 
         do {
-            if (file.atEnd() || !readLine(file, line)) {
+            // The next statement before the end: rows, or whole tables, are missing.
+            if (file.atEnd() || !readLine(file, line) || isCopyStatement(line)) {
                 error = at(table, number, QStringLiteral("the data ends early"));
                 return false;
             }
@@ -172,6 +181,12 @@ std::optional<QString> instantFrom(const QString &text)
     return stored;
 }
 
+bool isText(const QString &type)
+{
+    return type != QStringLiteral("BOOLEAN") && type != QStringLiteral("INTEGER")
+        && type != QStringLiteral("DATE") && type != QStringLiteral("TIMESTAMP");
+}
+
 // A value of the dump as the column of declared type `type` stores it.
 std::optional<QVariant> convert(const QByteArray &field, const QString &type)
 {
@@ -179,14 +194,19 @@ std::optional<QVariant> convert(const QByteArray &field, const QString &type)
         return QVariant();
 
     QByteArray bytes;
-    if (!unescape(field, bytes))
+    // SQLite counts and compares text only up to a NUL byte.
+    if (!unescape(field, bytes) || bytes.contains('\0'))
         return std::nullopt;
     // A damaged character is an error, not a replacement mark.
     QStringDecoder decode(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless
                                                     | QStringDecoder::Flag::ConvertInitialBom);
-    QString text = decode(bytes);
+    const QString text = decode(bytes);
     if (decode.hasError())
         return std::nullopt;
+    // Text goes in as its bytes: from a QString, a leading U+FEFF or U+FFFE
+    // would be taken for a byte order mark.
+    if (isText(type))
+        return QVariant(bytes.isEmpty() ? QByteArray("") : bytes);
 
     if (type == QStringLiteral("BOOLEAN")) {
         if (text == QStringLiteral("t") || text == QStringLiteral("f"))
@@ -209,12 +229,8 @@ std::optional<QVariant> convert(const QByteArray &field, const QString &type)
         const std::optional<QString> stored = instantFrom(text);
         if (stored)
             return QVariant(*stored);
-        return std::nullopt;
     }
-    // A null QString would be stored as no value at all.
-    if (text.isEmpty())
-        text = QLatin1String("");
-    return QVariant(text);
+    return std::nullopt;
 }
 
 struct Derived {
@@ -299,11 +315,14 @@ bool loadTable(QFile &file, const QString &table, const Block &block,
             columns << d.column;
     }
 
+    QStringList places;
+    for (const QString &column : std::as_const(columns))
+        places << (isText(types.value(column)) ? QStringLiteral("CAST(? AS TEXT)")
+                                               : QStringLiteral("?"));
     QSqlQuery insert(target);
     if (!insert.prepare(QStringLiteral("INSERT INTO %1 (%2) VALUES (%3)")
                             .arg(table, columns.join(QStringLiteral(", ")),
-                                 QStringList(columns.size(), QStringLiteral("?"))
-                                     .join(QStringLiteral(", "))))) {
+                                 places.join(QStringLiteral(", "))))) {
         error = at(table, block.line, insert.lastError().databaseText());
         return false;
     }

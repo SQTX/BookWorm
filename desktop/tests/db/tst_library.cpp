@@ -5,7 +5,10 @@
 #include <QSqlQuery>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QUuid>
+
+#include <memory>
 
 #include "backup/dumpimporter.h"
 #include "constants.h"
@@ -65,6 +68,17 @@ QByteArray contents(const QString &path)
     if (!file.open(QIODevice::ReadOnly))
         qFatal("cannot read %s", qPrintable(path));
     return file.readAll();
+}
+
+// The library file and whatever SQLite keeps beside it, by name.
+QMap<QString, QByteArray> filesBeside(const QString &path)
+{
+    const QFileInfo info(path);
+    QMap<QString, QByteArray> files;
+    const QStringList names = info.dir().entryList({ info.fileName() + '*' }, QDir::Files | QDir::Hidden);
+    for (const QString &name : names)
+        files.insert(name, contents(info.dir().filePath(name)));
+    return files;
 }
 
 // One COPY block as pg_dump writes it. Columns by spaces, values by '|'.
@@ -171,6 +185,143 @@ private slots:
         QCOMPARE(contents(path), before);
     }
 
+    // A WAL file as a program that died leaves it: the last change only in -wal.
+    // `before` is run in journal mode WAL and checkpointed, `pending` is not.
+    QString leftInWal(const QString &from, const QStringList &before, const QStringList &pending)
+    {
+        const QString copy = freshPath();
+        Connection c;
+        c.db.setDatabaseName(from);
+        if (!c.db.open())
+            qFatal("cannot open %s", qPrintable(from));
+        for (const QString &sql : QStringList{ "PRAGMA journal_mode = WAL" } + before
+                 + QStringList{ "PRAGMA wal_checkpoint(TRUNCATE)", "PRAGMA wal_autocheckpoint = 0" }
+                 + pending) {
+            if (!run(c.db, sql))
+                qFatal("failed: %s", qPrintable(sql));
+        }
+        if (!QFile::copy(from, copy)
+            || (!pending.isEmpty() && !QFile::copy(from + "-wal", copy + "-wal")))
+            qFatal("cannot copy %s", qPrintable(from));
+        return copy;
+    }
+
+    void a_newer_wal_file_is_not_touched_data()
+    {
+        QTest::addColumn<QStringList>("before");
+        QTest::addColumn<QStringList>("pending");
+        QTest::addColumn<int>("files");
+        QTest::newRow("closed cleanly")
+            << QStringList{ "CREATE TABLE later (x)", "PRAGMA user_version = 99" }
+            << QStringList() << 1;
+        QTest::newRow("newer only in the wal")
+            << QStringList{ "CREATE TABLE later (x)", "PRAGMA user_version = 1" }
+            << QStringList{ "PRAGMA user_version = 99" } << 2;
+        QTest::newRow("newer in both")
+            << QStringList{ "CREATE TABLE later (x)", "PRAGMA user_version = 99" }
+            << QStringList{ "INSERT INTO later VALUES (1)" } << 2;
+    }
+
+    void a_newer_wal_file_is_not_touched()
+    {
+        QFETCH(QStringList, before);
+        QFETCH(QStringList, pending);
+        QFETCH(int, files);
+        const QString path = leftInWal(freshPath(), before, pending);
+        const QMap<QString, QByteArray> left = filesBeside(path);
+        QCOMPARE(left.size(), files);
+
+        Connection c;
+        QString error;
+        QCOMPARE(Library::open(c.db, path, &error), Library::OpenResult::TooNew);
+        QVERIFY(!error.isEmpty());
+        QVERIFY(!c.db.isOpen());
+        QCOMPARE(filesBeside(path).keys(), left.keys());
+        QCOMPARE(filesBeside(path), left);
+    }
+
+    void a_wal_file_is_accepted_and_becomes_one_file()
+    {
+        const QString made = freshPath();
+        {
+            Connection c;
+            QCOMPARE(Library::open(c.db, made), Library::OpenResult::Ok);
+        }
+        const QString path = leftInWal(made, {}, { "INSERT INTO tags (name) VALUES ('kept')" });
+        QCOMPARE(filesBeside(path).size(), 2);
+        {
+            Connection c;
+            QString error;
+            QCOMPARE(Library::open(c.db, path, &error), Library::OpenResult::Ok);
+            QCOMPARE(value(c.db, "SELECT name FROM tags").toString(), QStringLiteral("kept"));
+            QCOMPARE(value(c.db, "PRAGMA journal_mode").toString(), QStringLiteral("delete"));
+        }
+        QCOMPARE(filesBeside(path).keys(), QStringList{ QFileInfo(path).fileName() });
+    }
+
+    void a_negative_version_is_refused()
+    {
+        const QString path = freshPath();
+        {
+            Connection c;
+            c.db.setDatabaseName(path);
+            QVERIFY(c.db.open());
+            QVERIFY(run(c.db, "PRAGMA user_version = -1"));
+        }
+        const QByteArray before = contents(path);
+        Connection c;
+        QString error;
+        QCOMPARE(Library::open(c.db, path, &error), Library::OpenResult::Failed);
+        QVERIFY2(error.contains("version"), qPrintable(error));
+        QCOMPARE(contents(path), before);
+    }
+
+    void two_first_starts_at_once_both_succeed()
+    {
+        for (int round = 0; round < 40; ++round) {
+            const QString path = freshPath();
+            QAtomicInt waiting = 2;
+            QString errors[2];
+            std::unique_ptr<QThread> threads[2];
+            for (int i = 0; i < 2; ++i) {
+                threads[i].reset(QThread::create([&, i] {
+                    Connection c;
+                    waiting.deref();
+                    while (waiting.loadAcquire() > 0) {}
+                    if (Library::open(c.db, path, &errors[i]) != Library::OpenResult::Ok
+                        && errors[i].isEmpty())
+                        errors[i] = QStringLiteral("not opened");
+                }));
+                threads[i]->start();
+            }
+            for (auto &thread : threads)
+                QVERIFY(thread->wait());
+            QCOMPARE(errors[0], QString());
+            QCOMPARE(errors[1], QString());
+        }
+    }
+
+    void a_schema_step_that_fails_leaves_nothing()
+    {
+        // A table in the way, met after others have been created.
+        const QString path = freshPath();
+        {
+            Connection c;
+            c.db.setDatabaseName(path);
+            QVERIFY(c.db.open());
+            QVERIFY(run(c.db, "CREATE TABLE highlights (x)"));
+        }
+        {
+            Connection c;
+            QCOMPARE(Library::open(c.db, path), Library::OpenResult::Failed);
+        }
+        Connection c;
+        c.db.setDatabaseName(path);
+        QVERIFY(c.db.open());
+        QCOMPARE(c.db.tables(), QStringList{ "highlights" });
+        QCOMPARE(value(c.db, "PRAGMA user_version").toInt(), 0);
+    }
+
     void a_newer_file_is_refused()
     {
         const QString path = freshPath();
@@ -254,6 +405,52 @@ private slots:
 
         QVERIFY(run(c.db, "DELETE FROM books"));
         QCOMPARE(count(c.db, "book_loans"), 0);
+    }
+
+    void what_must_be_unique_is()
+    {
+        Connection c;
+        openNew(c);
+        QVERIFY(run(c.db, "INSERT INTO books (title, author, uuid) VALUES ('t', 'a', 'u')"));
+        QVERIFY(!run(c.db, "INSERT INTO books (title, author, uuid) VALUES ('t', 'a', 'u')"));
+        QVERIFY(run(c.db, "INSERT INTO tags (name) VALUES ('n')"));
+        QVERIFY(!run(c.db, "INSERT INTO tags (name) VALUES ('n')"));
+        const QString session = QStringLiteral(
+            "INSERT INTO reading_sessions (book_id, session_date, page_start, page_end, source) "
+            "VALUES (1, ?, 0, 1, ?)");
+        QVERIFY(run(c.db, session, { "2025-01-01", "manual" }));
+        QVERIFY(run(c.db, session, { "2025-01-02", "manual" }));
+        QVERIFY(run(c.db, session, { "2025-01-01", "completion" }));
+        QVERIFY(!run(c.db, session, { "2025-01-01", "manual" }));
+    }
+
+    void what_belongs_to_a_deleted_row_goes_with_it()
+    {
+        Connection c;
+        openNew(c);
+        const QStringList filling = {
+            "INSERT INTO books (title, author) VALUES ('t', 'a')",
+            "INSERT INTO books (title, author) VALUES ('u', 'a')",
+            "INSERT INTO tags (name) VALUES ('n')",
+            "INSERT INTO book_tags VALUES (1, 1)",
+            "INSERT INTO book_tags VALUES (2, 1)",
+            "INSERT INTO favorite_quotes (book_id, quote) VALUES (1, 'q')",
+            "INSERT INTO highlights (book_id, title) VALUES (1, 'h')",
+            "INSERT INTO reading_sessions (book_id, session_date, page_start, page_end) "
+            "VALUES (1, '2025-01-01', 0, 1)",
+            "INSERT INTO book_loans (book_id, direction, counterparty, loaned_on) "
+            "VALUES (1, 'lent', 'Alex', '2025-01-01')"
+        };
+        for (const QString &sql : filling)
+            QVERIFY2(run(c.db, sql), qPrintable(sql));
+
+        QVERIFY(run(c.db, "DELETE FROM books WHERE id = 1"));
+        for (const char *table : { "favorite_quotes", "highlights", "reading_sessions", "book_loans" })
+            QCOMPARE(count(c.db, table), 0);
+        QCOMPARE(count(c.db, "book_tags"), 1);
+        QVERIFY(run(c.db, "DELETE FROM tags"));
+        QCOMPARE(count(c.db, "book_tags"), 0);
+        QCOMPARE(count(c.db, "books"), 1);
     }
 
     void an_update_moves_updated_at_data()
@@ -456,6 +653,42 @@ private slots:
                  QStringLiteral("2025-02-02T19:20:21.000Z"));
     }
 
+    void the_rarer_escapes_and_quoted_columns_are_read()
+    {
+        Connection c;
+        load(c, written(block("books", "id \"title\" author \"notes\"", { "1|T|A|a\\bb\\fc\\vd" })
+                        + TRAILER));
+        QCOMPARE(value(c.db, "SELECT hex(notes) FROM books").toString(),
+                 QStringLiteral("6108620C630B64"));
+        QCOMPARE(value(c.db, "SELECT title FROM books").toString(), QStringLiteral("T"));
+    }
+
+    // Characters that Qt takes for a byte order mark when it hands SQLite text.
+    void a_leading_byte_order_mark_is_kept_data()
+    {
+        QTest::addColumn<QByteArray>("text");
+        QTest::newRow("U+FEFF") << QByteArray("\xEF\xBB\xBF" "ab");
+        QTest::newRow("U+FFFE") << QByteArray("\xEF\xBF\xBE" "ab");
+    }
+
+    void a_leading_byte_order_mark_is_kept()
+    {
+        QFETCH(QByteArray, text);
+        const QByteArray longest = text + QByteArray(509, 'x');     // 512 characters
+        Connection c;
+        load(c, written(block("books", "id title author notes", { "1|" + longest + "|A|" + text })
+                        + TRAILER));
+        QCOMPARE(value(c.db, "SELECT hex(notes) FROM books").toByteArray(), text.toHex().toUpper());
+        QCOMPARE(value(c.db, "SELECT hex(title) FROM books").toByteArray(), longest.toHex().toUpper());
+        QCOMPARE(value(c.db, "SELECT typeof(notes) || length(title) FROM books").toString(),
+                 QStringLiteral("text512"));
+        Connection other;
+        openNew(other);
+        QVERIFY(!DumpImporter::import(
+            written(block("books", "id title author", { "1|" + longest + "x|A" }) + TRAILER),
+            other.db, nullptr));
+    }
+
     void a_long_line_is_read_whole()
     {
         const QByteArray notes(3 * 1024 * 1024, 'x');
@@ -503,6 +736,13 @@ private slots:
         row("twice the same tag",
             good + block("book_tags", "book_id tag_id", { "1|1", "1|1" }) + TRAILER, "book_tags, line");
         row("a table twice", good + oneBook() + TRAILER, "books");
+        QByteArray unknown = block("forgotten", "id x", { "1|SECRET" });
+        unknown.truncate(unknown.indexOf("\\."));
+        row("unknown block without end",
+            oneBook() + unknown + block("tags", "id name", { "1|SECRET" }) + TRAILER,
+            "forgotten, line");
+        row("a NUL byte", quote("id book_id quote", QByteArray("1|1|SECRET\0x", 12)),
+            "favorite_quotes, line");
         row("unreadable header",
             good + "COPY public.highlights FROM stdin;\n1\t1\tSECRET\n\\.\n" + TRAILER, "line");
     }
