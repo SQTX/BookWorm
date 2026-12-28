@@ -41,8 +41,9 @@ public:
     bool updateBook(const Book &book, bool *found = nullptr);
     bool deleteBook(int id);
 
-    /** Record a pending deletion for sync. Must run before the row is removed. */
-    void recordTombstone(const QString &entity, int id);
+    /** Record a pending deletion for sync. Must run before the row is removed,
+     *  which it may not be when this fails. */
+    bool recordTombstone(const QString &entity, int id);
 
     // Tags
     QStringList fetchTagsForBook(int bookId, bool *failed = nullptr);

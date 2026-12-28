@@ -537,6 +537,84 @@ private slots:
         QCOMPARE(value(tombstones).toInt(), 1);
     }
 
+    // Without the news the next pull would bring the row back.
+    void what_sync_cannot_be_told_about_is_not_deleted()
+    {
+        const int book = addBook(QStringLiteral("Solaris"));
+        QVERIFY(db().syncTagsForBook(book, { QStringLiteral("a") }));
+        QVERIFY(run(QStringLiteral("CREATE TEMP TRIGGER refuse BEFORE INSERT ON sync_tombstones "
+                                   "BEGIN SELECT RAISE(ABORT, 'refused'); END")));
+        for (int i = 0; i < 2; ++i)
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^recordTombstone")));
+        QVERIFY(!db().deleteBook(book));
+        QVERIFY(!db().deleteTag(value(QStringLiteral("SELECT id FROM tags")).toInt()));
+        QCOMPARE(db().fetchBookById(book)->tags, QStringList(QStringLiteral("a")));
+        QVERIFY(run(QStringLiteral("DROP TRIGGER refuse")));
+        QVERIFY(db().deleteBook(book));
+        QCOMPARE(db().totalBooks(), 0);
+    }
+
+    // ROLLBACK is what SQLite does by itself when the disk is full: what follows
+    // would be stored on its own.
+    void nothing_follows_a_transaction_that_is_gone_data()
+    {
+        QTest::addColumn<QString>("trigger");
+        QTest::newRow("deleting") << "INSERT ON sync_tombstones";
+        QTest::newRow("achievements") << "INSERT ON achievements_unlocked WHEN NEW.key = 'read_1'";
+        QTest::newRow("tombstones") << "DELETE ON sync_tombstones WHEN OLD.id = 1";
+    }
+
+    void nothing_follows_a_transaction_that_is_gone()
+    {
+        QFETCH(QString, trigger);
+        AchievementManager achievements;
+        SyncRepository repository(db().database());
+        QVERIFY(run(QStringLiteral("INSERT INTO sync_tombstones (id, entity, uuid) VALUES "
+                                   "(1, 'books', '%1'), (2, 'books', '%2')").arg(UUID.arg(1), UUID.arg(2))));
+        int book = 0;
+        for (int i = 0; i < 10; ++i)
+            book = addBook(QStringLiteral("T"), QStringLiteral("A"), QStringLiteral("read"));
+        const QString state = QStringLiteral(
+            "SELECT (SELECT count(*) FROM books) || ' ' || (SELECT count(*) FROM achievements_unlocked)"
+            " || ' ' || (SELECT count(*) FROM sync_tombstones)");
+        const QString before = value(state).toString();
+
+        QVERIFY(run(QStringLiteral("CREATE TEMP TRIGGER gone BEFORE %1 "
+                                   "BEGIN SELECT RAISE(ROLLBACK, 'gone'); END").arg(trigger)));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("gone")));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^ROLLBACK failed")));
+        if (trigger.startsWith(QLatin1String("DELETE")))
+            repository.clearTombstones(repository.pendingTombstones());
+        else if (trigger.contains(QLatin1String("achievements")))
+            achievements.recheck();
+        else
+            QVERIFY(!db().deleteBook(book));
+        QCOMPARE(value(state).toString(), before);
+    }
+
+    // The marker without the rest would announce years of reading at once.
+    void achievements_are_seeded_all_or_not_at_all()
+    {
+        for (int i = 0; i < 10; ++i)
+            addBook(QStringLiteral("T"), QStringLiteral("A"), QStringLiteral("read"));
+        QVERIFY(run(QStringLiteral("CREATE TEMP TRIGGER gone BEFORE INSERT ON achievements_unlocked "
+                                   "WHEN NEW.key = 'read_1' BEGIN SELECT RAISE(ROLLBACK, 'gone'); END")));
+        for (int i = 0; i < 2; ++i) {
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("gone")));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^ROLLBACK failed")));
+        }
+        AchievementManager achievements;
+        QSignalSpy unlocked(&achievements, &AchievementManager::unlocked);
+        achievements.recheck();
+        QCOMPARE(value(QStringLiteral("SELECT count(*) FROM achievements_unlocked")).toInt(), 0);
+
+        QVERIFY(run(QStringLiteral("DROP TRIGGER gone")));
+        achievements.recheck();
+        achievements.recheck();
+        QCOMPARE(unlocked.count(), 0);
+        QVERIFY(achievements.unlockedCount() > 0);
+    }
+
     void an_inner_transaction_is_undone_alone()
     {
         {

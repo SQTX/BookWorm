@@ -123,12 +123,14 @@ private:
     void seedSilently();
 
     /**
-     * Record an unlock. @returns false when it was already recorded.
+     * Record an unlock. @returns false when it could not be written; the
+     * transaction may be gone then, so nothing may follow.
      *
+     * @param fresh counts the ones that were not recorded before.
      * @param alreadySeen stamps the shown time too, which suppresses the
      *   notification. Only seeding wants that.
      */
-    bool persist(const QString &key, bool alreadySeen = false);
+    bool persist(const QString &key, int *fresh, bool alreadySeen = false);
 
     struct Record {
         QString unlockedAt;   ///< ISO 8601. When this machine first saw it earned.

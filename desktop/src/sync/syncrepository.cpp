@@ -360,7 +360,10 @@ void SyncRepository::clearTombstones(const QJsonArray &tombstones)
         q.prepare("DELETE FROM sync_tombstones WHERE entity = :entity AND uuid = :uuid");
         q.bindValue(":entity", v.toObject().value("entity").toString());
         q.bindValue(":uuid", v.toObject().value("uuid").toString());
-        q.exec();
+        if (!q.exec()) {
+            qWarning() << "clearTombstones:" << q.lastError().text();
+            return;
+        }
     }
     transaction.commit();
 }

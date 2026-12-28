@@ -22,6 +22,9 @@ inline bool isRefusal(const QSqlError &error)
  * Several writes that are stored together or not at all, and written to the
  * disk once. Undone on destruction unless commit() succeeded.
  *
+ * Stop at the first error that isRefusal() does not explain: SQLite may have
+ * rolled back by itself, and what follows would then be stored on its own.
+ *
  * One inside another is a savepoint: undoing it leaves the outer one going.
  * Only for the application's one connection, which the nesting is counted for.
  */

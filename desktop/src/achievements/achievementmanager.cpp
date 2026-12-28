@@ -155,7 +155,7 @@ QHash<Metric, int> AchievementManager::measure() const
     return values;
 }
 
-bool AchievementManager::persist(const QString &key, bool alreadySeen)
+bool AchievementManager::persist(const QString &key, int *fresh, bool alreadySeen)
 {
     QSqlQuery q(DatabaseManager::instance().database());
     q.prepare(alreadySeen
@@ -175,7 +175,9 @@ bool AchievementManager::persist(const QString &key, bool alreadySeen)
     // The conflict clause is what makes this the single source of truth for
     // "has this been announced". Two callers racing, or a recheck arriving
     // twice, cannot produce two notifications for one achievement.
-    return q.numRowsAffected() > 0;
+    if (q.numRowsAffected() > 0)
+        ++*fresh;
+    return true;
 }
 
 void AchievementManager::seedSilently()
@@ -193,12 +195,12 @@ void AchievementManager::seedSilently()
             continue;
         // Stamped as shown: these are history, not events, and announcing them
         // is the thing this whole function exists to avoid.
-        if (persist(def.key, /*alreadySeen=*/true))
-            ++seeded;
+        if (!persist(def.key, &seeded, /*alreadySeen=*/true))
+            return;
     }
 
-    persist(SEED_MARKER, /*alreadySeen=*/true);
-    if (!transaction.commit())
+    int marker = 0;
+    if (!persist(SEED_MARKER, &marker, /*alreadySeen=*/true) || !transaction.commit())
         return;
     loadUnlocked();
 
@@ -208,6 +210,12 @@ void AchievementManager::seedSilently()
 
 void AchievementManager::recheck()
 {
+    // Seeding failed earlier. Until it is done, old reading would pass for news.
+    if (!m_unlocked.contains(SEED_MARKER)) {
+        reload();
+        return;
+    }
+
     const QHash<Metric, int> values = measure();
 
     QStringList earned;
@@ -219,13 +227,13 @@ void AchievementManager::recheck()
     if (!earned.isEmpty()) {
         BookWorm::Transaction transaction(DatabaseManager::instance().database());
         int fresh = 0;
+        bool ok = bool(transaction);
         for (const QString &key : std::as_const(earned)) {
             // persist() decides, not the in-memory set: it is the write that says
             // this is the first time, and it says so atomically.
-            if (transaction && persist(key))
-                ++fresh;
+            ok = ok && persist(key, &fresh);
         }
-        if (fresh > 0 && transaction.commit()) {
+        if (ok && fresh > 0 && transaction.commit()) {
             loadUnlocked();
             emit changed();
         }

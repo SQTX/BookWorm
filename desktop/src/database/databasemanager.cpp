@@ -266,17 +266,15 @@ bool DatabaseManager::updateBook(const Book &book, bool *found)
  * cannot distinguish "deleted" from "never existed", so its next pull would
  * re-create it here.
  *
- * Failure is logged but not fatal. Losing a tombstone means the deletion does
- * not reach the other device until something else touches that book — annoying,
- * and much better than refusing to delete a book locally because a bookkeeping
- * insert failed. The other way round does matter: a tombstone for a row that is
- * still here would delete it everywhere else, so both go in one transaction.
+ * Both or neither, in one transaction. Without the tombstone the deletion never
+ * reaches the other device; a tombstone for a row that is still here would
+ * delete it everywhere else.
  *
  * Not a deleted_at column, unlike on the server. The server must serve tombstones
  * to any client for an indefinite window; this side only has to remember its own
  * until they are pushed, and a column would need a condition in every query here.
  */
-void DatabaseManager::recordTombstone(const QString &entity, int id)
+bool DatabaseManager::recordTombstone(const QString &entity, int id)
 {
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral("INSERT INTO sync_tombstones (entity, uuid) "
@@ -285,16 +283,17 @@ void DatabaseManager::recordTombstone(const QString &entity, int id)
     q.bindValue(":entity", entity);
     q.bindValue(":id", id);
 
-    if (!q.exec())
-        qWarning() << "recordTombstone failed for" << entity << id << ":" << q.lastError().text();
+    if (q.exec())
+        return true;
+    qWarning() << "recordTombstone failed for" << entity << id << ":" << q.lastError().text();
+    return false;
 }
 
 bool DatabaseManager::deleteRow(const QString &table, int id, const char *caller)
 {
     Transaction transaction(m_db);
-    if (!transaction)
+    if (!transaction || !recordTombstone(table, id))
         return false;
-    recordTombstone(table, id);
 
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral("DELETE FROM %1 WHERE id = :id").arg(table));
