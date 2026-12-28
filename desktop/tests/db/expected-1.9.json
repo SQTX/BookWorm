@@ -1,7 +1,7 @@
 {
     "achievements": [
         {
-            "current": 37,
+            "current": 40,
             "description": "Ten books in your library",
             "family": "library",
             "icon": "qrc:/qt/qml/BookWorm/src/img/achievements/library_10.png",
@@ -14,7 +14,7 @@
             "unlockedAt": "2025-02-02T19:20:21Z"
         },
         {
-            "current": 37,
+            "current": 40,
             "description": "Twenty-five books in your library",
             "family": "library",
             "icon": "qrc:/qt/qml/BookWorm/src/img/achievements/library_25.png",
@@ -27,65 +27,65 @@
             "unlockedAt": "2025-02-02T19:20:21Z"
         },
         {
-            "current": 37,
+            "current": 40,
             "description": "Fifty books in your library",
             "family": "library",
             "icon": "qrc:/qt/qml/BookWorm/src/img/achievements/library_50.png",
             "key": "library_50",
             "pending": false,
-            "progress": 0.74,
+            "progress": 0.8,
             "target": 50,
             "title": "A Proper Collection",
             "unlocked": false,
             "unlockedAt": ""
         },
         {
-            "current": 37,
+            "current": 40,
             "description": "A hundred books in your library",
             "family": "library",
             "icon": "qrc:/qt/qml/BookWorm/src/img/achievements/library_100.png",
             "key": "library_100",
             "pending": false,
-            "progress": 0.37,
+            "progress": 0.4,
             "target": 100,
             "title": "Private Library",
             "unlocked": false,
             "unlockedAt": ""
         },
         {
-            "current": 37,
+            "current": 40,
             "description": "Two hundred and fifty books in your library",
             "family": "library",
             "icon": "qrc:/qt/qml/BookWorm/src/img/achievements/library_250.png",
             "key": "library_250",
             "pending": false,
-            "progress": 0.148,
+            "progress": 0.16,
             "target": 250,
             "title": "Wall to Wall",
             "unlocked": false,
             "unlockedAt": ""
         },
         {
-            "current": 37,
+            "current": 40,
             "description": "Five hundred books in your library",
             "family": "library",
             "icon": "qrc:/qt/qml/BookWorm/src/img/achievements/library_500.png",
             "key": "library_500",
             "pending": false,
-            "progress": 0.074,
+            "progress": 0.08,
             "target": 500,
             "title": "You Need Another Room",
             "unlocked": false,
             "unlockedAt": ""
         },
         {
-            "current": 37,
+            "current": 40,
             "description": "A thousand books in your library",
             "family": "library",
             "icon": "qrc:/qt/qml/BookWorm/src/img/achievements/library_1000.png",
             "key": "library_1000",
             "pending": false,
-            "progress": 0.037,
+            "progress": 0.04,
             "target": 1000,
             "title": "Load-Bearing",
             "unlocked": false,
@@ -501,7 +501,7 @@
             "startDate": "2022-12-10",
             "status": "read",
             "summary": "",
-            "tags": "favourite, to reread",
+            "tags": "Zoo, dom, favourite, to reread, ćwiczenia, Łódź",
             "title": "The Fellowship of the Ring"
         },
         {
@@ -1511,6 +1511,90 @@
             "summary": "\\N",
             "tags": "to reread",
             "title": "Gödel, Escher, Bach: \"an Eternal Golden Braid\""
+        },
+        {
+            "audioMode": "none",
+            "author": "Mark Z. Danielewski",
+            "coverImagePath": "",
+            "currentPage": 210,
+            "endDate": "",
+            "genre": "Horror",
+            "id": 38,
+            "isNonFiction": false,
+            "isPriority": false,
+            "isbn": "",
+            "itemType": "book",
+            "language": "English",
+            "notes": "",
+            "pageCount": 709,
+            "publicationDate": "",
+            "publicationYear": 0,
+            "publisher": "",
+            "rating": 0,
+            "readCount": 0,
+            "review": "",
+            "series": "",
+            "startDate": "2025-07-01",
+            "status": "reading",
+            "summary": "",
+            "tags": "",
+            "title": "dom z liści"
+        },
+        {
+            "audioMode": "none",
+            "author": "Jonathan Littell",
+            "coverImagePath": "",
+            "currentPage": 160,
+            "endDate": "",
+            "genre": "Novel",
+            "id": 39,
+            "isNonFiction": false,
+            "isPriority": false,
+            "isbn": "",
+            "itemType": "book",
+            "language": "English",
+            "notes": "",
+            "pageCount": 1043,
+            "publicationDate": "",
+            "publicationYear": 0,
+            "publisher": "",
+            "rating": 0,
+            "readCount": 0,
+            "review": "",
+            "series": "",
+            "startDate": "2025-07-02",
+            "status": "reading",
+            "summary": "",
+            "tags": "",
+            "title": "Łaskawe"
+        },
+        {
+            "audioMode": "none",
+            "author": "Raymond Queneau",
+            "coverImagePath": "",
+            "currentPage": 20,
+            "endDate": "",
+            "genre": "Novel",
+            "id": 40,
+            "isNonFiction": false,
+            "isPriority": false,
+            "isbn": "",
+            "itemType": "book",
+            "language": "English",
+            "notes": "",
+            "pageCount": 204,
+            "publicationDate": "",
+            "publicationYear": 0,
+            "publisher": "",
+            "rating": 0,
+            "readCount": 0,
+            "review": "",
+            "series": "",
+            "startDate": "2025-09-01",
+            "status": "reading",
+            "summary": "",
+            "tags": "",
+            "title": "Ćwiczenia stylistyczne"
         }
     ],
     "booksPerMonth": [
@@ -1870,7 +1954,13 @@
                 "title": "Also without a page"
             }
         ],
+        "38": [
+        ],
+        "39": [
+        ],
         "4": [
+        ],
+        "40": [
         ],
         "5": [
         ],
@@ -1890,6 +1980,34 @@
         ]
     },
     "loans": [
+        {
+            "author": "George Orwell",
+            "bookId": 9,
+            "counterparty": "Zenon",
+            "coverImagePath": "",
+            "days": 10,
+            "direction": "lent",
+            "id": 5,
+            "loanedOn": "2025-03-01",
+            "note": "",
+            "open": false,
+            "returnedOn": "2025-03-11",
+            "title": "Nineteen Eighty-Four"
+        },
+        {
+            "author": "Jane Austen",
+            "bookId": 7,
+            "counterparty": "dom kultury",
+            "coverImagePath": "",
+            "days": 19,
+            "direction": "lent",
+            "id": 4,
+            "loanedOn": "2025-02-01",
+            "note": "",
+            "open": false,
+            "returnedOn": "2025-02-20",
+            "title": "Pride and Prejudice"
+        },
         {
             "author": "Stanisław Lem",
             "bookId": 4,
@@ -1933,6 +2051,116 @@
             "title": "Emma"
         }
     ],
+    "loansForBook": {
+        "31": [
+            {
+                "author": "Leo Tolstoy",
+                "bookId": 31,
+                "counterparty": "City library",
+                "coverImagePath": "",
+                "direction": "borrowed",
+                "id": 7,
+                "loanedOn": "2025-11-20",
+                "note": "Due in spring",
+                "open": true,
+                "returnedOn": "",
+                "title": "War and Peace"
+            }
+        ],
+        "4": [
+            {
+                "author": "Stanisław Lem",
+                "bookId": 4,
+                "counterparty": "Łucja",
+                "coverImagePath": "",
+                "days": 0,
+                "direction": "lent",
+                "id": 3,
+                "loanedOn": "2025-01-01",
+                "note": "Same day",
+                "open": false,
+                "returnedOn": "2025-01-01",
+                "title": "Solaris"
+            },
+            {
+                "author": "Stanisław Lem",
+                "bookId": 4,
+                "counterparty": "Alex",
+                "coverImagePath": "",
+                "days": 14,
+                "direction": "lent",
+                "id": 1,
+                "loanedOn": "2024-03-01",
+                "note": "Came back\twith a bent corner\n\\N",
+                "open": false,
+                "returnedOn": "2024-03-15",
+                "title": "Solaris"
+            }
+        ],
+        "6": [
+            {
+                "author": "Frank Herbert",
+                "bookId": 6,
+                "counterparty": "Alex",
+                "coverImagePath": "",
+                "direction": "lent",
+                "id": 6,
+                "loanedOn": "2025-10-01",
+                "note": "",
+                "open": true,
+                "returnedOn": "",
+                "title": "Dune"
+            }
+        ],
+        "7": [
+            {
+                "author": "Jane Austen",
+                "bookId": 7,
+                "counterparty": "dom kultury",
+                "coverImagePath": "",
+                "days": 19,
+                "direction": "lent",
+                "id": 4,
+                "loanedOn": "2025-02-01",
+                "note": "",
+                "open": false,
+                "returnedOn": "2025-02-20",
+                "title": "Pride and Prejudice"
+            }
+        ],
+        "8": [
+            {
+                "author": "Jane Austen",
+                "bookId": 8,
+                "counterparty": "Sam",
+                "coverImagePath": "",
+                "days": 23,
+                "direction": "borrowed",
+                "id": 2,
+                "loanedOn": "2024-01-10",
+                "note": "",
+                "open": false,
+                "returnedOn": "2024-02-02",
+                "title": "Emma"
+            }
+        ],
+        "9": [
+            {
+                "author": "George Orwell",
+                "bookId": 9,
+                "counterparty": "Zenon",
+                "coverImagePath": "",
+                "days": 10,
+                "direction": "lent",
+                "id": 5,
+                "loanedOn": "2025-03-01",
+                "note": "",
+                "open": false,
+                "returnedOn": "2025-03-11",
+                "title": "Nineteen Eighty-Four"
+            }
+        ]
+    },
     "openLoans": [
         {
             "author": "Frank Herbert",
@@ -1940,7 +2168,7 @@
             "counterparty": "Alex",
             "coverImagePath": "",
             "direction": "lent",
-            "id": 4,
+            "id": 6,
             "loanedOn": "2025-10-01",
             "note": "",
             "open": true,
@@ -1953,7 +2181,7 @@
             "counterparty": "City library",
             "coverImagePath": "",
             "direction": "borrowed",
-            "id": 5,
+            "id": 7,
             "loanedOn": "2025-11-20",
             "note": "Due in spring",
             "open": true,
@@ -1961,6 +2189,98 @@
             "title": "War and Peace"
         }
     ],
+    "order": {
+        "books": [
+            34,
+            13,
+            26,
+            5,
+            39,
+            18,
+            31,
+            10,
+            23,
+            2,
+            36,
+            15,
+            28,
+            7,
+            20,
+            33,
+            12,
+            25,
+            4,
+            38,
+            17,
+            30,
+            9,
+            22,
+            1,
+            35,
+            14,
+            27,
+            6,
+            40,
+            19,
+            32,
+            11,
+            24,
+            3,
+            37,
+            16,
+            29,
+            8,
+            21
+        ],
+        "people": [
+            "Alex",
+            "City library",
+            "dom kultury",
+            "Łucja",
+            "Sam",
+            "Zenon"
+        ],
+        "readingProjections": [
+            "Ćwiczenia stylistyczne",
+            "dom z liści",
+            "Don Quixote",
+            "Gödel, Escher, Bach: \"an Eternal Golden Braid\"",
+            "Łaskawe",
+            "War and Peace"
+        ],
+        "tags": [
+            "ćwiczenia",
+            "dom",
+            "favourite",
+            "Łódź",
+            "pożyczone",
+            "to reread",
+            "Zoo"
+        ],
+        "tagsForBook": {
+            "1": [
+                "ćwiczenia",
+                "dom",
+                "favourite",
+                "Łódź",
+                "to reread",
+                "Zoo"
+            ],
+            "4": [
+                "favourite",
+                "pożyczone"
+            ]
+        },
+        "tagsWithColors": [
+            "ćwiczenia",
+            "dom",
+            "favourite",
+            "Łódź",
+            "pożyczone",
+            "to reread",
+            "Zoo"
+        ]
+    },
     "quotes": {
         "1": [
             {
@@ -2044,7 +2364,13 @@
                 "quote": "\\."
             }
         ],
+        "38": [
+        ],
+        "39": [
+        ],
         "4": [
+        ],
+        "40": [
         ],
         "5": [
         ],
@@ -2069,15 +2395,26 @@
     },
     "readingProjections": [
         {
-            "author": "Leo Tolstoy",
-            "currentPage": 300,
-            "daysLeft": 16,
+            "author": "Raymond Queneau",
+            "currentPage": 20,
+            "daysLeft": 0,
+            "hasEstimate": false,
+            "id": 40,
+            "pacePerDay": 0,
+            "pageCount": 204,
+            "pagesLeft": 184,
+            "title": "Ćwiczenia stylistyczne"
+        },
+        {
+            "author": "Mark Z. Danielewski",
+            "currentPage": 210,
+            "daysLeft": 22,
             "hasEstimate": true,
-            "id": 31,
-            "pacePerDay": 60,
-            "pageCount": 1225,
-            "pagesLeft": 925,
-            "title": "War and Peace"
+            "id": 38,
+            "pacePerDay": 23.5,
+            "pageCount": 709,
+            "pagesLeft": 499,
+            "title": "dom z liści"
         },
         {
             "author": "Miguel de Cervantes",
@@ -2100,6 +2437,28 @@
             "pageCount": 777,
             "pagesLeft": 657,
             "title": "Gödel, Escher, Bach: \"an Eternal Golden Braid\""
+        },
+        {
+            "author": "Jonathan Littell",
+            "currentPage": 160,
+            "daysLeft": 66,
+            "hasEstimate": true,
+            "id": 39,
+            "pacePerDay": 13.5,
+            "pageCount": 1043,
+            "pagesLeft": 883,
+            "title": "Łaskawe"
+        },
+        {
+            "author": "Leo Tolstoy",
+            "currentPage": 300,
+            "daysLeft": 16,
+            "hasEstimate": true,
+            "id": 31,
+            "pacePerDay": 60,
+            "pageCount": 1225,
+            "pagesLeft": 925,
+            "title": "War and Peace"
         }
     ],
     "sessionsForBook": {
@@ -2237,6 +2596,106 @@
                 "source": "manual"
             }
         ],
+        "38": [
+            {
+                "date": "2025-07-02",
+                "pageEnd": 20,
+                "pageStart": 0,
+                "source": "manual"
+            },
+            {
+                "date": "2025-07-08",
+                "pageEnd": 46,
+                "pageStart": 25,
+                "source": "manual"
+            },
+            {
+                "date": "2025-07-14",
+                "pageEnd": 72,
+                "pageStart": 50,
+                "source": "manual"
+            },
+            {
+                "date": "2025-07-20",
+                "pageEnd": 98,
+                "pageStart": 75,
+                "source": "manual"
+            },
+            {
+                "date": "2025-07-26",
+                "pageEnd": 124,
+                "pageStart": 100,
+                "source": "manual"
+            },
+            {
+                "date": "2025-08-01",
+                "pageEnd": 150,
+                "pageStart": 125,
+                "source": "manual"
+            },
+            {
+                "date": "2025-08-07",
+                "pageEnd": 176,
+                "pageStart": 150,
+                "source": "manual"
+            },
+            {
+                "date": "2025-08-13",
+                "pageEnd": 202,
+                "pageStart": 175,
+                "source": "manual"
+            }
+        ],
+        "39": [
+            {
+                "date": "2025-07-05",
+                "pageEnd": 10,
+                "pageStart": 0,
+                "source": "manual"
+            },
+            {
+                "date": "2025-07-11",
+                "pageEnd": 31,
+                "pageStart": 20,
+                "source": "manual"
+            },
+            {
+                "date": "2025-07-17",
+                "pageEnd": 52,
+                "pageStart": 40,
+                "source": "manual"
+            },
+            {
+                "date": "2025-07-23",
+                "pageEnd": 73,
+                "pageStart": 60,
+                "source": "manual"
+            },
+            {
+                "date": "2025-07-29",
+                "pageEnd": 94,
+                "pageStart": 80,
+                "source": "manual"
+            },
+            {
+                "date": "2025-08-04",
+                "pageEnd": 115,
+                "pageStart": 100,
+                "source": "manual"
+            },
+            {
+                "date": "2025-08-10",
+                "pageEnd": 136,
+                "pageStart": 120,
+                "source": "manual"
+            },
+            {
+                "date": "2025-08-16",
+                "pageEnd": 157,
+                "pageStart": 140,
+                "source": "manual"
+            }
+        ],
         "4": [
             {
                 "date": "2023-05-07",
@@ -2256,6 +2715,8 @@
                 "pageStart": 180,
                 "source": "completion"
             }
+        ],
+        "40": [
         ],
         "5": [
         ],
@@ -2294,7 +2755,7 @@
     },
     "statistics": {
         "0": {
-            "averagePagesPerBook": 355.107142857,
+            "averagePagesPerBook": 383.838709677,
             "averageRating": 4.115384615,
             "booksPerMonthForYear": [
                 {
@@ -2425,36 +2886,164 @@
             "sessionsAnyAudio": {
                 "pagesByWeekday": [
                     {
-                        "pages": 188,
+                        "pages": 227,
                         "weekday": 0
                     },
                     {
-                        "pages": 100,
+                        "pages": 137,
                         "weekday": 1
                     },
                     {
-                        "pages": 130,
+                        "pages": 165,
                         "weekday": 2
                     },
                     {
-                        "pages": 88,
+                        "pages": 148,
                         "weekday": 3
                     },
                     {
-                        "pages": 81,
+                        "pages": 119,
                         "weekday": 4
                     },
                     {
-                        "pages": 120,
+                        "pages": 156,
                         "weekday": 5
                     },
                     {
-                        "pages": 245,
+                        "pages": 296,
                         "weekday": 6
                     }
                 ],
-                "readingDayCount": 15,
+                "readingDayCount": 31,
                 "recentSessions": [
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-08-16",
+                        "id": 37,
+                        "pages": 17,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-08-13",
+                        "id": 36,
+                        "pages": 27,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-08-10",
+                        "id": 35,
+                        "pages": 16,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-08-07",
+                        "id": 34,
+                        "pages": 26,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-08-04",
+                        "id": 33,
+                        "pages": 15,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-08-01",
+                        "id": 32,
+                        "pages": 25,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-29",
+                        "id": 31,
+                        "pages": 14,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-26",
+                        "id": 30,
+                        "pages": 24,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-23",
+                        "id": 29,
+                        "pages": 13,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-20",
+                        "id": 28,
+                        "pages": 23,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-17",
+                        "id": 27,
+                        "pages": 12,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-14",
+                        "id": 26,
+                        "pages": 22,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-11",
+                        "id": 25,
+                        "pages": 11,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-08",
+                        "id": 24,
+                        "pages": 21,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-05",
+                        "id": 23,
+                        "pages": 10,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-02",
+                        "id": 22,
+                        "pages": 20,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
                     {
                         "author": "Homer",
                         "date": "2025-04-03",
@@ -2566,49 +3155,25 @@
                         "pages": 25,
                         "source": "manual",
                         "title": "Emma"
-                    },
-                    {
-                        "author": "Frank Herbert",
-                        "date": "2023-12-31",
-                        "id": 10,
-                        "pages": 114,
-                        "source": "completion",
-                        "title": "Dune"
-                    },
-                    {
-                        "author": "Frank Herbert",
-                        "date": "2023-12-30",
-                        "id": 9,
-                        "pages": 100,
-                        "source": "manual",
-                        "title": "Dune"
-                    },
-                    {
-                        "author": "Stanisław Lem",
-                        "date": "2023-05-10",
-                        "id": 7,
-                        "pages": 24,
-                        "source": "completion",
-                        "title": "Solaris"
-                    },
-                    {
-                        "author": "Stanisław Lem",
-                        "date": "2023-05-10",
-                        "id": 6,
-                        "pages": 30,
-                        "source": "manual",
-                        "title": "Solaris"
-                    },
-                    {
-                        "author": "Stanisław Lem",
-                        "date": "2023-05-07",
-                        "id": 8,
-                        "pages": 150,
-                        "source": "manual",
-                        "title": "Solaris"
                     }
                 ],
                 "sessionDates": [
+                    "2025-08-16",
+                    "2025-08-13",
+                    "2025-08-10",
+                    "2025-08-07",
+                    "2025-08-04",
+                    "2025-08-01",
+                    "2025-07-29",
+                    "2025-07-26",
+                    "2025-07-23",
+                    "2025-07-20",
+                    "2025-07-17",
+                    "2025-07-14",
+                    "2025-07-11",
+                    "2025-07-08",
+                    "2025-07-05",
+                    "2025-07-02",
                     "2025-04-03",
                     "2025-04-02",
                     "2025-03-09",
@@ -2625,7 +3190,7 @@
                     "2023-05-10",
                     "2023-05-07"
                 ],
-                "totalSessionPages": 952
+                "totalSessionPages": 1248
             },
             "sessionsAudiobook": {
                 "pagesByWeekday": [
@@ -2674,36 +3239,164 @@
             "sessionsNone": {
                 "pagesByWeekday": [
                     {
-                        "pages": 38,
+                        "pages": 77,
                         "weekday": 0
                     },
                     {
-                        "pages": 100,
+                        "pages": 137,
                         "weekday": 1
                     },
                     {
-                        "pages": 130,
+                        "pages": 165,
                         "weekday": 2
                     },
                     {
-                        "pages": 58,
+                        "pages": 118,
                         "weekday": 3
                     },
                     {
-                        "pages": 81,
+                        "pages": 119,
                         "weekday": 4
                     },
                     {
-                        "pages": 120,
+                        "pages": 156,
                         "weekday": 5
                     },
                     {
-                        "pages": 145,
+                        "pages": 196,
                         "weekday": 6
                     }
                 ],
-                "readingDayCount": 12,
+                "readingDayCount": 28,
                 "recentSessions": [
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-08-16",
+                        "id": 37,
+                        "pages": 17,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-08-13",
+                        "id": 36,
+                        "pages": 27,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-08-10",
+                        "id": 35,
+                        "pages": 16,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-08-07",
+                        "id": 34,
+                        "pages": 26,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-08-04",
+                        "id": 33,
+                        "pages": 15,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-08-01",
+                        "id": 32,
+                        "pages": 25,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-29",
+                        "id": 31,
+                        "pages": 14,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-26",
+                        "id": 30,
+                        "pages": 24,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-23",
+                        "id": 29,
+                        "pages": 13,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-20",
+                        "id": 28,
+                        "pages": 23,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-17",
+                        "id": 27,
+                        "pages": 12,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-14",
+                        "id": 26,
+                        "pages": 22,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-11",
+                        "id": 25,
+                        "pages": 11,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-08",
+                        "id": 24,
+                        "pages": 21,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-05",
+                        "id": 23,
+                        "pages": 10,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-02",
+                        "id": 22,
+                        "pages": 20,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
                     {
                         "author": "Homer",
                         "date": "2025-04-03",
@@ -2818,6 +3511,22 @@
                     }
                 ],
                 "sessionDates": [
+                    "2025-08-16",
+                    "2025-08-13",
+                    "2025-08-10",
+                    "2025-08-07",
+                    "2025-08-04",
+                    "2025-08-01",
+                    "2025-07-29",
+                    "2025-07-26",
+                    "2025-07-23",
+                    "2025-07-20",
+                    "2025-07-17",
+                    "2025-07-14",
+                    "2025-07-11",
+                    "2025-07-08",
+                    "2025-07-05",
+                    "2025-07-02",
                     "2025-04-03",
                     "2025-04-02",
                     "2025-03-09",
@@ -2831,13 +3540,13 @@
                     "2024-01-01",
                     "2023-12-31"
                 ],
-                "totalSessionPages": 672
+                "totalSessionPages": 968
             },
             "statusDistribution": {
                 "abandoned": 2,
                 "planned": 6,
                 "read": 25,
-                "reading": 4
+                "reading": 7
             },
             "topAuthors": [
                 {
@@ -2871,7 +3580,7 @@
                     "count": 2
                 }
             ],
-            "totalBooks": 37,
+            "totalBooks": 40,
             "totalBooksRead": 25,
             "totalPagesRead": 6314
         },
@@ -3512,7 +4221,7 @@
             "totalPagesRead": 1488
         },
         "2025": {
-            "averagePagesPerBook": 321.9375,
+            "averagePagesPerBook": 374.052631579,
             "averageRating": 3.75,
             "booksPerMonthForYear": [
                 {
@@ -3627,23 +4336,31 @@
             "sessionsAnyAudio": {
                 "pagesByWeekday": [
                     {
-                        "pages": 13,
+                        "pages": 52,
                         "weekday": 0
                     },
                     {
-                        "pages": 75,
+                        "pages": 37,
+                        "weekday": 1
+                    },
+                    {
+                        "pages": 110,
                         "weekday": 2
                     },
                     {
-                        "pages": 33,
+                        "pages": 93,
                         "weekday": 3
                     },
                     {
-                        "pages": 21,
+                        "pages": 59,
                         "weekday": 4
                     },
                     {
-                        "pages": 145,
+                        "pages": 36,
+                        "weekday": 5
+                    },
+                    {
+                        "pages": 196,
                         "weekday": 6
                     }
                 ],
@@ -3667,10 +4384,202 @@
                     {
                         "date": "2025-04-03",
                         "pages": 21
+                    },
+                    {
+                        "date": "2025-07-02",
+                        "pages": 20
+                    },
+                    {
+                        "date": "2025-07-05",
+                        "pages": 10
+                    },
+                    {
+                        "date": "2025-07-08",
+                        "pages": 21
+                    },
+                    {
+                        "date": "2025-07-11",
+                        "pages": 11
+                    },
+                    {
+                        "date": "2025-07-14",
+                        "pages": 22
+                    },
+                    {
+                        "date": "2025-07-17",
+                        "pages": 12
+                    },
+                    {
+                        "date": "2025-07-20",
+                        "pages": 23
+                    },
+                    {
+                        "date": "2025-07-23",
+                        "pages": 13
+                    },
+                    {
+                        "date": "2025-07-26",
+                        "pages": 24
+                    },
+                    {
+                        "date": "2025-07-29",
+                        "pages": 14
+                    },
+                    {
+                        "date": "2025-08-01",
+                        "pages": 25
+                    },
+                    {
+                        "date": "2025-08-04",
+                        "pages": 15
+                    },
+                    {
+                        "date": "2025-08-07",
+                        "pages": 26
+                    },
+                    {
+                        "date": "2025-08-10",
+                        "pages": 16
+                    },
+                    {
+                        "date": "2025-08-13",
+                        "pages": 27
+                    },
+                    {
+                        "date": "2025-08-16",
+                        "pages": 17
                     }
                 ],
-                "readingDayCount": 5,
+                "readingDayCount": 21,
                 "recentSessions": [
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-08-16",
+                        "id": 37,
+                        "pages": 17,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-08-13",
+                        "id": 36,
+                        "pages": 27,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-08-10",
+                        "id": 35,
+                        "pages": 16,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-08-07",
+                        "id": 34,
+                        "pages": 26,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-08-04",
+                        "id": 33,
+                        "pages": 15,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-08-01",
+                        "id": 32,
+                        "pages": 25,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-29",
+                        "id": 31,
+                        "pages": 14,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-26",
+                        "id": 30,
+                        "pages": 24,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-23",
+                        "id": 29,
+                        "pages": 13,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-20",
+                        "id": 28,
+                        "pages": 23,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-17",
+                        "id": 27,
+                        "pages": 12,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-14",
+                        "id": 26,
+                        "pages": 22,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-11",
+                        "id": 25,
+                        "pages": 11,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-08",
+                        "id": 24,
+                        "pages": 21,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-05",
+                        "id": 23,
+                        "pages": 10,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-02",
+                        "id": 22,
+                        "pages": 20,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
                     {
                         "author": "Homer",
                         "date": "2025-04-03",
@@ -3729,13 +4638,29 @@
                     }
                 ],
                 "sessionDates": [
+                    "2025-08-16",
+                    "2025-08-13",
+                    "2025-08-10",
+                    "2025-08-07",
+                    "2025-08-04",
+                    "2025-08-01",
+                    "2025-07-29",
+                    "2025-07-26",
+                    "2025-07-23",
+                    "2025-07-20",
+                    "2025-07-17",
+                    "2025-07-14",
+                    "2025-07-11",
+                    "2025-07-08",
+                    "2025-07-05",
+                    "2025-07-02",
                     "2025-04-03",
                     "2025-04-02",
                     "2025-03-09",
                     "2025-03-04",
                     "2025-03-01"
                 ],
-                "totalSessionPages": 287
+                "totalSessionPages": 583
             },
             "sessionsAudiobook": {
                 "pagesByWeekday": [
@@ -3752,23 +4677,31 @@
             "sessionsNone": {
                 "pagesByWeekday": [
                     {
-                        "pages": 13,
+                        "pages": 52,
                         "weekday": 0
                     },
                     {
-                        "pages": 75,
+                        "pages": 37,
+                        "weekday": 1
+                    },
+                    {
+                        "pages": 110,
                         "weekday": 2
                     },
                     {
-                        "pages": 33,
+                        "pages": 93,
                         "weekday": 3
                     },
                     {
-                        "pages": 21,
+                        "pages": 59,
                         "weekday": 4
                     },
                     {
-                        "pages": 145,
+                        "pages": 36,
+                        "weekday": 5
+                    },
+                    {
+                        "pages": 196,
                         "weekday": 6
                     }
                 ],
@@ -3792,10 +4725,202 @@
                     {
                         "date": "2025-04-03",
                         "pages": 21
+                    },
+                    {
+                        "date": "2025-07-02",
+                        "pages": 20
+                    },
+                    {
+                        "date": "2025-07-05",
+                        "pages": 10
+                    },
+                    {
+                        "date": "2025-07-08",
+                        "pages": 21
+                    },
+                    {
+                        "date": "2025-07-11",
+                        "pages": 11
+                    },
+                    {
+                        "date": "2025-07-14",
+                        "pages": 22
+                    },
+                    {
+                        "date": "2025-07-17",
+                        "pages": 12
+                    },
+                    {
+                        "date": "2025-07-20",
+                        "pages": 23
+                    },
+                    {
+                        "date": "2025-07-23",
+                        "pages": 13
+                    },
+                    {
+                        "date": "2025-07-26",
+                        "pages": 24
+                    },
+                    {
+                        "date": "2025-07-29",
+                        "pages": 14
+                    },
+                    {
+                        "date": "2025-08-01",
+                        "pages": 25
+                    },
+                    {
+                        "date": "2025-08-04",
+                        "pages": 15
+                    },
+                    {
+                        "date": "2025-08-07",
+                        "pages": 26
+                    },
+                    {
+                        "date": "2025-08-10",
+                        "pages": 16
+                    },
+                    {
+                        "date": "2025-08-13",
+                        "pages": 27
+                    },
+                    {
+                        "date": "2025-08-16",
+                        "pages": 17
                     }
                 ],
-                "readingDayCount": 5,
+                "readingDayCount": 21,
                 "recentSessions": [
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-08-16",
+                        "id": 37,
+                        "pages": 17,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-08-13",
+                        "id": 36,
+                        "pages": 27,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-08-10",
+                        "id": 35,
+                        "pages": 16,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-08-07",
+                        "id": 34,
+                        "pages": 26,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-08-04",
+                        "id": 33,
+                        "pages": 15,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-08-01",
+                        "id": 32,
+                        "pages": 25,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-29",
+                        "id": 31,
+                        "pages": 14,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-26",
+                        "id": 30,
+                        "pages": 24,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-23",
+                        "id": 29,
+                        "pages": 13,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-20",
+                        "id": 28,
+                        "pages": 23,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-17",
+                        "id": 27,
+                        "pages": 12,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-14",
+                        "id": 26,
+                        "pages": 22,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-11",
+                        "id": 25,
+                        "pages": 11,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-08",
+                        "id": 24,
+                        "pages": 21,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
+                    {
+                        "author": "Jonathan Littell",
+                        "date": "2025-07-05",
+                        "id": 23,
+                        "pages": 10,
+                        "source": "manual",
+                        "title": "Łaskawe"
+                    },
+                    {
+                        "author": "Mark Z. Danielewski",
+                        "date": "2025-07-02",
+                        "id": 22,
+                        "pages": 20,
+                        "source": "manual",
+                        "title": "dom z liści"
+                    },
                     {
                         "author": "Homer",
                         "date": "2025-04-03",
@@ -3854,19 +4979,35 @@
                     }
                 ],
                 "sessionDates": [
+                    "2025-08-16",
+                    "2025-08-13",
+                    "2025-08-10",
+                    "2025-08-07",
+                    "2025-08-04",
+                    "2025-08-01",
+                    "2025-07-29",
+                    "2025-07-26",
+                    "2025-07-23",
+                    "2025-07-20",
+                    "2025-07-17",
+                    "2025-07-14",
+                    "2025-07-11",
+                    "2025-07-08",
+                    "2025-07-05",
+                    "2025-07-02",
                     "2025-04-03",
                     "2025-04-02",
                     "2025-03-09",
                     "2025-03-04",
                     "2025-03-01"
                 ],
-                "totalSessionPages": 287
+                "totalSessionPages": 583
             },
             "statusDistribution": {
                 "abandoned": 1,
                 "planned": 0,
                 "read": 13,
-                "reading": 3
+                "reading": 6
             },
             "topAuthors": [
                 {
@@ -3885,7 +5026,7 @@
                     "count": 2
                 }
             ],
-            "totalBooks": 17,
+            "totalBooks": 20,
             "totalBooksRead": 13,
             "totalPagesRead": 2747
         }
@@ -3917,8 +5058,12 @@
                 "status": "read",
                 "summary": null,
                 "tags": [
+                    "Zoo",
+                    "dom",
                     "favourite",
-                    "to reread"
+                    "to reread",
+                    "ćwiczenia",
+                    "Łódź"
                 ],
                 "title": "The Fellowship of the Ring",
                 "updatedAt": "2025-01-02T09:31:01.582Z",
@@ -3981,7 +5126,7 @@
                 "tags": [
                 ],
                 "title": "The Return of the King",
-                "updatedAt": "2025-01-04T09:33:03.602Z",
+                "updatedAt": "2025-01-03T12:00:00.500Z",
                 "uuid": "b0000000-0000-4000-8000-000000000003"
             },
             {
@@ -5006,6 +6151,96 @@
                 "title": "Gödel, Escher, Bach: \"an Eternal Golden Braid\"",
                 "updatedAt": "2025-02-07T10:07:37.946Z",
                 "uuid": "b0000000-0000-4000-8000-000000000037"
+            },
+            {
+                "audioMode": "none",
+                "author": "Mark Z. Danielewski",
+                "coverHash": null,
+                "currentPage": 210,
+                "endDate": null,
+                "genre": "Horror",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 709,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 0,
+                "review": null,
+                "series": null,
+                "startDate": "2025-07-01",
+                "status": "reading",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "dom z liści",
+                "updatedAt": "2025-02-08T10:08:38.956Z",
+                "uuid": "b0000000-0000-4000-8000-000000000038"
+            },
+            {
+                "audioMode": "none",
+                "author": "Jonathan Littell",
+                "coverHash": null,
+                "currentPage": 160,
+                "endDate": null,
+                "genre": "Novel",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 1043,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 0,
+                "review": null,
+                "series": null,
+                "startDate": "2025-07-02",
+                "status": "reading",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Łaskawe",
+                "updatedAt": "2025-02-09T10:09:39.966Z",
+                "uuid": "b0000000-0000-4000-8000-000000000039"
+            },
+            {
+                "audioMode": "none",
+                "author": "Raymond Queneau",
+                "coverHash": null,
+                "currentPage": 20,
+                "endDate": null,
+                "genre": "Novel",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 204,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 0,
+                "review": null,
+                "series": null,
+                "startDate": "2025-09-01",
+                "status": "reading",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Ćwiczenia stylistyczne",
+                "updatedAt": "2025-02-10T10:10:40.976Z",
+                "uuid": "b0000000-0000-4000-8000-000000000040"
             }
         ],
         "challenges": [
@@ -5039,7 +6274,7 @@
                 "periodUnit": "days",
                 "targetBooks": 20,
                 "targetValue": 20,
-                "updatedAt": "2025-01-04T09:33:03.602Z",
+                "updatedAt": "2025-01-03T12:00:00.500Z",
                 "uuid": "c0000000-0000-4000-8000-000000000003"
             },
             {
@@ -5073,7 +6308,7 @@
                 "bookUuid": "b0000000-0000-4000-8000-000000000037",
                 "page": 12,
                 "quote": "\\.",
-                "updatedAt": "2025-01-04T09:33:03.602Z",
+                "updatedAt": "2025-01-03T12:00:00.500Z",
                 "uuid": "f0000000-0000-4000-8000-000000000003"
             },
             {
@@ -5120,7 +6355,7 @@
                 "note": "\\N",
                 "page": 20,
                 "title": "Same page, first",
-                "updatedAt": "2025-01-04T09:33:03.602Z",
+                "updatedAt": "2025-01-03T12:00:00.500Z",
                 "uuid": "d0000000-0000-4000-8000-000000000003"
             },
             {
@@ -5173,7 +6408,7 @@
                 "pageStart": 95,
                 "sessionDate": "2024-01-31",
                 "source": "manual",
-                "updatedAt": "2025-01-04T09:33:03.602Z",
+                "updatedAt": "2025-01-03T12:00:00.500Z",
                 "uuid": "e0000000-0000-4000-8000-000000000003"
             },
             {
@@ -5319,6 +6554,150 @@
                 "source": "manual",
                 "updatedAt": "2025-01-20T09:49:19.764Z",
                 "uuid": "e0000000-0000-4000-8000-000000000019"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 20,
+                "pageStart": 0,
+                "sessionDate": "2025-07-02",
+                "source": "manual",
+                "updatedAt": "2025-01-23T09:52:22.794Z",
+                "uuid": "e0000000-0000-4000-8000-000000000022"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 10,
+                "pageStart": 0,
+                "sessionDate": "2025-07-05",
+                "source": "manual",
+                "updatedAt": "2025-01-24T09:53:23.804Z",
+                "uuid": "e0000000-0000-4000-8000-000000000023"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 46,
+                "pageStart": 25,
+                "sessionDate": "2025-07-08",
+                "source": "manual",
+                "updatedAt": "2025-01-25T09:54:24.814Z",
+                "uuid": "e0000000-0000-4000-8000-000000000024"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 31,
+                "pageStart": 20,
+                "sessionDate": "2025-07-11",
+                "source": "manual",
+                "updatedAt": "2025-01-26T09:55:25.824Z",
+                "uuid": "e0000000-0000-4000-8000-000000000025"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 72,
+                "pageStart": 50,
+                "sessionDate": "2025-07-14",
+                "source": "manual",
+                "updatedAt": "2025-01-27T09:56:26.834Z",
+                "uuid": "e0000000-0000-4000-8000-000000000026"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 52,
+                "pageStart": 40,
+                "sessionDate": "2025-07-17",
+                "source": "manual",
+                "updatedAt": "2025-01-28T09:57:27.845Z",
+                "uuid": "e0000000-0000-4000-8000-000000000027"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 98,
+                "pageStart": 75,
+                "sessionDate": "2025-07-20",
+                "source": "manual",
+                "updatedAt": "2025-01-29T09:58:28.855Z",
+                "uuid": "e0000000-0000-4000-8000-000000000028"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 73,
+                "pageStart": 60,
+                "sessionDate": "2025-07-23",
+                "source": "manual",
+                "updatedAt": "2025-01-30T09:59:29.865Z",
+                "uuid": "e0000000-0000-4000-8000-000000000029"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 124,
+                "pageStart": 100,
+                "sessionDate": "2025-07-26",
+                "source": "manual",
+                "updatedAt": "2025-01-31T10:00:30.875Z",
+                "uuid": "e0000000-0000-4000-8000-000000000030"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 94,
+                "pageStart": 80,
+                "sessionDate": "2025-07-29",
+                "source": "manual",
+                "updatedAt": "2025-02-01T10:01:31.885Z",
+                "uuid": "e0000000-0000-4000-8000-000000000031"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 150,
+                "pageStart": 125,
+                "sessionDate": "2025-08-01",
+                "source": "manual",
+                "updatedAt": "2025-02-02T10:02:32.895Z",
+                "uuid": "e0000000-0000-4000-8000-000000000032"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 115,
+                "pageStart": 100,
+                "sessionDate": "2025-08-04",
+                "source": "manual",
+                "updatedAt": "2025-02-03T10:03:33.905Z",
+                "uuid": "e0000000-0000-4000-8000-000000000033"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 176,
+                "pageStart": 150,
+                "sessionDate": "2025-08-07",
+                "source": "manual",
+                "updatedAt": "2025-02-04T10:04:34.915Z",
+                "uuid": "e0000000-0000-4000-8000-000000000034"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 136,
+                "pageStart": 120,
+                "sessionDate": "2025-08-10",
+                "source": "manual",
+                "updatedAt": "2025-02-05T10:05:35.925Z",
+                "uuid": "e0000000-0000-4000-8000-000000000035"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 202,
+                "pageStart": 175,
+                "sessionDate": "2025-08-13",
+                "source": "manual",
+                "updatedAt": "2025-02-06T10:06:36.935Z",
+                "uuid": "e0000000-0000-4000-8000-000000000036"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 157,
+                "pageStart": 140,
+                "sessionDate": "2025-08-16",
+                "source": "manual",
+                "updatedAt": "2025-02-07T10:07:37.946Z",
+                "uuid": "e0000000-0000-4000-8000-000000000037"
             }
         ],
         "tags": [
@@ -5337,8 +6716,32 @@
             {
                 "color": "#009688",
                 "name": "to reread",
-                "updatedAt": "2025-01-04T09:33:03.602Z",
+                "updatedAt": "2025-01-03T12:00:00.500Z",
                 "uuid": "a0000000-0000-4000-8000-000000000003"
+            },
+            {
+                "color": "#795548",
+                "name": "dom",
+                "updatedAt": "2025-01-06T09:35:05.622Z",
+                "uuid": "a0000000-0000-4000-8000-000000000005"
+            },
+            {
+                "color": "#607d8b",
+                "name": "Łódź",
+                "updatedAt": "2025-01-07T09:36:06.632Z",
+                "uuid": "a0000000-0000-4000-8000-000000000006"
+            },
+            {
+                "color": "#ff9800",
+                "name": "Zoo",
+                "updatedAt": "2025-01-08T09:37:07.642Z",
+                "uuid": "a0000000-0000-4000-8000-000000000007"
+            },
+            {
+                "color": "#8bc34a",
+                "name": "ćwiczenia",
+                "updatedAt": "2025-01-09T09:38:08.653Z",
+                "uuid": "a0000000-0000-4000-8000-000000000008"
             }
         ],
         "tombstones": [
@@ -5350,7 +6753,7 @@
             {
                 "deletedAt": "2025-12-01T20:01:00.988Z",
                 "entity": "books",
-                "uuid": "b0000000-0000-4000-8000-000000000038"
+                "uuid": "b0000000-0000-4000-8000-000000000041"
             },
             {
                 "deletedAt": "2025-12-01T20:05:00.988Z",
@@ -5374,6 +6777,1501 @@
             }
         ]
     },
+    "syncChangedSince": {
+        "books": [
+            {
+                "audioMode": "audiobook",
+                "author": "Stanisław Lem",
+                "coverHash": null,
+                "currentPage": 204,
+                "endDate": "2023-05-10",
+                "genre": "Science Fiction",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 204,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 4,
+                "readCount": 1,
+                "review": "\\N",
+                "series": null,
+                "startDate": "2023-05-01",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                    "favourite",
+                    "pożyczone"
+                ],
+                "title": "Solaris",
+                "updatedAt": "2025-01-05T09:34:04.612Z",
+                "uuid": "b0000000-0000-4000-8000-000000000004"
+            },
+            {
+                "audioMode": "none",
+                "author": "Stanisław Lem",
+                "coverHash": null,
+                "currentPage": 270,
+                "endDate": "2023-07-02",
+                "genre": "Science Fiction",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 270,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 4,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2023-06-15",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Eden",
+                "updatedAt": "2025-01-06T09:35:05.622Z",
+                "uuid": "b0000000-0000-4000-8000-000000000005"
+            },
+            {
+                "audioMode": "audiobook_support",
+                "author": "Frank Herbert",
+                "coverHash": null,
+                "currentPage": 414,
+                "endDate": "2023-12-31",
+                "genre": "Science Fiction",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 414,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 3,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2023-12-01",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Dune",
+                "updatedAt": "2025-01-07T09:36:06.632Z",
+                "uuid": "b0000000-0000-4000-8000-000000000006"
+            },
+            {
+                "audioMode": "none",
+                "author": "Jane Austen",
+                "coverHash": null,
+                "currentPage": 279,
+                "endDate": "2024-01-15",
+                "genre": "Romance",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 279,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 5,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2024-01-01",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Pride and Prejudice",
+                "updatedAt": "2025-01-08T09:37:07.642Z",
+                "uuid": "b0000000-0000-4000-8000-000000000007"
+            },
+            {
+                "audioMode": "none",
+                "author": "Jane Austen",
+                "coverHash": null,
+                "currentPage": 474,
+                "endDate": "2024-02-02",
+                "genre": "Romance",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 474,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 4,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2024-01-16",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Emma",
+                "updatedAt": "2025-01-09T09:38:08.653Z",
+                "uuid": "b0000000-0000-4000-8000-000000000008"
+            },
+            {
+                "audioMode": "none",
+                "author": "George Orwell",
+                "coverHash": null,
+                "currentPage": 328,
+                "endDate": "2024-04-04",
+                "genre": "Dystopia, Classics",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 328,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 5,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2024-03-01",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Nineteen Eighty-Four",
+                "updatedAt": "2025-01-10T09:39:09.663Z",
+                "uuid": "b0000000-0000-4000-8000-000000000009"
+            },
+            {
+                "audioMode": "audiobook",
+                "author": "George Orwell",
+                "coverHash": null,
+                "currentPage": 112,
+                "endDate": "2024-06-30",
+                "genre": "Satire",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 112,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 4,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2024-06-20",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Animal Farm",
+                "updatedAt": "2025-01-11T09:40:10.673Z",
+                "uuid": "b0000000-0000-4000-8000-000000000010"
+            },
+            {
+                "audioMode": "none",
+                "author": "Stanisław Lem",
+                "coverHash": null,
+                "currentPage": 295,
+                "endDate": "2024-09-01",
+                "genre": "Science Fiction",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 295,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 5,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2024-08-11",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "The Cyberiad",
+                "updatedAt": "2025-01-12T09:41:11.683Z",
+                "uuid": "b0000000-0000-4000-8000-000000000011"
+            },
+            {
+                "audioMode": "none",
+                "author": "Orson Scott Card",
+                "coverHash": null,
+                "currentPage": 324,
+                "endDate": "2025-01-31",
+                "genre": "Science Fiction",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 324,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 6,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2025-01-01",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Ender's Game",
+                "updatedAt": "2025-01-13T09:42:12.693Z",
+                "uuid": "b0000000-0000-4000-8000-000000000012"
+            },
+            {
+                "audioMode": "none",
+                "author": "Art Spiegelman",
+                "coverHash": null,
+                "currentPage": 296,
+                "endDate": "2025-03-03",
+                "genre": "Graphic Novel",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "comic",
+                "language": "English",
+                "notes": null,
+                "pageCount": 296,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 5,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2025-02-20",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Maus",
+                "updatedAt": "2025-01-14T09:43:13.703Z",
+                "uuid": "b0000000-0000-4000-8000-000000000013"
+            },
+            {
+                "audioMode": "audiobook",
+                "author": "Arthur Conan Doyle",
+                "coverHash": null,
+                "currentPage": 123,
+                "endDate": "2025-04-10",
+                "genre": "Crime",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 123,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": null,
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "A Study in Scarlet",
+                "updatedAt": "2025-01-15T09:44:14.713Z",
+                "uuid": "b0000000-0000-4000-8000-000000000014"
+            },
+            {
+                "audioMode": "none",
+                "author": "Arthur Conan Doyle",
+                "coverHash": null,
+                "currentPage": 256,
+                "endDate": "2025-05-05",
+                "genre": "Crime",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 256,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 3,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2025-04-20",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "The Hound of the Baskervilles",
+                "updatedAt": "2025-01-16T09:45:15.723Z",
+                "uuid": "b0000000-0000-4000-8000-000000000015"
+            },
+            {
+                "audioMode": "none",
+                "author": "Katsuhiro Otomo",
+                "coverHash": null,
+                "currentPage": 361,
+                "endDate": "2025-06-06",
+                "genre": "Cyberpunk",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "manga",
+                "language": "English",
+                "notes": null,
+                "pageCount": 361,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 4,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2025-06-01",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Akira, Vol. 1",
+                "updatedAt": "2025-01-17T09:46:16.733Z",
+                "uuid": "b0000000-0000-4000-8000-000000000016"
+            },
+            {
+                "audioMode": "none",
+                "author": "Albert Einstein",
+                "coverHash": null,
+                "currentPage": 31,
+                "endDate": "2025-07-07",
+                "genre": "Physics",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "article",
+                "language": "English",
+                "notes": null,
+                "pageCount": 31,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 6,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2025-07-07",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "On the Electrodynamics of Moving Bodies",
+                "updatedAt": "2025-01-18T09:47:17.744Z",
+                "uuid": "b0000000-0000-4000-8000-000000000017"
+            },
+            {
+                "audioMode": "none",
+                "author": "Albert Einstein",
+                "coverHash": null,
+                "currentPage": 176,
+                "endDate": "2025-07-30",
+                "genre": "Physics",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 176,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 5,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2025-07-10",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "The Meaning of Relativity",
+                "updatedAt": "2025-01-19T09:48:18.754Z",
+                "uuid": "b0000000-0000-4000-8000-000000000018"
+            },
+            {
+                "audioMode": "none",
+                "author": "Marie Curie",
+                "coverHash": null,
+                "currentPage": 142,
+                "endDate": "2025-08-08",
+                "genre": "Chemistry",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "thesis",
+                "language": "English",
+                "notes": null,
+                "pageCount": 142,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 5,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2025-08-01",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Research on Radioactive Substances",
+                "updatedAt": "2025-01-20T09:49:19.764Z",
+                "uuid": "b0000000-0000-4000-8000-000000000019"
+            },
+            {
+                "audioMode": "none",
+                "author": "National Geographic Society",
+                "coverHash": null,
+                "currentPage": 130,
+                "endDate": "2025-09-09",
+                "genre": "Travel",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "magazine",
+                "language": "English",
+                "notes": null,
+                "pageCount": 130,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 2,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": null,
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "National Geographic",
+                "updatedAt": "2025-01-21T09:50:20.774Z",
+                "uuid": "b0000000-0000-4000-8000-000000000020"
+            },
+            {
+                "audioMode": "none",
+                "author": "The Times",
+                "coverHash": null,
+                "currentPage": 48,
+                "endDate": "2025-10-10",
+                "genre": null,
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "newspaper",
+                "language": "English",
+                "notes": null,
+                "pageCount": 48,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 1,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": null,
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "The Times",
+                "updatedAt": "2025-01-22T09:51:21.784Z",
+                "uuid": "b0000000-0000-4000-8000-000000000021"
+            },
+            {
+                "audioMode": "none",
+                "author": "Agatha Christie",
+                "coverHash": null,
+                "currentPage": 272,
+                "endDate": "2025-10-20",
+                "genre": "Crime",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 272,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 2,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2025-10-11",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "And Then There Were None",
+                "updatedAt": "2025-01-23T09:52:22.794Z",
+                "uuid": "b0000000-0000-4000-8000-000000000022"
+            },
+            {
+                "audioMode": "none",
+                "author": "Agatha Christie",
+                "coverHash": null,
+                "currentPage": 256,
+                "endDate": "2025-10-30",
+                "genre": "Crime",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 256,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 1,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": "2025-10-21",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Murder on the Orient Express",
+                "updatedAt": "2025-01-24T09:53:23.804Z",
+                "uuid": "b0000000-0000-4000-8000-000000000023"
+            },
+            {
+                "audioMode": "none",
+                "author": "Andrzej Sapkowski",
+                "coverHash": null,
+                "currentPage": 332,
+                "endDate": "2025-11-11",
+                "genre": "Fantasy",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 332,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 5,
+                "readCount": 1,
+                "review": null,
+                "series": "Wiedźmin",
+                "startDate": "2025-11-01",
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Ostatnie życzenie",
+                "updatedAt": "2025-01-25T09:54:24.814Z",
+                "uuid": "b0000000-0000-4000-8000-000000000024"
+            },
+            {
+                "audioMode": "none",
+                "author": "Homer",
+                "coverHash": null,
+                "currentPage": 0,
+                "endDate": null,
+                "genre": "Epic",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": null,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 4,
+                "readCount": 1,
+                "review": null,
+                "series": null,
+                "startDate": null,
+                "status": "read",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "The Iliad",
+                "updatedAt": "2025-01-26T09:55:25.824Z",
+                "uuid": "b0000000-0000-4000-8000-000000000025"
+            },
+            {
+                "audioMode": "none",
+                "author": "Andrzej Sapkowski",
+                "coverHash": null,
+                "currentPage": 0,
+                "endDate": null,
+                "genre": "Fantasy",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 343,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 0,
+                "review": null,
+                "series": "Wiedźmin",
+                "startDate": null,
+                "status": "planned",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Miecz przeznaczenia",
+                "updatedAt": "2025-01-27T09:56:26.834Z",
+                "uuid": "b0000000-0000-4000-8000-000000000026"
+            },
+            {
+                "audioMode": "none",
+                "author": "Andrzej Sapkowski",
+                "coverHash": null,
+                "currentPage": 30,
+                "endDate": null,
+                "genre": "Fantasy",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 296,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 0,
+                "review": null,
+                "series": "Wiedźmin",
+                "startDate": "2025-11-12",
+                "status": "abandoned",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Krew elfów",
+                "updatedAt": "2025-01-28T09:57:27.845Z",
+                "uuid": "b0000000-0000-4000-8000-000000000027"
+            },
+            {
+                "audioMode": "none",
+                "author": "James Joyce",
+                "coverHash": null,
+                "currentPage": 40,
+                "endDate": null,
+                "genre": "Classics",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 628,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": 2,
+                "readCount": 0,
+                "review": null,
+                "series": null,
+                "startDate": "2024-08-01",
+                "status": "abandoned",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Finnegans Wake",
+                "updatedAt": "2025-01-29T09:58:28.855Z",
+                "uuid": "b0000000-0000-4000-8000-000000000028"
+            },
+            {
+                "audioMode": "none",
+                "author": "Raymond Murphy",
+                "coverHash": null,
+                "currentPage": 0,
+                "endDate": null,
+                "genre": "Language",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "workbook",
+                "language": "English",
+                "notes": null,
+                "pageCount": 380,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 0,
+                "review": null,
+                "series": null,
+                "startDate": null,
+                "status": "planned",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "English Grammar in Use",
+                "updatedAt": "2025-01-30T09:59:29.865Z",
+                "uuid": "b0000000-0000-4000-8000-000000000029"
+            },
+            {
+                "audioMode": "none",
+                "author": "Unknown",
+                "coverHash": null,
+                "currentPage": 0,
+                "endDate": null,
+                "genre": null,
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "other",
+                "language": "English",
+                "notes": null,
+                "pageCount": 240,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 0,
+                "review": null,
+                "series": null,
+                "startDate": "2023-06-01",
+                "status": "planned",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "The Voynich Manuscript",
+                "updatedAt": "2025-01-31T10:00:30.875Z",
+                "uuid": "b0000000-0000-4000-8000-000000000030"
+            },
+            {
+                "audioMode": "none",
+                "author": "Leo Tolstoy",
+                "coverHash": null,
+                "currentPage": 300,
+                "endDate": null,
+                "genre": "Classics",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 1225,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 0,
+                "review": null,
+                "series": null,
+                "startDate": "2024-01-29",
+                "status": "reading",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "War and Peace",
+                "updatedAt": "2025-02-01T10:01:31.885Z",
+                "uuid": "b0000000-0000-4000-8000-000000000031"
+            },
+            {
+                "audioMode": "audiobook",
+                "author": "Miguel de Cervantes",
+                "coverHash": null,
+                "currentPage": 50,
+                "endDate": null,
+                "genre": "Classics",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 992,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 0,
+                "review": null,
+                "series": null,
+                "startDate": "2025-12-01",
+                "status": "reading",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Don Quixote",
+                "updatedAt": "2025-02-02T10:02:32.895Z",
+                "uuid": "b0000000-0000-4000-8000-000000000032"
+            },
+            {
+                "audioMode": "none",
+                "author": "Herman Melville",
+                "coverHash": null,
+                "currentPage": 635,
+                "endDate": null,
+                "genre": "Classics",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 635,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 0,
+                "review": null,
+                "series": null,
+                "startDate": "2025-09-01",
+                "status": "reading",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Moby-Dick",
+                "updatedAt": "2025-02-03T10:03:33.905Z",
+                "uuid": "b0000000-0000-4000-8000-000000000033"
+            },
+            {
+                "audioMode": "none",
+                "author": "Anonymous",
+                "coverHash": null,
+                "currentPage": 0,
+                "endDate": null,
+                "genre": null,
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": null,
+                "notes": null,
+                "pageCount": null,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 0,
+                "review": null,
+                "series": null,
+                "startDate": null,
+                "status": "planned",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Beowulf",
+                "updatedAt": "2025-02-04T10:04:34.915Z",
+                "uuid": "b0000000-0000-4000-8000-000000000034"
+            },
+            {
+                "audioMode": null,
+                "author": "Homer",
+                "coverHash": null,
+                "currentPage": null,
+                "endDate": null,
+                "genre": null,
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": null,
+                "language": null,
+                "notes": null,
+                "pageCount": 541,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 0,
+                "review": null,
+                "series": null,
+                "startDate": null,
+                "status": "planned",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "The Odyssey",
+                "updatedAt": "2025-02-05T10:05:35.925Z",
+                "uuid": "b0000000-0000-4000-8000-000000000035"
+            },
+            {
+                "audioMode": "none",
+                "author": "James Joyce xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx📚",
+                "coverHash": null,
+                "currentPage": 99999,
+                "endDate": null,
+                "genre": "Modernism xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx📚",
+                "isNonFiction": true,
+                "isPriority": true,
+                "isbn": "978-xxxxxxxxxxxxxxx📚",
+                "itemType": "book",
+                "language": "English xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx📚",
+                "notes": null,
+                "pageCount": 99999,
+                "publicationDate": "1922-02-02",
+                "publicationYear": 32767,
+                "publisher": "Shakespeare and Company xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx📚",
+                "rating": 6,
+                "readCount": 0,
+                "review": null,
+                "series": "Dublin xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx📚",
+                "startDate": null,
+                "status": "planned",
+                "summary": "Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long ",
+                "tags": [
+                ],
+                "title": "Ulysses xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx📚",
+                "updatedAt": "2025-02-06T10:06:36.935Z",
+                "uuid": "b0000000-0000-4000-8000-000000000036"
+            },
+            {
+                "audioMode": "none",
+                "author": "Douglas R. Hofstadter",
+                "coverHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "currentPage": 120,
+                "endDate": null,
+                "genre": "Mathematics, Philosophy",
+                "isNonFiction": true,
+                "isPriority": true,
+                "isbn": "978-0-465-02656-2",
+                "itemType": "book",
+                "language": "Polski",
+                "notes": "Tab\there\nSecond line\r\nA backslash \\ and a typed \\t \\n \\N\n\"Double\" and 'single' quotes, emoji 📚, Zażółć gęślą jaźń\n\\.\n\n  trailing spaces  ",
+                "pageCount": 777,
+                "publicationDate": "1979-02-05",
+                "publicationYear": 1979,
+                "publisher": "Basic Books",
+                "rating": null,
+                "readCount": 0,
+                "review": "Controls \b \f \u000b and a path C:\\new\\table\nCOPY public.books FROM stdin;",
+                "series": null,
+                "startDate": "2025-03-01",
+                "status": "reading",
+                "summary": "\\N",
+                "tags": [
+                    "to reread"
+                ],
+                "title": "Gödel, Escher, Bach: \"an Eternal Golden Braid\"",
+                "updatedAt": "2025-02-07T10:07:37.946Z",
+                "uuid": "b0000000-0000-4000-8000-000000000037"
+            },
+            {
+                "audioMode": "none",
+                "author": "Mark Z. Danielewski",
+                "coverHash": null,
+                "currentPage": 210,
+                "endDate": null,
+                "genre": "Horror",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 709,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 0,
+                "review": null,
+                "series": null,
+                "startDate": "2025-07-01",
+                "status": "reading",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "dom z liści",
+                "updatedAt": "2025-02-08T10:08:38.956Z",
+                "uuid": "b0000000-0000-4000-8000-000000000038"
+            },
+            {
+                "audioMode": "none",
+                "author": "Jonathan Littell",
+                "coverHash": null,
+                "currentPage": 160,
+                "endDate": null,
+                "genre": "Novel",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 1043,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 0,
+                "review": null,
+                "series": null,
+                "startDate": "2025-07-02",
+                "status": "reading",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Łaskawe",
+                "updatedAt": "2025-02-09T10:09:39.966Z",
+                "uuid": "b0000000-0000-4000-8000-000000000039"
+            },
+            {
+                "audioMode": "none",
+                "author": "Raymond Queneau",
+                "coverHash": null,
+                "currentPage": 20,
+                "endDate": null,
+                "genre": "Novel",
+                "isNonFiction": false,
+                "isPriority": false,
+                "isbn": null,
+                "itemType": "book",
+                "language": "English",
+                "notes": null,
+                "pageCount": 204,
+                "publicationDate": null,
+                "publicationYear": null,
+                "publisher": null,
+                "rating": null,
+                "readCount": 0,
+                "review": null,
+                "series": null,
+                "startDate": "2025-09-01",
+                "status": "reading",
+                "summary": null,
+                "tags": [
+                ],
+                "title": "Ćwiczenia stylistyczne",
+                "updatedAt": "2025-02-10T10:10:40.976Z",
+                "uuid": "b0000000-0000-4000-8000-000000000040"
+            }
+        ],
+        "challenges": [
+            {
+                "deadline": "2025-12-25",
+                "metric": "books",
+                "name": "A book a week",
+                "periodCount": 1,
+                "periodUnit": "years",
+                "targetBooks": 52,
+                "targetValue": 52,
+                "updatedAt": "2025-01-05T09:34:04.612Z",
+                "uuid": "c0000000-0000-4000-8000-000000000004"
+            }
+        ],
+        "favoriteQuotes": [
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000001",
+                "page": null,
+                "quote": "Not all those who wander are lost.",
+                "updatedAt": "2025-01-05T09:34:04.612Z",
+                "uuid": "f0000000-0000-4000-8000-000000000004"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000007",
+                "page": 1,
+                "quote": "It is a truth universally acknowledged",
+                "updatedAt": "2025-01-06T09:35:05.622Z",
+                "uuid": "f0000000-0000-4000-8000-000000000005"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000009",
+                "page": 3,
+                "quote": "Big Brother is watching you",
+                "updatedAt": "2025-01-07T09:36:06.632Z",
+                "uuid": "f0000000-0000-4000-8000-000000000006"
+            }
+        ],
+        "highlights": [
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000037",
+                "note": "a\tb",
+                "page": 20,
+                "title": "Same page, second",
+                "updatedAt": "2025-01-05T09:34:04.612Z",
+                "uuid": "d0000000-0000-4000-8000-000000000004"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000037",
+                "note": "note",
+                "page": null,
+                "title": "Also without a page",
+                "updatedAt": "2025-01-06T09:35:05.622Z",
+                "uuid": "d0000000-0000-4000-8000-000000000005"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000006",
+                "note": "Fear is the mind-killer",
+                "page": 8,
+                "title": "Litany against fear",
+                "updatedAt": "2025-01-07T09:36:06.632Z",
+                "uuid": "d0000000-0000-4000-8000-000000000006"
+            }
+        ],
+        "readingSessions": [
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000031",
+                "pageEnd": 180,
+                "pageStart": 120,
+                "sessionDate": "2024-02-01",
+                "source": "manual",
+                "updatedAt": "2025-01-05T09:34:04.612Z",
+                "uuid": "e0000000-0000-4000-8000-000000000004"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000031",
+                "pageEnd": 300,
+                "pageStart": 180,
+                "sessionDate": "2024-02-02",
+                "source": "manual",
+                "updatedAt": "2025-01-06T09:35:05.622Z",
+                "uuid": "e0000000-0000-4000-8000-000000000005"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000004",
+                "pageEnd": 180,
+                "pageStart": 150,
+                "sessionDate": "2023-05-10",
+                "source": "manual",
+                "updatedAt": "2025-01-07T09:36:06.632Z",
+                "uuid": "e0000000-0000-4000-8000-000000000006"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000004",
+                "pageEnd": 204,
+                "pageStart": 180,
+                "sessionDate": "2023-05-10",
+                "source": "completion",
+                "updatedAt": "2025-01-08T09:37:07.642Z",
+                "uuid": "e0000000-0000-4000-8000-000000000007"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000004",
+                "pageEnd": 150,
+                "pageStart": 0,
+                "sessionDate": "2023-05-07",
+                "source": "manual",
+                "updatedAt": "2025-01-09T09:38:08.653Z",
+                "uuid": "e0000000-0000-4000-8000-000000000008"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000006",
+                "pageEnd": 300,
+                "pageStart": 200,
+                "sessionDate": "2023-12-30",
+                "source": "manual",
+                "updatedAt": "2025-01-10T09:39:09.663Z",
+                "uuid": "e0000000-0000-4000-8000-000000000009"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000006",
+                "pageEnd": 414,
+                "pageStart": 300,
+                "sessionDate": "2023-12-31",
+                "source": "completion",
+                "updatedAt": "2025-01-11T09:40:10.673Z",
+                "uuid": "e0000000-0000-4000-8000-000000000010"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000007",
+                "pageEnd": 60,
+                "pageStart": 0,
+                "sessionDate": "2024-01-01",
+                "source": "manual",
+                "updatedAt": "2025-01-12T09:41:11.683Z",
+                "uuid": "e0000000-0000-4000-8000-000000000011"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000008",
+                "pageEnd": 25,
+                "pageStart": 0,
+                "sessionDate": "2023-12-31",
+                "source": "manual",
+                "updatedAt": "2025-01-13T09:42:12.693Z",
+                "uuid": "e0000000-0000-4000-8000-000000000012"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000037",
+                "pageEnd": 45,
+                "pageStart": 0,
+                "sessionDate": "2025-03-01",
+                "source": "manual",
+                "updatedAt": "2025-01-14T09:43:13.703Z",
+                "uuid": "e0000000-0000-4000-8000-000000000013"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000037",
+                "pageEnd": 120,
+                "pageStart": 45,
+                "sessionDate": "2025-03-04",
+                "source": "manual",
+                "updatedAt": "2025-01-15T09:44:14.713Z",
+                "uuid": "e0000000-0000-4000-8000-000000000014"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000037",
+                "pageEnd": 133,
+                "pageStart": 120,
+                "sessionDate": "2025-03-09",
+                "source": "manual",
+                "updatedAt": "2025-01-16T09:45:15.723Z",
+                "uuid": "e0000000-0000-4000-8000-000000000015"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000013",
+                "pageEnd": 296,
+                "pageStart": 0,
+                "sessionDate": "2025-03-03",
+                "source": "completion",
+                "updatedAt": "2025-01-17T09:46:16.733Z",
+                "uuid": "e0000000-0000-4000-8000-000000000016"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000013",
+                "pageEnd": 100,
+                "pageStart": 0,
+                "sessionDate": "2025-03-01",
+                "source": "manual",
+                "updatedAt": "2025-01-18T09:47:17.744Z",
+                "uuid": "e0000000-0000-4000-8000-000000000017"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000035",
+                "pageEnd": 33,
+                "pageStart": 0,
+                "sessionDate": "2025-04-02",
+                "source": "manual",
+                "updatedAt": "2025-01-19T09:48:18.754Z",
+                "uuid": "e0000000-0000-4000-8000-000000000018"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000025",
+                "pageEnd": 21,
+                "pageStart": 0,
+                "sessionDate": "2025-04-03",
+                "source": "manual",
+                "updatedAt": "2025-01-20T09:49:19.764Z",
+                "uuid": "e0000000-0000-4000-8000-000000000019"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 20,
+                "pageStart": 0,
+                "sessionDate": "2025-07-02",
+                "source": "manual",
+                "updatedAt": "2025-01-23T09:52:22.794Z",
+                "uuid": "e0000000-0000-4000-8000-000000000022"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 10,
+                "pageStart": 0,
+                "sessionDate": "2025-07-05",
+                "source": "manual",
+                "updatedAt": "2025-01-24T09:53:23.804Z",
+                "uuid": "e0000000-0000-4000-8000-000000000023"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 46,
+                "pageStart": 25,
+                "sessionDate": "2025-07-08",
+                "source": "manual",
+                "updatedAt": "2025-01-25T09:54:24.814Z",
+                "uuid": "e0000000-0000-4000-8000-000000000024"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 31,
+                "pageStart": 20,
+                "sessionDate": "2025-07-11",
+                "source": "manual",
+                "updatedAt": "2025-01-26T09:55:25.824Z",
+                "uuid": "e0000000-0000-4000-8000-000000000025"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 72,
+                "pageStart": 50,
+                "sessionDate": "2025-07-14",
+                "source": "manual",
+                "updatedAt": "2025-01-27T09:56:26.834Z",
+                "uuid": "e0000000-0000-4000-8000-000000000026"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 52,
+                "pageStart": 40,
+                "sessionDate": "2025-07-17",
+                "source": "manual",
+                "updatedAt": "2025-01-28T09:57:27.845Z",
+                "uuid": "e0000000-0000-4000-8000-000000000027"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 98,
+                "pageStart": 75,
+                "sessionDate": "2025-07-20",
+                "source": "manual",
+                "updatedAt": "2025-01-29T09:58:28.855Z",
+                "uuid": "e0000000-0000-4000-8000-000000000028"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 73,
+                "pageStart": 60,
+                "sessionDate": "2025-07-23",
+                "source": "manual",
+                "updatedAt": "2025-01-30T09:59:29.865Z",
+                "uuid": "e0000000-0000-4000-8000-000000000029"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 124,
+                "pageStart": 100,
+                "sessionDate": "2025-07-26",
+                "source": "manual",
+                "updatedAt": "2025-01-31T10:00:30.875Z",
+                "uuid": "e0000000-0000-4000-8000-000000000030"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 94,
+                "pageStart": 80,
+                "sessionDate": "2025-07-29",
+                "source": "manual",
+                "updatedAt": "2025-02-01T10:01:31.885Z",
+                "uuid": "e0000000-0000-4000-8000-000000000031"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 150,
+                "pageStart": 125,
+                "sessionDate": "2025-08-01",
+                "source": "manual",
+                "updatedAt": "2025-02-02T10:02:32.895Z",
+                "uuid": "e0000000-0000-4000-8000-000000000032"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 115,
+                "pageStart": 100,
+                "sessionDate": "2025-08-04",
+                "source": "manual",
+                "updatedAt": "2025-02-03T10:03:33.905Z",
+                "uuid": "e0000000-0000-4000-8000-000000000033"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 176,
+                "pageStart": 150,
+                "sessionDate": "2025-08-07",
+                "source": "manual",
+                "updatedAt": "2025-02-04T10:04:34.915Z",
+                "uuid": "e0000000-0000-4000-8000-000000000034"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 136,
+                "pageStart": 120,
+                "sessionDate": "2025-08-10",
+                "source": "manual",
+                "updatedAt": "2025-02-05T10:05:35.925Z",
+                "uuid": "e0000000-0000-4000-8000-000000000035"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000038",
+                "pageEnd": 202,
+                "pageStart": 175,
+                "sessionDate": "2025-08-13",
+                "source": "manual",
+                "updatedAt": "2025-02-06T10:06:36.935Z",
+                "uuid": "e0000000-0000-4000-8000-000000000036"
+            },
+            {
+                "bookUuid": "b0000000-0000-4000-8000-000000000039",
+                "pageEnd": 157,
+                "pageStart": 140,
+                "sessionDate": "2025-08-16",
+                "source": "manual",
+                "updatedAt": "2025-02-07T10:07:37.946Z",
+                "uuid": "e0000000-0000-4000-8000-000000000037"
+            }
+        ],
+        "tags": [
+            {
+                "color": "#795548",
+                "name": "dom",
+                "updatedAt": "2025-01-06T09:35:05.622Z",
+                "uuid": "a0000000-0000-4000-8000-000000000005"
+            },
+            {
+                "color": "#607d8b",
+                "name": "Łódź",
+                "updatedAt": "2025-01-07T09:36:06.632Z",
+                "uuid": "a0000000-0000-4000-8000-000000000006"
+            },
+            {
+                "color": "#ff9800",
+                "name": "Zoo",
+                "updatedAt": "2025-01-08T09:37:07.642Z",
+                "uuid": "a0000000-0000-4000-8000-000000000007"
+            },
+            {
+                "color": "#8bc34a",
+                "name": "ćwiczenia",
+                "updatedAt": "2025-01-09T09:38:08.653Z",
+                "uuid": "a0000000-0000-4000-8000-000000000008"
+            }
+        ]
+    },
     "tags": [
         {
             "color": "#e91e63",
@@ -5389,6 +8287,26 @@
             "color": "#009688",
             "id": 3,
             "name": "to reread"
+        },
+        {
+            "color": "#795548",
+            "id": 5,
+            "name": "dom"
+        },
+        {
+            "color": "#607d8b",
+            "id": 6,
+            "name": "Łódź"
+        },
+        {
+            "color": "#ff9800",
+            "id": 7,
+            "name": "Zoo"
+        },
+        {
+            "color": "#8bc34a",
+            "id": 8,
+            "name": "ćwiczenia"
         }
     ]
 }

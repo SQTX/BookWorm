@@ -4,6 +4,9 @@
 //   record_snapshot <out.json>              fill an empty database, then write
 //   record_snapshot --snapshot <out.json>   write what the database already holds
 //
+// --snapshot is not strictly read-only: the managers create their tables, and
+// record earned achievements, when those are missing. A loaded fixture has both.
+//
 // BOOKWORM_DB_NAME must name a bookworm_scratch_ database.
 
 #include <QCoreApplication>
@@ -228,6 +231,14 @@ void fill()
     geb.isPriority = true;
     const int braid = add(geb);
 
+    // Titles whose order by bytes is not their order in a language.
+    const int house = add(Row{"dom z li\xC5\x9B""ci", "Mark Z. Danielewski", "Horror", 709,
+        "reading", 0, "2025-07-01", nullptr, "book", "none", 210, ""});
+    const int kindly = add(Row{"\xC5\x81""askawe", "Jonathan Littell", "Novel", 1043,
+        "reading", 0, "2025-07-02", nullptr, "book", "none", 160, ""});
+    add(Row{"\xC4\x86wiczenia stylistyczne", "Raymond Queneau", "Novel", 204,
+        "reading", 0, "2025-09-01", nullptr, "book", "none", 20, ""});
+
     // Added only to be deleted, which leaves a gap in the ids.
     const int gone = add(Row{"Frankenstein", "Mary Shelley", "Gothic", 280,
         "planned", 0, nullptr, nullptr, "book", "none", 0, ""});
@@ -244,7 +255,13 @@ void fill()
     require(db().addTagWithColor(u("po\xC5\xBCyczone"), u("#3f51b5")), "tag");
     require(db().addTagWithColor(u("to reread"), u("#009688")), "tag");
     require(db().addTagWithColor(u("short-lived"), u("#000000")), "tag");
-    require(db().syncTagsForBook(fellowship, {u("to reread"), u("favourite")}), "tags");
+    // Byte order would put these as Zoo, dom, then the Polish initials.
+    require(db().addTagWithColor(u("dom"), u("#795548")), "tag");
+    require(db().addTagWithColor(u("\xC5\x81\xC3\xB3""d\xC5\xBA"), u("#607d8b")), "tag");
+    require(db().addTagWithColor(u("Zoo"), u("#ff9800")), "tag");
+    require(db().addTagWithColor(u("\xC4\x87wiczenia"), u("#8bc34a")), "tag");
+    require(db().syncTagsForBook(fellowship, {u("to reread"), u("favourite"), u("Zoo"),
+        u("\xC5\x81\xC3\xB3""d\xC5\xBA"), u("dom"), u("\xC4\x87wiczenia")}), "tags");
     require(db().syncTagsForBook(solaris, {u("po\xC5\xBCyczone"), u("favourite"), u("short-lived")}), "tags");
     require(db().syncTagsForBook(braid, {u("to reread")}), "tags");
     require(db().syncTagsForBook(gone, {u("favourite")}), "tags");
@@ -295,6 +312,13 @@ void fill()
     read(gone, "2025-05-05", 0, 50);
     read(war, "2025-06-06", 300, 310);
 
+    // More than the recent list holds, none on days next to each other.
+    for (int i = 0; i < 8; ++i) {
+        const QDate date = QDate(2025, 7, 2).addDays(i * 6);
+        require(db().restoreSession(house, date, i * 25, i * 25 + 20 + i, u("manual")), "session");
+        require(db().restoreSession(kindly, date.addDays(3), i * 20, i * 20 + 10 + i, u("manual")), "session");
+    }
+
     // ─── Challenges ────────────────────────────────────────────────────────
     // Their start dates are set below; insertChallenge stamps today.
     const auto challenge = [](const char *name, const char *metric, int target,
@@ -320,6 +344,8 @@ void fill()
     lend(solaris, "lent", "Alex", "2024-03-01", "2024-03-15", "Came back\twith a bent corner\n\\N");
     lend(emma, "borrowed", "Sam", "2024-01-10", "2024-02-02", "");
     lend(solaris, "lent", "\xC5\x81ucja", "2025-01-01", "2025-01-01", "Same day");
+    lend(pride, "lent", "dom kultury", "2025-02-01", "2025-02-20", "");
+    lend(orwell, "lent", "Zenon", "2025-03-01", "2025-03-11", "");
     lend(dune, "lent", "Alex", "2025-10-01", nullptr, "");
     lend(war, "borrowed", "City library", "2025-11-20", nullptr, "Due in spring");
 }
@@ -338,13 +364,20 @@ void pin()
         // The trigger would set updated_at to now.
         run(u("ALTER TABLE %1 DISABLE TRIGGER %1_touch_updated_at").arg(table));
         run(u("UPDATE %1 SET uuid = ('%2-0000-4000-8000-' || lpad(id::text, 12, '0'))::uuid, "
-              "updated_at = timestamptz '2025-01-01 10:00:00.123456+00' + id * interval '1 day 61.010101 seconds', "
+              // Not in the order of the ids, so that the order by it shows.
+              "updated_at = timestamptz '2025-01-01 10:00:00.123456+00' "
+              "+ (id * 37 % 97) * interval '1 day 61.010101 seconds', "
               "client_updated_at = timestamptz '2025-01-01 09:30:00.571789+00' + id * interval '1 day 61.010101 seconds'")
                 .arg(table, u(t.prefix)));
         if (t.created)
             run(u("UPDATE %1 SET created_at = timestamptz '2023-01-01 08:00:00.654321+00' "
                   "+ id * interval '1 day 61.010101 seconds'").arg(table));
     }
+
+    // The instant takeSnapshot() asks for changes since, to the millisecond.
+    for (const auto &t : tables)
+        run(u("UPDATE %1 SET client_updated_at = '2025-01-03 12:00:00.5+00' WHERE id = 3")
+                .arg(u(t.table)));
 
     // A challenge starts on the day of created_at. None is near midnight: 1.9
     // took that day in UTC, later versions take the local one.

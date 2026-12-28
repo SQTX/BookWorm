@@ -70,6 +70,34 @@ inline QVariantList sorted(QVariantList rows, const QStringList &keys)
     return rows;
 }
 
+// Sorts by name only inside runs of rows equal in `keys`: the database's own
+// ordering by those keys stays visible.
+inline QVariantList tiesByName(QVariantList rows, const QStringList &keys, const QString &name)
+{
+    const auto tied = [&keys](const QVariant &a, const QVariant &b) {
+        for (const QString &key : keys)
+            if (a.toMap().value(key) != b.toMap().value(key))
+                return false;
+        return true;
+    };
+    for (int first = 0, end = 0; first < rows.size(); first = end) {
+        for (end = first + 1; end < rows.size() && tied(rows[first], rows[end]); ++end) {}
+        std::sort(rows.begin() + first, rows.begin() + end,
+                  [&name](const QVariant &a, const QVariant &b) {
+                      return a.toMap().value(name).toString() < b.toMap().value(name).toString();
+                  });
+    }
+    return rows;
+}
+
+inline QVariantList column(const QVariantList &rows, const QString &key)
+{
+    QVariantList out;
+    for (const QVariant &row : rows)
+        out.append(row.toMap().value(key));
+    return out;
+}
+
 inline QVariantList without(const QVariantList &rows, const QString &key)
 {
     QVariantList out;
@@ -126,10 +154,10 @@ inline QJsonObject statistics(int year)
     out["totalBooksRead"] = db.totalBooksRead(year);
     out["totalPagesRead"] = db.totalPagesRead(year);
     out["averageRating"] = json(db.averageRating(year));
-    out["genreDistribution"] = json(sorted(db.genreDistribution(year), {"-count", "genre"}));
+    out["genreDistribution"] = json(tiesByName(db.genreDistribution(year), {"count"}, "genre"));
     out["totalBooks"] = db.totalBooks(year);
     out["averagePagesPerBook"] = json(db.averagePagesPerBook(year));
-    out["topAuthors"] = json(sorted(db.topAuthors(year), {"-count", "-avgRating", "author"}));
+    out["topAuthors"] = json(tiesByName(db.topAuthors(year), {"count", "avgRating"}, "author"));
     out["ratingDistribution"] = json(db.ratingDistribution(year));
     out["booksPerMonthForYear"] = json(db.booksPerMonthForYear(year));
     out["statusDistribution"] = json(db.statusDistribution(year));
@@ -147,12 +175,23 @@ inline QJsonObject takeSnapshot()
     DatabaseManager &db = DatabaseManager::instance();
     QJsonObject out;
 
+    // Lists as the application shows them, in the database's own order.
+    QJsonObject order;
+    QJsonObject tagsForBook;
+
     QVector<Book> all = db.fetchAllBooks();
+    QJsonArray newestFirst;
+    for (const Book &book : all)
+        newestFirst.append(book.id);
+    order["books"] = newestFirst;
     std::sort(all.begin(), all.end(), [](const Book &a, const Book &b) { return a.id < b.id; });
 
     QJsonArray books;
     QJsonObject quotes, highlights, rawSessions;
     for (Book book : all) {
+        const QStringList tags = db.fetchTagsForBook(book.id);
+        if (tags.size() > 1)
+            tagsForBook[QString::number(book.id)] = QJsonArray::fromStringList(tags);
         book.tags.sort();
         books.append(json(book.toVariantMap()));
         const QString id = QString::number(book.id);
@@ -174,8 +213,9 @@ inline QJsonObject takeSnapshot()
     out["booksPerMonth"] = json(db.booksPerMonth());
     out["availableYears"] = json(db.getAvailableYears());
     // The finish date counts from today.
-    out["readingProjections"] =
-        json(sorted(without(db.readingProjections(), QStringLiteral("finishDate")), {"id"}));
+    const QVariantList projections =
+        without(db.readingProjections(), QStringLiteral("finishDate"));
+    out["readingProjections"] = json(projections);
 
     QVariantList challenges;
     for (const QVariant &row : db.fetchAllChallenges()) {
@@ -191,6 +231,26 @@ inline QJsonObject takeSnapshot()
     out["loans"] = json(loans.history());
     // An open loan's length counts up to today.
     out["openLoans"] = json(without(loans.openLoans(), QStringLiteral("days")));
+    QJsonObject loansForBook;
+    for (const Book &book : all) {
+        QVariantList rows;
+        for (const QVariant &row : loans.forBook(book.id)) {
+            QVariantMap loan = row.toMap();
+            if (loan.value("open").toBool())
+                loan.remove("days");
+            rows.append(loan);
+        }
+        if (!rows.isEmpty())
+            loansForBook[QString::number(book.id)] = json(rows);
+    }
+    out["loansForBook"] = loansForBook;
+
+    order["tags"] = QJsonArray::fromStringList(db.fetchAllTags());
+    order["tagsWithColors"] = json(column(db.fetchAllTagsWithColors(), QStringLiteral("name")));
+    order["tagsForBook"] = tagsForBook;
+    order["people"] = QJsonArray::fromStringList(loans.people());
+    order["readingProjections"] = json(column(projections, QStringLiteral("title")));
+    out["order"] = order;
 
     AchievementManager achievements;
     QVariantList entries;
@@ -215,6 +275,14 @@ inline QJsonObject takeSnapshot()
         sync[key] = byUuid(sync.value(key).toArray());
     sync["tombstones"] = byUuid(repository.pendingTombstones());
     out["sync"] = sync;
+
+    // One row of every kind carries exactly this instant: it must stay out.
+    // coversToDownload() is not here: it depends on the files on this machine.
+    QJsonObject changed = repository.collectChangedSince(
+        QDateTime::fromString(QStringLiteral("2025-01-03T12:00:00.500Z"), Qt::ISODateWithMs));
+    for (const QString &key : changed.keys())
+        changed[key] = byUuid(changed.value(key).toArray());
+    out["syncChangedSince"] = changed;
 
     return out;
 }
