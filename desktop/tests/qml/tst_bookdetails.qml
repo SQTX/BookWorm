@@ -304,7 +304,7 @@ Item {
             var field = name => findChild(dialog.contentItem, name);
             field("finishReview").text = "good";
             mouseClick(field("star-5"));
-            var ok = findChild(dialog.footer, "finishButtons").standardButton(DialogButtonBox.Ok);
+            var ok = findChild(dialog.contentItem, "dialogAccept");
             page.refusal = "Failed to update book";
             mouseClick(ok);
             compare(page.calls, ["read 5 good"]);

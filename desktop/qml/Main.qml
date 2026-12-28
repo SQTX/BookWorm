@@ -323,12 +323,10 @@ ApplicationWindow {
 
             Item { Layout.preferredHeight: Theme.spacingXL }
 
-            Button {
+            AppButton {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.bottomMargin: Theme.spacingLarge
-                text: "OK"
-                flat: true
-                Material.foreground: Theme.primary
+                Layout.bottomMargin: Theme.spacingXL
+                text: Theme.tr("Close")
                 onClicked: aboutDialog.close()
             }
         }
@@ -1124,75 +1122,17 @@ ApplicationWindow {
     }
 
     // ── Reset confirmation dialog ──
-    Dialog {
+    AppDialog {
         id: resetConfirmDialog
-        title: ""
-        modal: true
-        standardButtons: Dialog.NoButton
-        anchors.centerIn: parent
-        width: Math.min(400, parent.width - 48)
-        padding: 0
+        title: Theme.tr("Reset Data")
+        text: Theme.tr("Are you sure you want to delete all data? This action cannot be undone.")
+        acceptText: Theme.tr("Reset")
+        destructive: true
 
-        Material.theme: Theme.isDark ? Material.Dark : Material.Light
-        Material.accent: Theme.primary
-
-        background: Panel {
-            radius: Theme.radiusLarge
-            elevated: true
-        }
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 0
-
-            Text {
-                Layout.topMargin: Theme.spacingLarge
-                Layout.leftMargin: Theme.spacingXL
-                text: Theme.tr("Reset Data")
-                color: Theme.dangerHover
-                font.pixelSize: Theme.fontSizeTitle
-                font.bold: true
-            }
-
-            Rectangle { Layout.fillWidth: true; Layout.topMargin: Theme.spacingMedium; height: 1; color: Theme.divider }
-
-            Text {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingXL
-                text: Theme.tr("Are you sure you want to delete all data? This action cannot be undone.")
-                color: Theme.textOnSurface
-                font.pixelSize: Theme.fontSizeMedium
-                wrapMode: Text.Wrap
-            }
-
-            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.divider }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingLarge
-                spacing: Theme.spacingMedium
-
-                Item { Layout.fillWidth: true }
-
-                Button {
-                    text: Theme.tr("Cancel")
-                    flat: true
-                    Material.foreground: Theme.textSecondary
-                    onClicked: resetConfirmDialog.reject()
-                }
-
-                Button {
-                    text: "OK"
-                    Material.background: Theme.danger
-                    Material.foreground: Theme.dangerText
-                    onClicked: {
-                        bookController.resetAllData();
-                        bookController.loadBooks();
-                        resetConfirmDialog.close();
-                        csvToast.show(Theme.tr("All data has been reset"));
-                    }
-                }
-            }
+        onAccepted: {
+            bookController.resetAllData();
+            bookController.loadBooks();
+            csvToast.show(Theme.tr("All data has been reset"));
         }
     }
 
@@ -1306,159 +1246,74 @@ ApplicationWindow {
     }
 
     // ── Restore confirmation dialog ──
-    Dialog {
+    AppDialog {
         id: restoreConfirmDialog
-        title: ""
-        modal: true
-        standardButtons: Dialog.NoButton
         closePolicy: Dialog.NoAutoClose
-        anchors.centerIn: parent
-        width: Math.min(440, parent.width - 48)
-        padding: 0
+        width: 480
 
-        // Declared here on the Dialog root — properties nested inside the layout
-        // below are unreachable from these handlers, the way BookForm.qml learned.
         property string archivePath: ""
         property int archiveBooks: 0
         property string confirmText: ""
 
+        title: Theme.tr("Restore replaces everything")
+        text: Theme.tr("Every book currently in your library will be permanently replaced by the contents of this archive. This action cannot be undone.")
+        acceptText: Theme.tr("Restore from Backup")
+        acceptEnabled: confirmText === Theme.tr("RESTORE")
+        destructive: true
+
         onOpened: confirmText = ""
         onRejected: confirmText = ""
-
-        Material.theme: Theme.isDark ? Material.Dark : Material.Light
-        Material.accent: Theme.primary
-
-        background: Panel {
-            radius: Theme.radiusLarge
-            elevated: true
+        onAccepted: {
+            // Text still being typed belongs to the present library, and
+            // to its safety backup.
+            if (!root.mayLeavePage()) {
+                csvToast.show(Theme.tr("The restore was not started: the text on this page could not be saved."), 5000);
+                return;
+            }
+            // Show the overlay, then yield to the event loop before making
+            // the blocking restoreFrom() call — setting visible: true and
+            // calling restoreFrom() on the same line would never paint,
+            // because the event loop never runs between them. The 50ms
+            // delay gives the (separate) render thread a chance to actually
+            // draw and present the frame before the GUI thread freezes for
+            // the duration of the restore.
+            restoreOverlay.visible = true;
+            restoreStartTimer.pendingPath = archivePath;
+            restoreStartTimer.start();
         }
 
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 0
+        Text {
+            objectName: "syncWarning"
+            Layout.fillWidth: true
+            visible: syncManager.enabled
+            text: Theme.tr("Sync is on. The next exchange brings back what the server knows: books deleted since this backup can disappear again, and later edits return. To go back in time, cancel and disconnect first: Settings → Sync → Disconnect.")
+            color: Theme.dangerHover
+            font.pixelSize: Theme.fontSizeMedium
+            wrapMode: Text.Wrap
+        }
 
-            Text {
-                Layout.topMargin: Theme.spacingLarge
-                Layout.leftMargin: Theme.spacingXL
-                text: Theme.tr("Restore replaces everything")
-                color: Theme.dangerHover
-                font.pixelSize: Theme.fontSizeTitle
-                font.bold: true
-            }
+        Text {
+            Layout.fillWidth: true
+            text: Theme.tr("Books now") + ": " + bookController.model.count + "\n"
+                  + Theme.tr("Books in archive") + ": " + restoreConfirmDialog.archiveBooks
+            color: Theme.textSecondary
+            font.pixelSize: Theme.fontSizeSmall
+        }
 
-            Rectangle { Layout.fillWidth: true; Layout.topMargin: Theme.spacingMedium; height: 1; color: Theme.divider }
+        Text {
+            Layout.fillWidth: true
+            text: Theme.tr("Safety backup will be written to") + ": " + backupManager.safetyBackupDir()
+            color: Theme.textSecondary
+            font.pixelSize: Theme.fontSizeSmall
+            wrapMode: Text.Wrap
+        }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingXL
-                spacing: Theme.spacingSmall
-
-                Text {
-                    Layout.fillWidth: true
-                    text: Theme.tr("Every book currently in your library will be permanently replaced by the contents of this archive. This action cannot be undone.")
-                    color: Theme.textOnSurface
-                    font.pixelSize: Theme.fontSizeMedium
-                    wrapMode: Text.Wrap
-                }
-
-                Text {
-                    objectName: "syncWarning"
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.spacingSmall
-                    visible: syncManager.enabled
-                    text: Theme.tr("Sync is on. The next exchange brings back what the server knows: books deleted since this backup can disappear again, and later edits return. To go back in time, cancel and disconnect first: Settings → Sync → Disconnect.")
-                    color: Theme.dangerHover
-                    font.pixelSize: Theme.fontSizeMedium
-                    wrapMode: Text.Wrap
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.spacingSmall
-                    text: Theme.tr("Books now") + ": " + bookController.model.count
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    text: Theme.tr("Books in archive") + ": " + restoreConfirmDialog.archiveBooks
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.spacingSmall
-                    text: Theme.tr("Safety backup will be written to") + ": " + backupManager.safetyBackupDir()
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontSizeSmall
-                    wrapMode: Text.WrapAnywhere
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.spacingMedium
-                    text: Theme.tr("Type %1 to confirm").replace("%1", Theme.tr("RESTORE"))
-                    color: Theme.textOnSurface
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-
-                TextField {
-                    id: restoreConfirmField
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 32
-                    topPadding: 4; bottomPadding: 4
-                    font.pixelSize: Theme.fontSizeMedium
-                    Material.accent: Theme.primary
-                    text: restoreConfirmDialog.confirmText
-                    onTextChanged: restoreConfirmDialog.confirmText = text
-                }
-            }
-
-            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.divider }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingLarge
-                spacing: Theme.spacingMedium
-
-                Item { Layout.fillWidth: true }
-
-                Button {
-                    text: Theme.tr("Cancel")
-                    flat: true
-                    Material.foreground: Theme.textSecondary
-                    onClicked: restoreConfirmDialog.reject()
-                }
-
-                Button {
-                    text: Theme.tr("Restore from Backup")
-                    enabled: restoreConfirmDialog.confirmText === Theme.tr("RESTORE")
-                    opacity: enabled ? 1.0 : 0.4
-                    Material.background: Theme.danger
-                    Material.foreground: Theme.dangerText
-                    onClicked: {
-                        var path = restoreConfirmDialog.archivePath;
-                        restoreConfirmDialog.close();
-                        // Text still being typed belongs to the present library, and
-                        // to its safety backup.
-                        if (!root.mayLeavePage()) {
-                            csvToast.show(Theme.tr("The restore was not started: the text on this page could not be saved."), 5000);
-                            return;
-                        }
-                        // Show the overlay, then yield to the event loop before making
-                        // the blocking restoreFrom() call — setting visible: true and
-                        // calling restoreFrom() on the same line would never paint,
-                        // because the event loop never runs between them. The 50ms
-                        // delay gives the (separate) render thread a chance to actually
-                        // draw and present the frame before the GUI thread freezes for
-                        // the duration of the restore.
-                        restoreOverlay.visible = true;
-                        restoreStartTimer.pendingPath = path;
-                        restoreStartTimer.start();
-                    }
-                }
+        FormField {
+            Layout.topMargin: Theme.spacingSmall
+            label: Theme.tr("Type %1 to confirm").replace("%1", Theme.tr("RESTORE"))
+            FormInput {
+                text: restoreConfirmDialog.confirmText
+                onTextChanged: restoreConfirmDialog.confirmText = text
             }
         }
     }
@@ -1555,82 +1410,34 @@ ApplicationWindow {
     // ── Restore failure dialog ──
     // Not a toast: it stays until it is dismissed, because somebody who has just
     // asked for a restore has to know that they still have the old library.
-    Dialog {
+    AppDialog {
         id: restoreFailureDialog
-        title: ""
-        modal: true
-        standardButtons: Dialog.NoButton
         closePolicy: Dialog.NoAutoClose
-        anchors.centerIn: parent
-        width: Math.min(520, parent.width - 48)
-        padding: 0
+        width: 520
 
         property string message: ""
 
-        Material.theme: Theme.isDark ? Material.Dark : Material.Light
-        Material.accent: Theme.primary
+        title: Theme.tr("Restore failed")
+        cancelText: ""
+        acceptText: Theme.tr("Close")
 
-        background: Panel {
-            radius: Theme.radiusLarge
-            elevated: true
-        }
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 0
+        Flickable {
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(failureMessageText.implicitHeight, 220)
+            clip: true
+            contentWidth: width
+            contentHeight: failureMessageText.implicitHeight
+            ScrollBar.vertical: ScrollBar {}
 
             Text {
-                Layout.topMargin: Theme.spacingLarge
-                Layout.leftMargin: Theme.spacingXL
-                text: Theme.tr("Restore failed")
-                color: Theme.dangerHover
-                font.pixelSize: Theme.fontSizeTitle
-                font.bold: true
-            }
-
-            Rectangle { Layout.fillWidth: true; Layout.topMargin: Theme.spacingMedium; height: 1; color: Theme.divider }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingXL
-                spacing: Theme.spacingSmall
-
-                Flickable {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(failureMessageText.implicitHeight, 220)
-                    clip: true
-                    contentWidth: width
-                    contentHeight: failureMessageText.implicitHeight
-                    ScrollBar.vertical: ScrollBar {}
-
-                    Text {
-                        id: failureMessageText
-                        width: parent.width
-                        textFormat: Text.PlainText
-                        text: Theme.backupMessage(restoreFailureDialog.message)
-                              + "\n\n" + Theme.tr("Your library was not changed.")
-                        color: Theme.textOnSurface
-                        font.pixelSize: Theme.fontSizeMedium
-                        wrapMode: Text.WordWrap
-                    }
-                }
-            }
-
-            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.divider }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.margins: Theme.spacingLarge
-                spacing: Theme.spacingMedium
-
-                Item { Layout.fillWidth: true }
-
-                Button {
-                    text: Theme.tr("Close")
-                    Material.background: Theme.primary
-                    Material.foreground: Theme.dangerText
-                    onClicked: restoreFailureDialog.close()
-                }
+                id: failureMessageText
+                width: parent.width
+                textFormat: Text.PlainText
+                text: Theme.backupMessage(restoreFailureDialog.message)
+                      + "\n\n" + Theme.tr("Your library was not changed.")
+                color: Theme.textOnSurface
+                font.pixelSize: Theme.fontSizeMedium
+                wrapMode: Text.WordWrap
             }
         }
     }

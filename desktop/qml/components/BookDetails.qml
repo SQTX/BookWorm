@@ -294,26 +294,12 @@ Item {
     }
 
     // ── Delete confirmation ──
-    Dialog {
+    AppDialog {
         id: deleteConfirm
         title: Theme.tr("Delete Book")
-        modal: true
-        standardButtons: Dialog.Yes | Dialog.No
-        anchors.centerIn: parent
-        Material.theme: Theme.isDark ? Material.Dark : Material.Light
-        Material.accent: Theme.primary
-
-        width: 360
-
-        background: Panel { elevated: true }
-
-        Text {
-            width: parent.width
-            color: Theme.textOnSurface
-            font.pixelSize: Theme.fontSizeMedium
-            text: Theme.tr("Are you sure you want to delete") + " \"" + (bookData.title || "") + "\"?"
-            wrapMode: Text.Wrap
-        }
+        text: Theme.tr("Are you sure you want to delete") + " \"" + (bookData.title || "") + "\"?"
+        acceptText: Theme.tr("Delete")
+        destructive: true
 
         onAccepted: {
             bookController.deleteBook(bookId);

@@ -580,50 +580,25 @@ Item {
     // A book can only be in one place, so a second open loan is refused rather
     // than silently ignored — most often because it was lent from another view
     // while this menu was open.
-    Dialog {
+    AppDialog {
         id: loanRefusedPopup
-        modal: true
-        anchors.centerIn: Overlay.overlay
         title: Theme.tr("Already on loan")
-        standardButtons: Dialog.Ok
-        Text {
-            text: Theme.tr("This book is already recorded as being with somebody.")
-            color: Theme.textOnSurface
-            font.pixelSize: Theme.fontSizeMedium
-        }
+        text: Theme.tr("This book is already recorded as being with somebody.")
+        cancelText: ""
+        acceptText: Theme.tr("Close")
     }
 
     // ═══════════════════════════════════════════════════
     // Delete Confirmation Dialog
     // ═══════════════════════════════════════════════════
-    Dialog {
+    AppDialog {
         id: deleteConfirmDialog
         title: Theme.tr("Delete Book")
-        modal: true
-        anchors.centerIn: parent
-        width: 360
-        standardButtons: Dialog.Cancel | Dialog.Yes
+        text: Theme.tr("Are you sure you want to delete") + " \"" + bookListPage.contextBookTitle + "\"?"
+        acceptText: Theme.tr("Delete")
+        destructive: true
 
-        Material.accent: Theme.primary
-
-        background: Rectangle {
-            radius: Theme.radiusMedium
-            color: Theme.surface
-            border.width: 1
-            border.color: Theme.divider
-        }
-
-        Text {
-            width: parent.width
-            text: Theme.tr("Are you sure you want to delete") + " \"" + bookListPage.contextBookTitle + "\"?"
-            color: Theme.textOnSurface
-            font.pixelSize: Theme.fontSizeMedium
-            wrapMode: Text.WordWrap
-        }
-
-        onAccepted: {
-            bookController.deleteBook(bookListPage.contextBookId);
-        }
+        onAccepted: bookController.deleteBook(bookListPage.contextBookId)
     }
 
     // ═══════════════════════════════════════════════════

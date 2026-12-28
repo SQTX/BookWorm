@@ -66,6 +66,7 @@ Item {
         function openLoans() { return []; }
         function history() { return []; }
         function people() { return []; }
+        function deleteLoan(id) { page.calls.push("delete"); }
         signal changed()
     }
     property QtObject bookController: QtObject {
@@ -102,6 +103,10 @@ Item {
         function getDefaultGenres() { return []; }
         function getAllTags() { return []; }
         function getAllTagsWithColors() { return [{ id: 1, name: "sf", color: "#808080" }]; }
+        function deleteBook(id) { page.calls.push("delete"); }
+        function deleteChallenge(id) { page.calls.push("delete"); }
+        function resetAllData() { page.calls.push("reset"); }
+        function loadBooks() { page.calls.push("load"); }
         function saveBook(data, isNew) { page.calls.push("save"); return ""; }
     }
 
@@ -240,6 +245,135 @@ Item {
                 one.close();
                 tryCompare(one, "visible", false);
             });
+        }
+
+        // The header and the button box of the style have a background, corners and
+        // a language of their own: each window is one surface, with its own buttons.
+        function test_windows_are_of_one_piece_data() {
+            var rows = [];
+            for (var type of ["", "BookListView", "BookDetails", "ChallengesView", "SeriesView", "LoansView"])
+                for (var style of ["classic", "minimalist_dark", "minimalist_light"])
+                    rows.push({ tag: (type || "window") + ", " + style, type: type, style: style });
+            return rows;
+        }
+        function shown(item, test, found) {
+            if (item.visible === false)
+                return found;
+            if (test(item))
+                found.push(item);
+            for (var i = 0; i < item.children.length; ++i)
+                shown(item.children[i], test, found);
+            return found;
+        }
+        function test_windows_are_of_one_piece(d) {
+            make({ appStyle: d.style, width: 900, height: 600 });
+            if (d.type) {
+                var holder = find(win.contentItem, i => i.currentItem !== undefined && i.replace);
+                holder.replace(null, Qt.createComponent("BookWorm", d.type), d.type === "BookDetails" ? { bookId: 7 } : {},
+                               StackView.Immediate);
+            }
+            var all = popupsIn(d.type ? currentPage() : { data: win.contentData }, []).filter(o => o.standardButtons !== undefined);
+            verify(all.length > 0);
+            all.forEach(one => {
+                win.appLanguage = "en";
+                one.open();
+                tryCompare(one, "opened", true);
+                var name = one.title || String(one);
+                compare(one.standardButtons, 0, name);
+                verify(!one.header || !one.header.visible || one.header.height === 0, name + ": header of the style");
+                verify(!one.footer || !one.footer.visible || one.footer.height === 0, name + ": footer of the style");
+                verify(Qt.colorEqual(one.background.color, Theme.surface), name);
+                // Nothing sticks out, nor is there a button that the style draws.
+                compare(shown(one.contentItem, i => i.flat !== undefined && i.highlighted !== undefined
+                                                    && i.display !== undefined && i.background && i.text && i.text !== "\u2715", []).length, 0, name);
+                verify(one.height <= win.height, name);
+
+                if (one.closesOnConfirm !== undefined) {
+                    var buttons = ["dialogCancel", "dialogOther", "dialogAccept"].map(n => findChild(one.contentItem, n)).filter(b => b.visible);
+                    var english = buttons.map(b => b.text), title = one.title;
+                    win.appLanguage = "pl";
+                    waitForRendering(one.contentItem);
+                    verify(one.title !== title, name);
+                    buttons.forEach((b, i) => {
+                        verify(english[i] && b.text !== english[i], name + ": " + b.text);
+                        compare(b.width, buttons[0].width, name);
+                        compare(b.height, buttons[0].height, name);
+                        var x = b.mapToItem(one.contentItem, 0, 0).x;
+                        verify(x >= 0 && x + b.width <= one.contentItem.width + 0.5, name);
+                    });
+                    // Starts where the text does.
+                    var heading = findChild(one.contentItem, "dialogTitle"), text = findChild(one.contentItem, "dialogText");
+                    compare(heading.mapToItem(one.contentItem, 0, 0).x, text.mapToItem(one.contentItem, 0, 0).x);
+                    compare(one.x + one.width / 2, win.width / 2, name);
+                }
+                one.close();
+                tryCompare(one, "visible", false);
+            });
+        }
+
+        // By the title, so that it is told apart from the other windows of the page.
+        function test_deleting_needs_a_click_data() {
+            return [{ tag: "library", type: "BookListView", title: "Delete Book" },
+                    { tag: "book", type: "BookDetails", title: "Delete Book" },
+                    { tag: "challenges", type: "ChallengesView", title: "Delete challenge" },
+                    { tag: "lending", type: "LoansView", title: "Delete from history" }];
+        }
+        function test_deleting_needs_a_click(d) {
+            make();
+            var holder = find(win.contentItem, i => i.currentItem !== undefined && i.replace);
+            holder.replace(null, Qt.createComponent("BookWorm", d.type), d.tag === "book" ? { bookId: 7 } : {}, StackView.Immediate);
+            var one = popupsIn(currentPage(), []).find(o => o.title === d.title);
+            verify(one);
+            function reopen() { one.open(); tryCompare(one, "opened", true); }
+            reopen();
+            keyClick(Qt.Key_Return);
+            keyClick(Qt.Key_Enter);
+            keyClick(Qt.Key_Space);
+            wait(300);
+            compare(one.opened, true);
+            compare(page.calls, []);
+            keyClick(Qt.Key_Escape);
+            tryCompare(one, "visible", false);
+            compare(page.calls, []);
+            reopen();
+            mouseClick(findChild(one.contentItem, "dialogCancel"));
+            tryCompare(one, "visible", false);
+            compare(page.calls, []);
+            reopen();
+            var accept = findChild(one.contentItem, "dialogAccept");
+            compare(accept.text, "Delete");
+            compare(accept.variant, "danger");
+            mouseClick(accept);
+            tryCompare(one, "visible", false);
+            compare(page.calls, ["delete"]);
+        }
+
+        function test_every_answer_to_the_question_data() {
+            return [{ tag: "cancel", button: "Cancel" }, { tag: "download", button: "Download from server" },
+                    { tag: "upload", button: "Upload from here" }];
+        }
+        function test_every_answer_to_the_question(d) {
+            make();
+            syncManager.firstSyncDecisionRequired(5, 7);
+            tryCompare(settings(), "opened", true);
+            var button = find(win.Overlay.overlay, i => i.text === d.button && i.visible);
+            wait(300);
+            mouseClick(button);
+            compare(page.calls, [d.tag]);
+            tryCompare(button, "visible", false);
+        }
+
+        function test_restoring_needs_the_word() {
+            make();
+            pick();
+            tryCompare(confirm(), "opened", true);
+            var accept = findChild(confirm().contentItem, "dialogAccept");
+            mouseClick(accept);
+            compare(confirm().opened, true);
+            confirm().confirmText = "RESTORE";
+            mouseClick(accept);
+            tryCompare(confirm(), "visible", false);
+            tryCompare(page, "calls", ["restore"]);
         }
 
         function test_the_sync_line_data() {

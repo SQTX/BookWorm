@@ -164,7 +164,7 @@ Item {
             wait(300);
             named("finishReview").text = "good";
             page.refusal = "Failed to update book";
-            var ok = named("finishButtons").standardButton(DialogButtonBox.Ok);
+            var ok = named("dialogAccept");
             mouseClick(ok);
             wait(300);
             compare(named("finishReview").text, "good");

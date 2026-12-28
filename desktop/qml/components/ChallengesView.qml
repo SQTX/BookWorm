@@ -127,27 +127,15 @@ Item {
         onSaved: challengesPage.loadChallenges()
     }
 
-    Dialog {
+    AppDialog {
         id: deleteConfirm
         objectName: "deleteConfirm"
         property var challenge: ({})
 
         title: Theme.tr("Delete challenge")
-        modal: true
-        width: 360
-        anchors.centerIn: parent
-        standardButtons: Dialog.Cancel | Dialog.Yes
-        Material.theme: Theme.isDark ? Material.Dark : Material.Light
-        Material.accent: Theme.primary
-        background: Panel { elevated: true }
-
-        Text {
-            width: parent.width
-            text: Theme.tr("Are you sure you want to delete") + " \"" + (deleteConfirm.challenge.name || "") + "\"?"
-            color: Theme.textOnSurface
-            font.pixelSize: Theme.fontSizeMedium
-            wrapMode: Text.Wrap
-        }
+        text: Theme.tr("Are you sure you want to delete") + " \"" + (challenge.name || "") + "\"?"
+        acceptText: Theme.tr("Delete")
+        destructive: true
 
         onAccepted: {
             bookController.deleteChallenge(challenge.id);

@@ -136,6 +136,7 @@ qt_add_qml_module(BookWorm
         qml/components/common/WheelScroll.qml
         qml/components/common/SectionLabel.qml
         qml/components/common/AppButton.qml
+        qml/components/common/AppDialog.qml
         qml/components/common/Chip.qml
         qml/components/common/IconButton.qml
         qml/components/common/PageHeader.qml
