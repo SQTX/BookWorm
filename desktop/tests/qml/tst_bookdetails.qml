@@ -196,6 +196,20 @@ Item {
             compare(field("problem").text, "");
         }
 
+        function test_a_highlight_title_too_long_cannot_be_added() {
+            var view = make();
+            var dialog = addEntry(view, "highlights");
+            var field = name => findChild(dialog.contentItem, name);
+            field("entryTitle").text = "x".repeat(257);
+            compare(field("problem").text, "Nazwa fragmentu jest za d\u0142uga (do 256 znak\u00F3w)");
+            mouseClick(field("entrySave"));
+            compare(page.calls, []);
+            field("entryTitle").text = "x".repeat(256);
+            compare(field("problem").text, "");
+            mouseClick(field("entrySave"));
+            compare(page.calls.length, 1);
+        }
+
         function test_a_failed_text_stays_data() {
             return [{ tag: "summary", saved: "" }, { tag: "review", saved: "" }, { tag: "notes", saved: "old" }];
         }

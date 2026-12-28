@@ -34,6 +34,10 @@ Kept from v1.5.0 onward; earlier releases are described in their
   save too.** The dialog, or the text on the book's page, stays as typed and says
   why. Going back, changing page or closing the window waits until the text is
   saved or discarded with the new *Discard changes* button.
+- **A text too long for its field is caught while it is being typed.** The field turns
+  red, the form says how long it may be, and saving waits. Nothing is cut off. This
+  covers books, highlights, challenges and the name on a loan; tag names simply stop
+  at their limit.
 
 ---
 

@@ -832,6 +832,7 @@ ApplicationWindow {
                                     Layout.preferredHeight: 32
                                     topPadding: 4; bottomPadding: 4
                                     text: modelData.name
+                                    maximumLength: 128
                                     font.pixelSize: Theme.fontSizeMedium
                                     color: Theme.textOnSurface
                                     background: Rectangle {
@@ -921,6 +922,7 @@ ApplicationWindow {
                     Layout.preferredHeight: 32
                     topPadding: 4; bottomPadding: 4
                     placeholderText: Theme.tr("New tag...")
+                    maximumLength: 128
                     font.pixelSize: Theme.fontSizeMedium
                     Material.accent: Theme.primary
                     text: tagsPopup.newTagName

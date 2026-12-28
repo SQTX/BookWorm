@@ -58,7 +58,7 @@ Dialog {
         FormField {
             visible: !dialog.isQuote
             label: Theme.tr("Title") + " *"
-            FormInput { id: titleField; objectName: "entryTitle" }
+            FormInput { id: titleField; objectName: "entryTitle"; limit: 256 }
         }
         FormField {
             label: dialog.isQuote ? Theme.tr("Quote text") + " *" : Theme.tr("Note")
@@ -100,7 +100,8 @@ Dialog {
             Text {
                 objectName: "problem"
                 Layout.fillWidth: true
-                text: dialog._failure !== "" ? Theme.tr(dialog._failure) : ""
+                text: titleField.tooLong ? Theme.tr("The highlight title is too long (up to 256 characters)")
+                    : dialog._failure !== "" ? Theme.tr(dialog._failure) : ""
                 color: Theme.error
                 font.pixelSize: Theme.fontSizeSmall
                 wrapMode: Text.WordWrap
@@ -113,7 +114,7 @@ Dialog {
             AppButton {
                 objectName: "entrySave"
                 text: Theme.tr("Add")
-                enabledState: dialog.mainText !== ""
+                enabledState: dialog.mainText !== "" && !titleField.tooLong
                 onClicked: dialog.save()
             }
         }

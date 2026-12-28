@@ -224,6 +224,18 @@ Item {
             openForm(v);
             verify(field("status").text.indexOf("Termin") === 0, field("status").text);
         }
+        function test_a_name_too_long_cannot_be_saved() {
+            var form = openForm(make());
+            var field = name => findChild(form.contentItem, name);
+            field("name").text = "x".repeat(257);
+            compare(field("status").text, "Nazwa wyzwania jest za d\u0142uga (do 256 znak\u00F3w)");
+            mouseClick(field("create"));
+            compare(page.calls, []);
+            field("name").text = "x".repeat(256);
+            verify(field("status").text.indexOf("Termin") === 0);
+            mouseClick(field("create"));
+            compare(page.calls.length, 1);
+        }
         function test_new_after_edit_starts_empty() {
             var v = make();
             var form = edit(v);

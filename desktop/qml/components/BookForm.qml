@@ -41,6 +41,13 @@ Dialog {
         if (titleField.text.trim() === "") return Theme.tr("Title is required");
         if (authorField.text.trim() === "") return Theme.tr("Author is required");
         if (!startedField.valid || !finishedField.valid) return Theme.tr("Write dates as DD-MM-YYYY");
+        if (titleField.tooLong) return Theme.tr("The title is too long (up to 512 characters)");
+        if (authorField.tooLong) return Theme.tr("The author is too long (up to 512 characters)");
+        if (seriesField.tooLong) return Theme.tr("The series name is too long (up to 256 characters)");
+        if (publisherField.tooLong) return Theme.tr("The publisher is too long (up to 256 characters)");
+        if (isbnField.tooLong) return Theme.tr("The ISBN is too long (up to 20 characters)");
+        if (Form.isLonger(genrePicker.selected.join(", "), 128))
+            return Theme.tr("The genres are too long (up to 128 characters together)");
         return "";
     }
 
@@ -510,7 +517,7 @@ Dialog {
 
                         FormField {
                             label: Theme.tr("Title *")
-                            FormInput { id: titleField; objectName: "title"; font.bold: true }
+                            FormInput { id: titleField; objectName: "title"; limit: 512; font.bold: true }
                         }
 
                         FormField {
@@ -518,6 +525,7 @@ Dialog {
                             SuggestInput {
                                 id: authorField
                                 objectName: "author"
+                                limit: 512
                                 source: () => bookController.getAllAuthors()
                             }
                         }
@@ -685,6 +693,7 @@ Dialog {
                         SuggestInput {
                             id: seriesField
                             objectName: "series"
+                            limit: 256
                             // With an author given, only that author's series.
                             source: () => authorField.text.trim() !== ""
                                           ? bookController.getSeriesForAuthor(authorField.text.trim())
@@ -696,12 +705,13 @@ Dialog {
                         SuggestInput {
                             id: publisherField
                             objectName: "publisher"
+                            limit: 256
                             source: () => bookController.getAllPublishers()
                         }
                     }
                     FormField {
                         label: Theme.tr("ISBN")
-                        FormInput { id: isbnField; objectName: "isbn" }
+                        FormInput { id: isbnField; objectName: "isbn"; limit: 20 }
                     }
                 }
 

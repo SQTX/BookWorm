@@ -51,6 +51,23 @@ Item {
         }
         function part(v, name) { var p = findChild(v, name); verify(p, name); return p; }
 
+        function test_a_name_too_long_cannot_be_saved() {
+            var form = createTemporaryObject(dialog, root);
+            form.openFor(7, "Dune", "lent");
+            tryCompare(form, "opened", true);
+            var field = name => findChild(form.contentItem, name);
+            field("person").text = "x".repeat(257);
+            compare(field("problem").text, "Imi\u0119 jest za d\u0142ugie (do 256 znak\u00F3w)");
+            mouseClick(field("save"));
+            form.save();
+            compare(root.calls, []);
+            verify(form.opened);
+            field("person").text = "x".repeat(256);
+            compare(field("problem").text, "");
+            mouseClick(field("save"));
+            compare(root.calls.length, 1);
+        }
+
         function test_cards_are_equal_data() {
             return [{ tag: "wide", width: 1130 }, { tag: "narrow", width: 640 }];
         }

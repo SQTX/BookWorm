@@ -478,6 +478,7 @@ var _pl = {
     "Failed to update the series": "Nie udało się zapisać serii",
     "Highlight title is required": "Nazwa fragmentu jest wymagana",
     "Invalid challenge data": "Nieprawidłowe dane wyzwania",
+    "The name is too long (up to 256 characters)": "Imię jest za długie (do 256 znaków)",
     "The highlight title is too long (up to 256 characters)": "Nazwa fragmentu jest za długa (do 256 znaków)",
     "The challenge name is too long (up to 256 characters)": "Nazwa wyzwania jest za długa (do 256 znaków)",
     "Failed to add quote": "Nie udało się dodać cytatu",

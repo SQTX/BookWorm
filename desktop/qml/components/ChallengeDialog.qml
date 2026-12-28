@@ -35,7 +35,7 @@ Dialog {
     readonly property string start: original ? Form.toIso(startField.text) || "" : today
     // An existing one may lie in the past: the books finished then still count.
     readonly property bool dateValid: start !== "" && deadline !== "" && deadline >= start
-    readonly property bool valid: nameField.text.trim() !== "" && Form.toNumber(targetField.text) > 0
+    readonly property bool valid: nameField.text.trim() !== "" && !nameField.tooLong && Form.toNumber(targetField.text) > 0
                                   && dateValid
 
     // Why the last attempt to save failed, as a translation key.
@@ -94,6 +94,7 @@ Dialog {
             FormInput {
                 id: nameField
                 objectName: "name"
+                limit: 256
                 placeholderText: Theme.tr("e.g. Summer Reading")
             }
         }
@@ -196,13 +197,14 @@ Dialog {
             Text {
                 objectName: "status"
                 Layout.fillWidth: true
-                text: dialog.deadline === "" || dialog.start === "" ? ""
+                text: nameField.tooLong ? Theme.tr("The challenge name is too long (up to 256 characters)")
+                    : dialog.deadline === "" || dialog.start === "" ? ""
                     : !dialog.dateValid ? (dialog.original ? Theme.tr("The end is before the start")
                                                            : Theme.tr("This date has already passed"))
                     : dialog._failure !== "" ? Theme.tr(dialog._failure)
                     : dialog.original ? Theme.tr("Length") + ": " + Theme.days(BookPage.daysBetween(dialog.start, dialog.deadline))
                     : Theme.tr("Deadline:") + " " + Form.toDisplay(dialog.deadline)
-                color: dialog._failure !== "" || (dialog.start !== "" && dialog.deadline !== "" && !dialog.dateValid)
+                color: nameField.tooLong || dialog._failure !== "" || (dialog.start !== "" && dialog.deadline !== "" && !dialog.dateValid)
                        ? Theme.error : Theme.textSecondary
                 font.pixelSize: Theme.fontSizeMedium
                 wrapMode: Text.WordWrap
