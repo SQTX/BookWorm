@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 # Build a BookWorm.app that carries its own Qt, and a DMG to install it from.
 #
-#   desktop/tools/package-app.sh
+#   desktop/tools/package-app.sh             for this Mac
+#   desktop/tools/package-app.sh --public    to hand to others
 #
 # Writes desktop/dist/BookWorm.app and desktop/dist/BookWorm-<version>.dmg, and
 # only once check-bundle.sh has passed: a failed run leaves the previous pair in
 # place. Installs nothing.
+#
+# --public writes to desktop/dist/public instead. It signs ad-hoc, because a
+# development certificate carries its owner's e-mail address and is not accepted on
+# another Mac anyway; adds the licences and a page of instructions; states the macOS
+# it needs; and leaves out the achievement sound, whose origin is not known.
 #
 # BOOKWORM_SIGN_IDENTITY=-   sign ad-hoc even if a certificate is available
 set -euo pipefail
@@ -18,6 +24,18 @@ OPT=/opt/homebrew/opt
 
 step() { echo "==> $1"; }
 die()  { echo "error: $1" >&2; exit 1; }
+
+PUBLIC=""
+case "${1:-}" in
+    "") ;;
+    --public)
+        PUBLIC=1
+        BUILD="$DESKTOP/build/package-public"
+        DIST="$DESKTOP/dist/public"
+        BOOKWORM_SIGN_IDENTITY=-
+        ;;
+    *) die "usage: $0 [--public]" ;;
+esac
 
 # ── Who signs ──
 #
@@ -81,7 +99,7 @@ run "Configuring" cmake -S "$DESKTOP" -B "$BUILD" \
     -DQt6Charts_DIR="$OPT/qtcharts/lib/cmake/Qt6Charts" \
     -DQt6ChartsQml_DIR="$OPT/qtcharts/lib/cmake/Qt6ChartsQml" \
     -DQt6Multimedia_DIR="$OPT/qtmultimedia/lib/cmake/Qt6Multimedia" \
-    -DBOOKWORM_PACKAGED=ON -DCMAKE_BUILD_TYPE=Release -Wno-dev
+    -DBOOKWORM_PACKAGED=ON -DBOOKWORM_PUBLIC="${PUBLIC:-0}" -DCMAKE_BUILD_TYPE=Release -Wno-dev
 run "Building" cmake --build "$BUILD" -j"$(sysctl -n hw.ncpu)"
 
 # ── Bring Qt inside ──
@@ -150,6 +168,23 @@ run "Removing leftover Homebrew names" clean_names
 # The generated file sends Qt to the build directory for QML.
 printf '[Paths]\nPlugins = PlugIns\nQmlImports = Resources/qml\n' > "$APP/Contents/Resources/qt.conf"
 
+# ── What others need to know ──
+
+# The newest macOS that anything inside asks for. Without it, an older one starts the
+# application and stops it with a message about a library.
+needed_macos() {
+    find "$APP/Contents" -type f \( -name '*.dylib' -o -path '*.framework/Versions/A/Qt*' \
+        -o -path '*/Contents/MacOS/*' \) -exec otool -l {} + \
+        | awk '$1 == "minos" {print $2}' | sort -V | tail -1
+}
+if [[ -n "$PUBLIC" ]]; then
+    MACOS="$(needed_macos)"
+    [[ "$MACOS" =~ ^[0-9]+\.[0-9]+ ]] || die "cannot tell which macOS the bundle needs"
+    chmod u+w "$APP/Contents/Info.plist"   # CMake writes it read-only.
+    plutil -replace LSMinimumSystemVersion -string "$MACOS" "$APP/Contents/Info.plist"
+    run "Collecting licences" "$TOOLS/collect-licenses.py" "$APP" "$APP/Contents/Resources/licenses"
+fi
+
 # ── Sign, inside out ──
 
 sign() { codesign --force --timestamp=none --sign "$IDENTITY" "$@"; }
@@ -163,15 +198,22 @@ sign_all() {
 run "Signing" sign_all
 
 step "Checking"
-"$TOOLS/check-bundle.sh" "$APP" || die "the bundle did not pass; $DIST is unchanged"
+"$TOOLS/check-bundle.sh" ${PUBLIC:+--public} "$APP" || die "the bundle did not pass; $DIST is unchanged"
 
 # ── Wrap ──
 
-VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+# From the source: the bundle's own version has no room for "-beta".
+VERSION="$(sed -nE 's/.*APP_VERSION = "([^"]+)".*/\1/p' "$DESKTOP/src/constants.h")"
+[[ -n "$VERSION" ]] || die "no version in constants.h"
 DMG="BookWorm-$VERSION.dmg"
 mkdir "$WORK/image"
 cp -R "$APP" "$WORK/image/"
 ln -s /Applications "$WORK/image/Applications"
+if [[ -n "$PUBLIC" ]]; then
+    cp -R "$APP/Contents/Resources/licenses" "$WORK/image/Licences"
+    sed -e "s/@VERSION@/$VERSION/g" -e "s/@MACOS@/$MACOS/g" "$TOOLS/dmg-readme.txt" \
+        > "$WORK/image/Read me first - Najpierw przeczytaj.txt"
+fi
 run "Creating $DMG" hdiutil create -volname "BookWorm" -srcfolder "$WORK/image" -format UDZO "$WORK/$DMG"
 
 # When one of these fails, finish() puts the previous application back.

@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # Prove that a packaged BookWorm.app stands on its own.
 #
-#   desktop/tools/check-bundle.sh path/to/BookWorm.app
+#   desktop/tools/check-bundle.sh [--public] path/to/BookWorm.app
 #
 # Reads the bundle first, and goes no further when anything is wrong with it. Then
 # starts it with Homebrew, the user's library and the network out of reach, which
-# is what a Mac that never had Homebrew looks like. The start gets a new library
+# is what a Mac that never had Homebrew looks like. --public also asks for what a
+# bundle for others must have, and must not. The start gets a new library
 # and a settings profile made for the purpose, both removed afterwards.
 #
 # Exits 0 only when every check passes.
 set -uo pipefail
 
-[[ $# -eq 1 && -d "$1/Contents/MacOS" ]] || { echo "usage: $0 path/to/BookWorm.app" >&2; exit 2; }
+PUBLIC=""
+[[ "${1:-}" == "--public" ]] && { PUBLIC=1; shift; }
+[[ $# -eq 1 && -d "$1/Contents/MacOS" ]] || { echo "usage: $0 [--public] path/to/BookWorm.app" >&2; exit 2; }
 APP="$(cd "$1" && pwd -P)" || exit 1
 REPO="$(cd "$(dirname "$0")/../.." && pwd -P)" || exit 1
 EXE="$APP/Contents/MacOS/BookWorm"
@@ -154,6 +157,50 @@ if codesign --verify --deep --strict "$APP" > "$OUT/sign" 2>&1; then
 else
     fail "the signature is valid"
     head -10 "$OUT/sign" | sed 's/^/        /'
+fi
+
+if [[ -n "$PUBLIC" ]]; then
+    if /usr/bin/python3 - "$APP" "$HOME_REAL" > "$OUT/public" 2>&1 <<'PY'
+import os, plistlib, re, subprocess, sys
+app, home = sys.argv[1:3]
+with open(os.path.join(app, "Contents/Info.plist"), "rb") as f:
+    if not plistlib.load(f).get("LSMinimumSystemVersion"):
+        print("Info.plist does not say which macOS is needed")
+notices = os.path.join(app, "Contents/Resources/licenses/NOTICES.txt")
+if not os.path.isfile(notices):
+    print("there are no licences")
+signature = subprocess.run(["codesign", "-dv", app], capture_output=True, text=True, check=True).stderr
+if "Signature=adhoc" not in signature:
+    print("signed with a personal certificate")
+# How Qt lists a resource: length, hash, name in UTF-16. The name alone is also in the
+# QML that would play the sound, whether or not the file is there.
+def resource(name):
+    return re.compile(re.escape(len(name).to_bytes(2, "big")) + b".{4}"
+                      + re.escape(name.encode("utf-16-be")), re.S)
+sound, control = resource("achievement-unlocked.mp3"), resource("library_10.png")
+personal = re.compile(rb"Apple Development: |" + re.escape(home.encode()) + rb"/")
+seen = False
+for root, dirs, names in os.walk(app):
+    for n in names:
+        p = os.path.join(root, n)
+        if os.path.islink(p):
+            continue
+        with open(p, "rb") as f:
+            data = f.read()
+        seen = seen or bool(control.search(data))
+        if sound.search(data):
+            print("the achievement sound is in " + os.path.relpath(p, app))
+        if personal.search(data):
+            print("personal data in " + os.path.relpath(p, app))
+if not seen:
+    print("the resources could not be searched")
+PY
+    then
+        report "fit to hand to others: licences, macOS version, nothing personal" "$OUT/public"
+    else
+        fail "the bundle could be checked for handing out"
+        tail -3 "$OUT/public" | sed 's/^/        /'
+    fi
 fi
 
 # ── What happens when it starts ──

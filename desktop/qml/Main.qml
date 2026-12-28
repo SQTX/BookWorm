@@ -316,18 +316,34 @@ ApplicationWindow {
 
             Text {
                 Layout.alignment: Qt.AlignHCenter
-                text: Theme.tr("All rights reserved.")
+                text: Theme.tr("Free software, without any warranty.")
+                color: Theme.textSecondary
+                font.pixelSize: Theme.fontSizeSmall
+            }
+
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                text: Theme.tr("Source code: MIT. Application: GNU GPL 3.")
                 color: Theme.textSecondary
                 font.pixelSize: Theme.fontSizeSmall
             }
 
             Item { Layout.preferredHeight: Theme.spacingXL }
 
-            AppButton {
+            RowLayout {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.bottomMargin: Theme.spacingXL
-                text: Theme.tr("Close")
-                onClicked: aboutDialog.close()
+                spacing: Theme.spacingMedium
+
+                AppButton {
+                    variant: "outline"
+                    text: Theme.tr("Source code and licences")
+                    onClicked: Qt.openUrlExternally("https://github.com/SQTX/BookWorm#licence")
+                }
+                AppButton {
+                    text: Theme.tr("Close")
+                    onClicked: aboutDialog.close()
+                }
             }
         }
     }
