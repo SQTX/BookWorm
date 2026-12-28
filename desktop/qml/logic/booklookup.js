@@ -124,11 +124,19 @@ function openLibraryCover(isbn) {
 function edition(source, fields) {
     var e = Object.assign({ source: source, title: "", author: "", publisher: "", year: 0, pages: 0,
                             language: "", isbn: "", genre: "", coverUrl: "" }, fields);
-    e.title = shorten(e.title, MAX_TITLE, " ");
-    e.author = shorten(e.author, MAX_AUTHOR, ", ");
-    e.publisher = shorten(e.publisher, MAX_PUBLISHER, " ");
+    e.title = shorten(plain(e.title), MAX_TITLE, " ");
+    e.author = shorten(plain(e.author), MAX_AUTHOR, ", ");
+    e.publisher = shorten(plain(e.publisher), MAX_PUBLISHER, " ");
+    e.genre = plain(e.genre);
     e.language = e.language || languageByIsbn(e.isbn);
     return e;
+}
+
+// Without markup: anyone may edit a catalogue, and a Text renders what looks like HTML,
+// even fetching its pictures. Angle brackets that are no tag become look-alikes.
+function plain(text) {
+    return String(text).replace(/<\/?[a-z!][^<>]*>/gi, "")
+        .replace(/</g, "\u2039").replace(/>/g, "\u203A").trim();
 }
 
 // At most `max` characters, cut before a separator; then at a word; then anywhere.
@@ -160,13 +168,15 @@ function parse(source, body, isbn) {
 function read(source, body, isbn) {
     if ((body || "").trim() === "")
         return [];
-    if (source === "eisbn")
-        return parseOnix(body, isbn);
-
-    var data = JSON.parse(body);
-    if (!data || typeof data !== "object")
-        return null;
-    var list = source === "bn" ? parseBn(data, isbn) : parseOpenLibrary(data, isbn);
+    var list;
+    if (source === "eisbn") {
+        list = parseOnix(body, isbn);
+    } else {
+        var data = JSON.parse(body);
+        if (!data || typeof data !== "object")
+            return null;
+        list = source === "bn" ? parseBn(data, isbn) : parseOpenLibrary(data, isbn);
+    }
     return list && list.filter(function (e) { return e.title !== ""; });
 }
 

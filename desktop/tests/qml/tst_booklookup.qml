@@ -356,6 +356,36 @@ Item {
             compare(e.author, "Frank");
         }
 
+        // Text items render markup, and <img> would be fetched whenever the book is shown.
+        function test_markup_is_removed_data() { return [
+            { tag: "formatting", text: "<i>Dune</i>", plain: "Dune" },
+            { tag: "picture", text: "Dune <img src=\"https://example.com/p.png\">", plain: "Dune" },
+            { tag: "unclosed", text: "Dune <img src=x", plain: "Dune \u2039img src=x" },
+            { tag: "nested", text: "<<b>b>Dune", plain: "\u2039b\u203ADune" },
+            { tag: "comparison", text: "a < b > c", plain: "a \u2039 b \u203A c" }
+        ]; }
+        function test_markup_is_removed(data) {
+            var e = openLibraryBook("9780441172719", {
+                title: data.text, authors: [{ name: data.text }], publishers: [{ name: data.text }]
+            });
+            compare([e.title, e.author, e.publisher], [data.plain, data.plain, data.plain]);
+        }
+        function test_markup_is_removed_from_genre() {
+            var reply = JSON.stringify({ bibs: [{ genre: "<b>Powie\u015B\u0107</b>",
+                marc: { fields: [{ "245": { subfields: [{ a: "Solaris" }] } }] } }] });
+            compare(Lookup.parse("bn", reply, "")[0].genre, "Powie\u015B\u0107");
+        }
+        function test_markup_is_removed_from_onix() {
+            function titled(text) {
+                return onix("<Product><TitleDetail><TitleType>01</TitleType><TitleElement>"
+                            + "<TitleElementLevel>01</TitleElementLevel><TitleText>" + text + "</TitleText>"
+                            + "</TitleElement></TitleDetail></Product>");
+            }
+            compare(Lookup.parse("eisbn", titled("&lt;b&gt;Solaris&lt;/b&gt;"), "")[0].title, "Solaris");
+            // Nothing but markup is no title.
+            compare(Lookup.parse("eisbn", titled("&lt;img src=x&gt;"), ""), []);
+        }
+
         function test_order() {
             var list = [
                 { title: "a", language: "English", year: 2020 },
