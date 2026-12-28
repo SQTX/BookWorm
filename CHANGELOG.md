@@ -9,9 +9,9 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ---
 
-## Unreleased
+## v2.0.0 — 2026-12-28
 
-The library is one file now, and BookWorm no longer needs a PostgreSQL server.
+The library is one file now, and BookWorm no longer needs a PostgreSQL server (#83).
 
 ### Moving from version 1.9 or earlier
 
@@ -51,6 +51,8 @@ books added there are then only in its safety backup. What to do in each case is
 - Genres, series, authors and publishers are listed in the order of the interface
   language, as are books sorted by title or author.
 - What backup and restore report is now in Polish too.
+- **Confirmation windows look alike**: equal buttons in the chosen language, red for what
+  cannot be taken back. Return no longer confirms them.
 - `BOOKWORM_DB_NAME`, `_HOST`, `_PORT`, `_USER` and `_PASSWORD` no longer do anything, and
   `desktop/tools/build-qpsql-driver.sh` is gone.
 
@@ -66,6 +68,9 @@ books added there are then only in its safety backup. What to do in each case is
   could then save into a library restored meanwhile.
 - "Start Reading" in the Library and the names of automatic backups use today's date, not
   yesterday's, just after midnight.
+- A double click on a confirmation acts once. Deleting a book that way could leave Undo
+  with nothing to bring back.
+- The icons in the settings are at their full size.
 - The number of achievements earned was one too high.
 - The reminder to make a backup can appear right after the first book or a loaded backup,
   not only at the next start.
@@ -83,7 +88,8 @@ books added there are then only in its safety backup. What to do in each case is
   server's clock ahead, some never left this Mac.
 - **"Sign in again" after a restart**: a likely cause is gone. After a restart, a renewed
   sign-in was not stored, so the next start used one that the server no longer accepted.
-- Signing out while the sign-in was just being renewed no longer signs you back in.
+- Signing out while the sign-in was just being renewed no longer signs you back in, and
+  quitting at that moment waits until the new one is stored.
 - **Reading just after midnight counts for the new day.** Sessions, loans and challenges
   followed the day in UTC, which in Poland starts an hour or two later.
 - Covers you chose yourself are still sent to the server after a restore.
