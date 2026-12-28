@@ -16,6 +16,7 @@
 #include "database/databasemanager.h"
 #include "database/library.h"
 #include "fakekeychain.h"
+#include "sync/apiclient.h"
 #include "sync/firststart.h"
 #include "sync/syncmanager.h"
 #include "sync/syncrepository.h"
@@ -116,6 +117,17 @@ public:
     QList<Request> requests;
     int connections = 0;
 
+    /** The refresh tokens that this server was asked to revoke. */
+    QStringList revoked() const
+    {
+        QStringList out;
+        for (const Request &request : requests) {
+            if (request.line == "POST /v1/auth/logout")
+                out << QJsonDocument::fromJson(request.body)["refreshToken"].toString();
+        }
+        return out;
+    }
+
 private:
     void read(QTcpSocket *socket)
     {
@@ -173,6 +185,7 @@ const QByteArray PULL = "GET /v1/sync";
 const QByteArray LOGIN = "POST /v1/auth/login";
 const QByteArray REFRESH = "POST /v1/auth/refresh";
 const QByteArray COVERS = "POST /v1/covers";
+const QByteArray LOGOUT = "POST /v1/auth/logout";
 
 } // namespace
 
@@ -605,6 +618,206 @@ private slots:
         QCOMPARE(db().totalBooks(), 1);
         QVERIFY(!sync.busy());
         QCOMPARE(FakeKeychain::items.value(EMAIL + QStringLiteral(":refreshToken")), QStringLiteral("login"));
+    }
+
+    void a_rotation_of_an_ended_session_data()
+    {
+        QTest::addColumn<QString>("ended");
+        QTest::addColumn<int>("status");
+        for (const char *ended : { "signed out", "signed in again", "session adopted" }) {
+            for (int status : { 200, 401 })
+                QTest::addRow("%s, %d", ended, status) << QString::fromLatin1(ended) << status;
+        }
+    }
+
+    // Its reply belongs to nobody: not kept, revoked, and no reason to sign out.
+    void a_rotation_of_an_ended_session()
+    {
+        QFETCH(QString, ended);
+        QFETCH(int, status);
+        m_server->held = { REFRESH };
+        m_server->statuses[REFRESH] = status;
+        ApiClient api;
+        QSignalSpy expired(&api, &ApiClient::sessionExpired);
+        api.setBaseUrl(m_server->url());
+        api.adoptTokens(EMAIL, oldToken(), QStringLiteral("first"));
+        QList<bool> heard;
+        api.post(QStringLiteral("/v1/sync"), { { "books", QJsonArray() } },
+                 [&](const ApiClient::Response &res) { heard << res.ok; });
+        api.getBytes(QStringLiteral("/v1/covers/a"), [&](const QByteArray &bytes) { heard << !bytes.isEmpty(); });
+        QTRY_COMPARE(m_server->waiting.size(), 1);
+
+        const QString mine = EMAIL + QStringLiteral(":refreshToken");
+        QString now;
+        if (ended == QLatin1String("signed in again")) {
+            now = QStringLiteral("login");
+            api.logIn(EMAIL, QStringLiteral("made up"), nullptr);
+            QTRY_COMPARE(FakeKeychain::items.value(mine), now);
+        } else if (ended == QLatin1String("session adopted")) {
+            now = QStringLiteral("third");
+            FakeKeychain::items[mine] = now;
+            api.adoptTokens(EMAIL, goodToken(), now);
+        } else {
+            api.logOut();
+            QTRY_COMPARE(m_server->revoked(), QStringList("first"));
+        }
+        const QStringList before = m_server->revoked();
+        m_server->release();
+        settle();
+        QCOMPARE(heard, QList<bool>({ false, false }));
+        QCOMPARE(m_server->revoked(), status == 200 ? before + QStringList("second") : before);
+        QCOMPARE(FakeKeychain::items.value(mine), now);
+        QCOMPARE(api.hasSession(), !now.isEmpty());
+        QCOMPARE(expired.size(), 0);
+        // What waited was about the old session.
+        QVERIFY(!m_server->lines().contains(QString::fromLatin1(SYNC)));
+    }
+
+    // It neither waits for the old rotation nor shares its fate.
+    void a_new_session_rotates_for_itself()
+    {
+        m_server->held = { REFRESH };
+        ApiClient api;
+        api.setBaseUrl(m_server->url());
+        api.adoptTokens(EMAIL, oldToken(), QStringLiteral("first"));
+        api.post(QStringLiteral("/v1/sync"), {}, nullptr);
+        QTRY_COMPARE(m_server->waiting.size(), 1);
+        api.adoptTokens(EMAIL, oldToken(), QStringLiteral("third"));
+        bool ok = false;
+        api.post(QStringLiteral("/v1/sync"), {}, [&](const ApiClient::Response &res) { ok = res.ok; });
+        QTRY_COMPARE(m_server->waiting.size(), 2);
+        QVERIFY(m_server->requests.last().body.contains("third"));
+        QVERIFY(api.isRefreshing());
+        m_server->release();
+        QTRY_VERIFY(ok);
+        settle();
+        QVERIFY(!api.isRefreshing());
+        QCOMPARE(m_server->lines().count(QString::fromLatin1(SYNC)), 1);
+        QCOMPARE(m_server->revoked().size(), 1);
+        QCOMPARE(FakeKeychain::items.value(EMAIL + QStringLiteral(":refreshToken")), QStringLiteral("second"));
+    }
+
+    // The old server gets back what it issued, and nothing of the new one's.
+    void signing_out_during_a_rotation_data()
+    {
+        QTest::addColumn<bool>("elsewhere");
+        QTest::newRow("and staying out") << false;
+        QTest::newRow("and in at another server") << true;
+    }
+
+    void signing_out_during_a_rotation()
+    {
+        QFETCH(bool, elsewhere);
+        connected(oldToken());
+        m_server->held = { REFRESH };
+        Server other;
+        const QString otherToken = token(QDateTime::currentDateTimeUtc().addDays(3));
+        other.answers = { { PULL, syncAnswer() }, { SYNC, syncAnswer() },
+                          { LOGIN, json({ { "accessToken", otherToken }, { "refreshToken", "other" } }) } };
+        SyncManager sync;
+        hurry(sync);
+        sync.syncOnStart();
+        QTRY_COMPARE(m_server->waiting.size(), 1);
+        sync.disconnectFromServer();
+        if (elsewhere) {
+            sync.connectToServer(other.url(), EMAIL, QStringLiteral("made up"));
+            QTRY_COMPARE(other.lines().size(), 2);
+        }
+        settle();
+        QSignalSpy finished(&sync, &SyncManager::syncFinished);
+        m_server->release();
+        settle();
+        QCOMPARE(m_server->revoked(), QStringList({ "first", "second" }));
+        QVERIFY(!m_server->requests.last().head.toLower().contains("authorization"));
+        QVERIFY(!m_server->lines().contains(QString::fromLatin1(SYNC)));
+        QCOMPARE(finished.size(), 0);
+        QCOMPARE(sync.status(), elsewhere ? QStringLiteral("Connected") : QString());
+        QVERIFY(!sync.busy());
+        QCOMPARE(other.revoked(), QStringList());
+        if (elsewhere) {
+            QCOMPARE(FakeKeychain::items.value(EMAIL + QStringLiteral(":refreshToken")), QStringLiteral("other"));
+            sync.syncNow();
+            QTRY_COMPARE(finished.size(), 1);
+            QVERIFY(finished.first().at(0).toBool());
+            QVERIFY(other.requests.last().head.contains(otherToken.toLatin1()));
+        } else {
+            QVERIFY(FakeKeychain::items.isEmpty());
+        }
+    }
+
+    // Also the reply to an exchange: its cursor would outlive the session.
+    void signing_out_during_an_exchange()
+    {
+        connected();
+        SyncManager sync;
+        withSession(sync);
+        m_server->answers[SYNC] = syncAnswer({ remoteBook(QStringLiteral("Solaris")) });
+        m_server->held = { SYNC };
+        sync.syncNow();
+        QTRY_COMPARE(m_server->waiting.size(), 1);
+        sync.disconnectFromServer();
+        m_server->release();
+        settle();
+        QCOMPARE(db().totalBooks(), 0);
+        QCOMPARE(cursor(), QString());
+        QCOMPARE(sync.status(), QString());
+        QVERIFY(FakeKeychain::items.isEmpty());
+    }
+
+    void signing_out_before_the_keychain_answers_data()
+    {
+        QTest::addColumn<QString>("next");
+        QTest::newRow("and staying out") << QString();
+        QTest::newRow("and in again") << EMAIL;
+        QTest::newRow("and in as somebody else") << QStringLiteral("other@example.invalid");
+    }
+
+    void signing_out_before_the_keychain_answers()
+    {
+        QFETCH(QString, next);
+        connected();
+        const QString newToken = token(QDateTime::currentDateTimeUtc().addDays(3));
+        m_server->answers[LOGIN] = json({ { "accessToken", newToken }, { "refreshToken", "login" } });
+        FakeKeychain::held = true;
+        SyncManager sync;
+        hurry(sync);
+        QSignalSpy finished(&sync, &SyncManager::syncFinished);
+        sync.syncNow();
+        sync.syncNow();
+        sync.disconnectFromServer();
+        if (!next.isEmpty()) {
+            sync.connectToServer(m_server->url(), next, QStringLiteral("made up"));
+            QTRY_COMPARE(m_server->lines().size(), 2);
+            settle();
+        }
+        finished.clear();
+        FakeKeychain::release();
+        settle();
+        QCOMPARE(finished.size(), 2);   // Both who waited are told no.
+        QVERIFY(!finished.at(0).at(0).toBool() && !finished.at(1).at(0).toBool());
+        if (next.isEmpty()) {
+            QVERIFY(FakeKeychain::items.isEmpty());
+            QCOMPARE(m_server->connections, 0);
+            QCOMPARE(sync.status(), QString());
+            return;
+        }
+        QCOMPARE(FakeKeychain::items.size(), 2);
+        QCOMPARE(FakeKeychain::items.value(next + QStringLiteral(":refreshToken")), QStringLiteral("login"));
+        QCOMPARE(sync.status(), QStringLiteral("Connected"));
+        sync.syncNow();
+        QTRY_COMPARE(finished.size(), 3);
+        QVERIFY(m_server->requests.last().head.contains(newToken.toLatin1()));
+    }
+
+    // Sign-out while sync has not run yet: nothing was read, and all of it goes.
+    void signing_out_without_a_session_empties_the_keychain()
+    {
+        connected();
+        SyncManager sync;
+        sync.disconnectFromServer();
+        settle();
+        QVERIFY(FakeKeychain::items.isEmpty());
+        QCOMPARE(m_server->connections, 0);
     }
 
     void a_restore_pauses_and_puts_back_data()

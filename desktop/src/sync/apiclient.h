@@ -7,6 +7,7 @@
 #include <QString>
 
 #include <functional>
+#include <memory>
 #include <vector>
 
 /**
@@ -73,6 +74,14 @@ public:
     bool hasSession() const { return !m_refreshToken.isEmpty() || !m_accessToken.isEmpty(); }
     QString account() const { return m_email; }
 
+    /** Whose session it is, before its tokens are here: signing out then still
+     *  empties the Keychain. */
+    void setAccount(const QString &email) { m_email = email; }
+
+    /** Another number for every session: it changes when one is taken over, and
+     *  when it ends. What was started under the old number is about the old one. */
+    quint64 session() const { return m_session; }
+
     /**
      * True while a token rotation is in flight.
      *
@@ -80,7 +89,7 @@ public:
      * cost the user their session: the server has issued a new refresh token
      * and this process is about to exit without having stored it.
      */
-    bool isRefreshing() const { return m_refreshing; }
+    bool isRefreshing() const { return m_refreshWaiters != nullptr; }
 
     /**
      * Authenticated request.
@@ -168,6 +177,11 @@ private:
      */
     void withFreshToken(std::function<void(bool)> then);
 
+    /** From here on it is another session, or none. */
+    void beginSession();
+    /** Tell this server to revoke a token that is not kept. */
+    void revoke(const QString &server, const QString &refreshToken);
+
     void storeTokens(const QJsonObject &tokens);
     void clearTokens();
 
@@ -185,8 +199,10 @@ private:
     /** When the held access token stops being accepted, read from its own `exp`
      *  claim. Invalid when unknown, which falls back to the 401 path. */
     QDateTime m_accessExpiry;
-    bool m_refreshing = false;
+    quint64 m_session = 0;
     /** Requests of an earlier round than this one have been abandoned. */
     quint64 m_round = 0;
-    std::vector<std::function<void(bool)>> m_refreshWaiters;
+    using Waiters = std::vector<std::function<void(bool)>>;
+    /** Who waits for the rotation of this session; null while there is none. */
+    std::shared_ptr<Waiters> m_refreshWaiters;
 };

@@ -135,6 +135,7 @@ SyncManager::SyncManager(QObject *parent)
     // especially — waits until the interface exists.
     if (m_enabled && !m_email.isEmpty()) {
         m_api.setBaseUrl(m_serverUrl);
+        m_api.setAccount(m_email);
         setStatus(tr("Connected"));
     } else {
         setStatus(QString());
@@ -231,6 +232,8 @@ void SyncManager::connectToServer(const QString &url, const QString &email,
         return;
     }
 
+    // What is under way is about the server and the account of before.
+    m_api.abandonRequests();
     m_serverUrl = url;
     m_email = email;
     m_api.setBaseUrl(url);
@@ -418,17 +421,24 @@ void SyncManager::withSession(std::function<void(bool)> then)
     // here while a token rotation is being written — would stack panels on the
     // user. Nothing waits on it, and the result comes back by hopping to the
     // main thread, where the ApiClient lives.
-    BookWorm::Keychain::runSerial([this, email, then]() {
+    BookWorm::Keychain::runSerial([this, email, server = m_serverUrl, session = m_api.session(), then]() {
         const QString access = BookWorm::Keychain::retrieve(email, QStringLiteral("accessToken"));
         const QString refresh = BookWorm::Keychain::retrieve(email, QStringLiteral("refreshToken"));
 
-        QMetaObject::invokeMethod(this, [this, email, access, refresh, then]() {
-            m_api.adoptTokens(email, access, refresh);
+        QMetaObject::invokeMethod(this, [this, email, server, session, access, refresh, then]() {
             m_sessionReading = false;
-            m_sessionChecked = true;
 
-            const bool ok = m_api.hasSession();
-            if (!ok)
+            // A permission panel can take minutes. Signed out by now, or in
+            // elsewhere: these are the tokens of a session that has ended.
+            const bool current = m_enabled && email == m_email && server == m_serverUrl
+                                 && session == m_api.session();
+            if (current) {
+                m_api.adoptTokens(email, access, refresh);
+                m_sessionChecked = true;
+            }
+
+            const bool ok = current && m_api.hasSession();
+            if (current && !ok)
                 setStatus(tr("Sign in required"));
 
             then(ok);
@@ -673,6 +683,8 @@ void SyncManager::pushAndPull()
 
 void SyncManager::disconnectFromServer()
 {
+    // A late answer would bring books, and the cursor removed below.
+    m_api.abandonRequests();
     m_api.logOut();
 
     m_enabled = false;

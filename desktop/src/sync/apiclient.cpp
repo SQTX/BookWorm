@@ -88,6 +88,7 @@ void ApiClient::logIn(const QString &email, const QString &password, Callback do
     send("POST", QStringLiteral("/v1/auth/login"), credentials,
          [this, email, done](const Response &res) {
              if (res.ok) {
+                 beginSession();
                  m_email = email;
                  storeTokens(res.body);
              }
@@ -116,6 +117,7 @@ void ApiClient::logOut(Callback done)
 
 void ApiClient::adoptTokens(const QString &email, const QString &access, const QString &refresh)
 {
+    beginSession();
     m_email = email;
     m_accessToken = access;
     m_refreshToken = refresh;
@@ -269,9 +271,14 @@ void ApiClient::send(const QByteArray &verb, const QString &path,
     // allowRetry marks the authenticated calls. The three auth endpoints pass
     // false and must never come through here, or refreshing would recurse.
     if (allowRetry && tokenNeedsRefresh()) {
-        withFreshToken([this, verb, path, body, done, round = m_round](bool ok) {
+        withFreshToken([this, verb, path, body, done, round = m_round, session = m_session](bool ok) {
             if (round != m_round)
                 return;
+            // Not under another session, and not without one.
+            if (session != m_session) {
+                if (done) done(Response{false, 401, {}, tr("Sign in required"), false});
+                return;
+            }
             // A refresh that failed still lets the request go out — offline is
             // an ordinary state and the caller wants to hear about it as a
             // network error, not as a silence. allowRetry is false so a 401 is
@@ -314,7 +321,8 @@ void ApiClient::dispatch(const QByteArray &verb, const QString &path,
         : m_network.sendCustomRequest(request, verb, payload);
 
     QObject::connect(reply, &QNetworkReply::finished, this,
-                     [this, reply, verb, path, body, done, allowRetry, round = m_round]() {
+                     [this, reply, verb, path, body, done, allowRetry,
+                      round = m_round, session = m_session]() {
         reply->deleteLater();
 
         Response res;
@@ -338,7 +346,8 @@ void ApiClient::dispatch(const QByteArray &verb, const QString &path,
             return;
         }
 
-        if (res.httpStatus == 401 && allowRetry && round == m_round && !m_refreshToken.isEmpty()) {
+        if (res.httpStatus == 401 && allowRetry && round == m_round && session == m_session
+            && !m_refreshToken.isEmpty()) {
             // Prediction missed — a clock disagreement, or a token the server
             // retired early. A rotation already running collects this request
             // instead of starting a second one against the same token, which is
@@ -375,22 +384,34 @@ void ApiClient::dispatch(const QByteArray &verb, const QString &path,
 
 void ApiClient::withFreshToken(std::function<void(bool)> then)
 {
-    m_refreshWaiters.push_back(std::move(then));
-
-    // Already rotating: the waiter above will be run with the outcome. Starting
-    // a second rotation would present the token the first one is retiring, and
+    // Already rotating: the waiter will be run with the outcome. Starting a
+    // second rotation would present the token the first one is retiring, and
     // the server cannot tell that from a stolen copy.
-    if (m_refreshing)
+    if (m_refreshWaiters) {
+        m_refreshWaiters->push_back(std::move(then));
         return;
+    }
 
-    m_refreshing = true;
+    const auto waiters = std::make_shared<Waiters>();
+    waiters->push_back(std::move(then));
+    m_refreshWaiters = waiters;
 
     QJsonObject request;
     request["refreshToken"] = m_refreshToken;
 
     send("POST", QStringLiteral("/v1/auth/refresh"), request,
-         [this](const Response &res) {
-             m_refreshing = false;
+         [this, waiters, session = m_session, server = m_baseUrl](const Response &res) {
+             if (session != m_session) {
+                 // Signed out, or in again, while this was under way. Nobody
+                 // may use the new token, so the server is told to revoke it;
+                 // and a rejection says nothing about the session of now.
+                 if (res.ok)
+                     revoke(server, res.body.value("refreshToken").toString());
+                 for (const auto &waiter : *waiters)
+                     waiter(false);
+                 return;
+             }
+             m_refreshWaiters.reset();
 
              if (res.ok) {
                  storeTokens(res.body);
@@ -410,12 +431,31 @@ void ApiClient::withFreshToken(std::function<void(bool)> then)
              }
 
              const bool ok = res.ok;
-             auto waiters = std::move(m_refreshWaiters);
-             m_refreshWaiters.clear();
-             for (const auto &waiter : waiters)
+             for (const auto &waiter : *waiters)
                  waiter(ok);
          },
          /*allowRetry=*/false);
+}
+
+void ApiClient::beginSession()
+{
+    ++m_session;
+    m_refreshWaiters.reset();   // The rotation under way keeps its own.
+}
+
+void ApiClient::revoke(const QString &server, const QString &refreshToken)
+{
+    if (refreshToken.isEmpty())
+        return;
+
+    // Not through send(): by now that may speak to another server, with the
+    // access token of another session.
+    QNetworkRequest request{QUrl(server + QStringLiteral("/v1/auth/logout"))};
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    request.setTransferTimeout(REQUEST_TIMEOUT_MS);
+    QNetworkReply *reply = m_network.post(
+        request, QJsonDocument(QJsonObject{ { "refreshToken", refreshToken } }).toJson(QJsonDocument::Compact));
+    QObject::connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
 }
 
 void ApiClient::storeTokens(const QJsonObject &tokens)
@@ -461,6 +501,7 @@ void ApiClient::clearTokens()
 
 void ApiClient::forgetSession()
 {
+    beginSession();
     const QString email = m_email;
     clearTokens();
 
