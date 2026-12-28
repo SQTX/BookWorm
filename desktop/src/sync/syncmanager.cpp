@@ -422,8 +422,8 @@ void SyncManager::withSession(std::function<void(bool)> then)
         const QString access = BookWorm::Keychain::retrieve(email, QStringLiteral("accessToken"));
         const QString refresh = BookWorm::Keychain::retrieve(email, QStringLiteral("refreshToken"));
 
-        QMetaObject::invokeMethod(this, [this, access, refresh, then]() {
-            m_api.adoptTokens(access, refresh);
+        QMetaObject::invokeMethod(this, [this, email, access, refresh, then]() {
+            m_api.adoptTokens(email, access, refresh);
             m_sessionReading = false;
             m_sessionChecked = true;
 

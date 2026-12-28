@@ -57,8 +57,9 @@ public:
     /** Forget the tokens locally and tell the server to revoke the session. */
     void logOut(Callback done = nullptr);
 
-    /** Take tokens read elsewhere — the Keychain is read off the main thread. */
-    void adoptTokens(const QString &access, const QString &refresh);
+    /** Take tokens read elsewhere — the Keychain is read off the main thread.
+     *  @p email says where the ones that replace them are to be stored. */
+    void adoptTokens(const QString &email, const QString &access, const QString &refresh);
 
     /**
      * A session exists while a refresh token does.

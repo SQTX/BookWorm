@@ -114,8 +114,9 @@ void ApiClient::logOut(Callback done)
     send("POST", QStringLiteral("/v1/auth/logout"), body, done, /*allowRetry=*/false);
 }
 
-void ApiClient::adoptTokens(const QString &access, const QString &refresh)
+void ApiClient::adoptTokens(const QString &email, const QString &access, const QString &refresh)
 {
+    m_email = email;
     m_accessToken = access;
     m_refreshToken = refresh;
     // Read from the token rather than assumed. A session restored after a day

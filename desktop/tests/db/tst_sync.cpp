@@ -482,6 +482,28 @@ private slots:
         QTRY_COMPARE(cursor(), NEW_CURSOR);
         QCOMPARE(m_server->lines(), QStringList({ QString::fromLatin1(REFRESH), QString::fromLatin1(SYNC) }));
         QVERIFY(m_server->requests.last().head.contains(goodToken().left(20).toLatin1()));
+        QCOMPARE(FakeKeychain::items.value(EMAIL + QStringLiteral(":refreshToken")), QStringLiteral("second"));
+    }
+
+    // A session from the Keychain goes on there: the next launch reads it again.
+    void a_restored_session_is_kept_up_to_date()
+    {
+        connected(oldToken());
+        {
+            SyncManager sync;
+            withSession(sync);
+        }
+        QCOMPARE(FakeKeychain::items.value(EMAIL + QStringLiteral(":refreshToken")), QStringLiteral("second"));
+        QVERIFY(FakeKeychain::items.value(EMAIL + QStringLiteral(":accessToken")) != oldToken());
+
+        // And one that the server has refused does not come back.
+        FakeKeychain::items[EMAIL + QStringLiteral(":accessToken")] = oldToken();
+        m_server->statuses = { { REFRESH, 401 }, { SYNC, 401 } };
+        SyncManager sync;
+        QSignalSpy finished(&sync, &SyncManager::syncFinished);
+        sync.syncOnStart();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(FakeKeychain::items.isEmpty());
     }
 
     void a_refusal_during_a_pause_asks_for_nothing()
