@@ -120,7 +120,6 @@ var _pl = {
     "Last backup": "Ostatnia kopia",
     "No backup yet": "Brak kopii",
     "No backup for %1 days": "Brak kopii zapasowej od %1 dni",
-    "Not available in this build": "Niedostępne w tej wersji",
     "Could not create a temporary directory": "Nie udało się utworzyć katalogu tymczasowego",
     "Could not copy the library": "Nie udało się skopiować biblioteki",
     "Could not read cover paths": "Nie udało się odczytać ścieżek okładek",
@@ -144,8 +143,20 @@ var _pl = {
     "RESTORE": "ODTWÓRZ",
     "Restoring…": "Przywracanie…",
     "Restore failed": "Przywracanie nie powiodło się",
-    "Safety backup path": "Ścieżka kopii bezpieczeństwa",
-    "Copy": "Kopiuj",
+    "Your library was not changed.": "Twoja biblioteczka nie została zmieniona.",
+    "The file is not a readable ZIP archive": "Plik nie jest czytelnym archiwum ZIP",
+    "The archive could not be unpacked": "Nie udało się rozpakować archiwum",
+    "The archive is not a BookWorm backup": "Archiwum nie jest kopią zapasową BookWorm",
+    "There is no library in the archive": "W archiwum nie ma biblioteczki",
+    "There are two libraries in the archive": "W archiwum są dwie biblioteczki",
+    "The library in the archive is damaged": "Biblioteczka w archiwum jest uszkodzona",
+    "The library in the archive was saved by a newer version of BookWorm":
+        "Biblioteczkę w archiwum zapisała nowsza wersja BookWorm",
+    "Could not make a safety backup": "Nie udało się wykonać kopii bezpieczeństwa",
+    "Could not replace the library": "Nie udało się zastąpić biblioteczki",
+    "Restored %1": "Przywrócono: %1",
+    "%1 could not be restored": "nieprzywrócone: %1",
+    "Safety backup: %1": "Kopia bezpieczeństwa: %1",
     "Close": "Zamknij",
 
     "Reset All Data": "Resetuj dane",
@@ -761,6 +772,17 @@ function backupMessage(message, lang) {
         if (saved[2] !== undefined)
             text += ", " + translate("%1 missing", lang).arg(saved[2]);
         return text;
+    }
+    var restored = message.match(/^Restored (\d+) books(?:, (\d+) covers)?(?: \((\d+) covers could not be restored\))?(?:\. Safety backup saved to ([\s\S]*))?$/);
+    if (restored) {
+        var what = translate("Restored %1", lang).arg(books(Number(restored[1]), lang));
+        if (restored[2] !== undefined)
+            what += ", " + covers(Number(restored[2]), lang);
+        if (restored[3] !== undefined)
+            what += " (" + translate("%1 could not be restored", lang).arg(covers(Number(restored[3]), lang)) + ")";
+        if (restored[4] !== undefined)
+            what += ". " + translate("Safety backup: %1", lang).arg(restored[4]);
+        return what;
     }
     var about = message.match(/^(Could not write to|Could not copy the cover) ([\s\S]*)$/);
     if (about)

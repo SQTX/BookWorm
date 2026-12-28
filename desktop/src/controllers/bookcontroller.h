@@ -41,6 +41,9 @@ public:
     BookModel *abandonedModel() const;
 
     Q_INVOKABLE void loadBooks();
+    // Read the books again, for when the whole library was replaced. The book that
+    // undoDelete() would bring back belonged to the old one, so it is forgotten.
+    void reload();
     // Saves what the book form holds. Returns an empty string on success, otherwise a
     // translation key saying why not, which the form shows without closing. There is
     // no errorOccurred: the form has already told the user.

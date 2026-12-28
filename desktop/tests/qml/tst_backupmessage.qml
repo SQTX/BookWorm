@@ -40,6 +40,23 @@ TestCase {
         compare(said("en", "Could not copy the cover " + path), "Could not copy the cover " + path);
     }
 
+    function test_restored_data() {
+        var path = "/Users/sam/100% $& %1/before.zip";
+        return [
+            { tag: "plain", message: "Restored 5 books",
+              pl: "Przywrócono: 5 książek", en: "Restored 5 books" },
+            { tag: "with covers", message: "Restored 1 books, 2 covers",
+              pl: "Przywrócono: 1 książka, 2 okładki", en: "Restored 1 book, 2 covers" },
+            { tag: "everything", message: "Restored 22 books, 1 covers (3 covers could not be restored). Safety backup saved to " + path,
+              pl: "Przywrócono: 22 książki, 1 okładka (nieprzywrócone: 3 okładki). Kopia bezpieczeństwa: " + path,
+              en: "Restored 22 books, 1 cover (3 covers could not be restored). Safety backup: " + path }
+        ];
+    }
+    function test_restored(d) {
+        compare(said("pl", d.message), d.pl);
+        compare(said("en", d.message), d.en);
+    }
+
     function test_other_messages_are_translated_whole() {
         compare(said("pl", "Could not copy the library"), "Nie udało się skopiować biblioteki");
         compare(said("en", "Could not copy the library"), "Could not copy the library");

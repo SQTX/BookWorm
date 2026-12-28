@@ -2,28 +2,36 @@
 
 #include "../database/databasemanager.h"
 #include "../database/library.h"
+#include "../database/transaction.h"
+#include "dumpimporter.h"
 
 #include <filesystem>
 #include <system_error>
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QScopeGuard>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUrl>
+#include <QUuid>
 
 namespace Library = BookWorm::Library;
 
 namespace {
-const QString UNAVAILABLE = QStringLiteral("Not available in this build");
 const QString LIBRARY_ENTRY = QStringLiteral("library.sqlite");
+const QString DUMP_ENTRY = QStringLiteral("database.sql");
 const QString MANIFEST_ENTRY = QStringLiteral("manifest.json");
 
 // Runs a tool to its end. `output` gets what it printed, `error` why it failed.
@@ -126,6 +134,98 @@ QString checkArchive(const QString &archive, int expectedCovers, const QString &
         return error;
 
     return checkCopy(directory + QLatin1Char('/') + LIBRARY_ENTRY, live);
+}
+
+// A connection of its own to a file in a temporary directory, gone with the
+// object. Never for the live library: closing it would drop that one's locks.
+struct Connection
+{
+    const QString name = QUuid::createUuid().toString();
+    QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+
+    Connection() = default;
+    Connection(const Connection &) = delete;
+    Connection &operator=(const Connection &) = delete;
+    ~Connection()
+    {
+        db.close();
+        db = QSqlDatabase();
+        QSqlDatabase::removeDatabase(name);
+    }
+};
+
+// The message for the user goes to `error`, the detail to the log.
+bool refuse(QString *error, const QString &message, const QString &detail = QString())
+{
+    qWarning().noquote() << "Restore:" << (detail.isEmpty() ? message : detail);
+    *error = message;
+    return false;
+}
+
+const QString DAMAGED = QStringLiteral("The library in the archive is damaged");
+const QString NEWER =
+    QStringLiteral("The library in the archive was saved by a newer version of BookWorm");
+
+QString localPath(const QString &path)
+{
+    return path.startsWith(QStringLiteral("file://")) ? QUrl(path).toLocalFile() : path;
+}
+
+QStringList columnsOf(const QSqlDatabase &db, const QString &table)
+{
+    QStringList columns;
+    QSqlQuery q(db);
+    if (!q.exec(QStringLiteral("PRAGMA main.table_info(%1)").arg(table)))
+        return {};
+    while (q.next())
+        columns << q.value(1).toString();
+    return columns;
+}
+
+// What is wrong with a library file nobody has opened yet; empty when nothing is.
+// Library::open() alone would make a new library out of an empty file.
+QString checkUnpacked(const QString &path, bool *newer)
+{
+    Connection file;
+    file.db.setDatabaseName(path);
+    if (!file.db.open())
+        return file.db.lastError().text();
+    QSqlQuery q(file.db);
+    if (!q.exec(QStringLiteral("PRAGMA user_version")) || !q.next())
+        return QStringLiteral("no version: ") + q.lastError().text();
+    const int version = q.value(0).toInt();
+    *newer = version > Library::SCHEMA_VERSION;
+    if (*newer || version < 1)
+        return QStringLiteral("a library of version %1").arg(version);
+    if (!q.exec(QStringLiteral("PRAGMA integrity_check")) || !q.next())
+        return QStringLiteral("integrity check did not run: ") + q.lastError().text();
+    if (q.value(0).toString() != QStringLiteral("ok"))
+        return QStringLiteral("integrity check failed: ") + q.value(0).toString();
+    return QString();
+}
+
+// Why a library of the current schema cannot take the live one's place.
+QString checkBuilt(const QSqlDatabase &built, const QSqlDatabase &live)
+{
+    for (const QString &table : Library::TABLES) {
+        const QStringList present = columnsOf(built, table);
+        for (const QString &column : columnsOf(live, table)) {
+            if (!present.contains(column))
+                return QStringLiteral("%1.%2 is not there").arg(table, column);
+        }
+    }
+    QSqlQuery q(built);
+    if (!q.exec(QStringLiteral("PRAGMA foreign_key_check")))
+        return QStringLiteral("foreign key check did not run: ") + q.lastError().text();
+    if (q.next())
+        return QStringLiteral("a row of %1 belongs to nothing").arg(q.value(0).toString());
+    return QString();
+}
+
+// The covers in an unpacked archive, by the names copyCovers() gives them.
+QFileInfoList coverFiles(const QString &unpackedDir)
+{
+    return QDir(unpackedDir + QStringLiteral("/covers")).entryInfoList(QDir::Files, QDir::Name);
 }
 
 } // namespace
@@ -245,9 +345,7 @@ bool BackupManager::writeManifest(const QString &path, const QVariantList &cover
 
 bool BackupManager::backupTo(const QString &filePath)
 {
-    QString destination = filePath;
-    if (destination.startsWith(QStringLiteral("file://")))
-        destination = QUrl(destination).toLocalFile();
+    const QString destination = localPath(filePath);
 
     // The message is for the user, the detail for the log.
     const auto failed = [this](const QString &message, const QString &detail = QString()) {
@@ -338,72 +436,299 @@ bool BackupManager::backupTo(const QString &filePath)
     return true;
 }
 
-QVariantMap BackupManager::inspectArchive(const QString &)
+QVariantMap BackupManager::inspectArchive(const QString &filePath)
 {
-    return { { "valid", false }, { "error", UNAVAILABLE }, { "bookCount", 0 }, { "hasCovers", false } };
+    QVariantMap result = { { "valid", false }, { "error", QString() }, { "bookCount", 0 },
+                           { "hasCovers", false } };
+    QTemporaryDir temp;
+    const QString built = temp.filePath(QStringLiteral("built.sqlite"));
+    QString error;
+    if (!unpack(localPath(filePath), temp.path(), &error)
+        || !buildLibrary(temp.filePath(QStringLiteral("content")), built, &error)) {
+        result["error"] = error;
+        return result;
+    }
+
+    Connection library;
+    library.db.setDatabaseName(built);
+    result["valid"]     = library.db.open();
+    result["bookCount"] = int(rowCount(library.db, QStringLiteral("books")));
+    result["hasCovers"] = !coverFiles(temp.filePath(QStringLiteral("content"))).isEmpty();
+    return result;
 }
 
-bool BackupManager::restoreFrom(const QString &)
+bool BackupManager::restoreFrom(const QString &filePath, bool withSafetyBackup)
 {
-    emit restoreFinished(false, UNAVAILABLE);
-    return false;
+    QString message;
+    const bool ok = restore(localPath(filePath), withSafetyBackup, &message);
+    if (ok)
+        emit libraryReplaced();
+    emit restoreFinished(ok, message);
+    return ok;
 }
 
-// Archived covers are named "<bookId>.<ext>" by copyCovers() in backupTo(), so the
-// book id can be recovered from the file name alone without reading the manifest.
-void BackupManager::restoreCoversFromArchive(const QString &unpackedDir, int *restored, int *failed)
+bool BackupManager::restore(const QString &filePath, bool withSafetyBackup, QString *message)
+{
+    // 1. The whole library from the archive, in a temporary file. Anything wrong
+    // with the archive shows here, before the live library is involved.
+    QTemporaryDir temp;
+    const QString content = temp.filePath(QStringLiteral("content"));
+    const QString built = temp.filePath(QStringLiteral("built.sqlite"));
+    if (!unpack(filePath, temp.path(), message) || !buildLibrary(content, built, message))
+        return false;
+
+    // 2. The way back. Milliseconds, so that two restores never share a name.
+    QString safetyPath;
+    if (withSafetyBackup) {
+        safetyPath = safetyBackupDir() + QStringLiteral("/before-restore-%1.zip")
+            .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz")));
+        if (!backupTo(safetyPath))
+            return refuse(message, QStringLiteral("Could not make a safety backup"));
+    }
+
+    // 3. The library, in one transaction.
+    if (!replaceContents(built, message))
+        return false;
+
+    // 4. The covers. From here on it can no longer fail.
+    int covers = 0;
+    int failedCovers = 0;
+    restoreCovers(content, &covers, &failedCovers);
+
+    *message = QStringLiteral("Restored %1 books")
+                   .arg(rowCount(DatabaseManager::instance().database(), QStringLiteral("books")));
+    if (covers > 0)
+        *message += QStringLiteral(", %1 covers").arg(covers);
+    if (failedCovers > 0)
+        *message += QStringLiteral(" (%1 covers could not be restored)").arg(failedCovers);
+    if (withSafetyBackup)
+        *message += QStringLiteral(". Safety backup saved to ") + safetyPath;
+    return true;
+}
+
+// Unpacks what a restore needs into <directory>/content. The archive may come from
+// anywhere, so nothing in it may lead out of there.
+bool BackupManager::unpack(const QString &archive, const QString &directory, QString *error)
+{
+    const QString content = directory + QStringLiteral("/content");
+    // unzip would take a name such as "library [1].zip" for a pattern, and could
+    // open another file. This name has nothing to interpret.
+    const QString zip = directory + QStringLiteral("/archive.zip");
+    if (directory.isEmpty() || !QDir().mkpath(content)
+        || !QFile::link(QFileInfo(archive).absoluteFilePath(), zip))
+        return refuse(error, QStringLiteral("Could not create a temporary directory"));
+
+    const QString unzip = QStringLiteral("/usr/bin/unzip");
+    QString why;
+    QByteArray listing;
+    if (!run(unzip, { QStringLiteral("-Z1"), zip }, directory, &why, &listing))
+        return refuse(error, QStringLiteral("The file is not a readable ZIP archive"), why);
+
+    const QString foreign = QStringLiteral("The archive is not a BookWorm backup");
+    QStringList wanted;
+    const QStringList names = QString::fromUtf8(listing).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (const QString &name : names) {
+        // unzip leaves such parts out by itself. No backup has them, though.
+        const QString path = QString(name).replace(QLatin1Char('\\'), QLatin1Char('/'));
+        if (path.startsWith(QLatin1Char('/'))
+            || path.split(QLatin1Char('/')).contains(QStringLiteral("..")))
+            return refuse(error, foreign, QStringLiteral("the archive has an entry that leads out of it"));
+        const QString pattern = name.startsWith(QStringLiteral("covers/")) && !name.endsWith(QLatin1Char('/'))
+            ? QStringLiteral("covers/*") : name;
+        if ((pattern == LIBRARY_ENTRY || pattern == DUMP_ENTRY || pattern == QStringLiteral("covers/*"))
+            && !wanted.contains(pattern))
+            wanted << pattern;
+    }
+    // Without a name unzip would unpack everything.
+    if (wanted.isEmpty())
+        return refuse(error, QStringLiteral("There is no library in the archive"));
+
+    if (!run(unzip, QStringList{ QStringLiteral("-q"), QStringLiteral("-o"), zip } + wanted
+                        + QStringList{ QStringLiteral("-d"), content }, directory, &why))
+        return refuse(error, QStringLiteral("The archive could not be unpacked"), why);
+
+    // Reading through a link would read a file from outside the archive.
+    QDirIterator it(content, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        if (it.nextFileInfo().isSymLink())
+            return refuse(error, foreign, QStringLiteral("the archive has a link in it"));
+    }
+    return true;
+}
+
+bool BackupManager::buildLibrary(const QString &unpackedDir, const QString &outPath, QString *error)
+{
+    const QString file = unpackedDir + QLatin1Char('/') + LIBRARY_ENTRY;
+    const QString dump = unpackedDir + QLatin1Char('/') + DUMP_ENTRY;
+    const bool hasFile = QFileInfo(file).isFile();
+    const bool hasDump = QFileInfo(dump).isFile();
+    if (!hasFile && !hasDump)
+        return refuse(error, QStringLiteral("There is no library in the archive"));
+    // Which one is meant cannot be told.
+    if (hasFile && hasDump)
+        return refuse(error, QStringLiteral("There are two libraries in the archive"));
+
+    if (hasFile) {
+        if (!QFile::copy(file, outPath)
+            || !QFile::setPermissions(outPath, QFile::ReadOwner | QFile::WriteOwner))
+            return refuse(error, QStringLiteral("The archive could not be unpacked"),
+                          QStringLiteral("cannot copy ") + file);
+        bool newer = false;
+        const QString wrong = checkUnpacked(outPath, &newer);
+        if (!wrong.isEmpty())
+            return refuse(error, newer ? NEWER : DAMAGED, wrong);
+    }
+
+    Connection built;
+    QString why;
+    const Library::OpenResult opened = Library::open(built.db, outPath, &why);
+    if (opened != Library::OpenResult::Ok)
+        return refuse(error, opened == Library::OpenResult::TooNew ? NEWER : DAMAGED, why);
+    if (hasDump && !DumpImporter::import(dump, built.db, &why))
+        return refuse(error, DAMAGED, why);
+    why = checkBuilt(built.db, DatabaseManager::instance().database());
+    return why.isEmpty() || refuse(error, DAMAGED, why);
+}
+
+bool BackupManager::replaceContents(const QString &builtPath, QString *error)
+{
+    const QString message = QStringLiteral("Could not replace the library");
+    const QSqlDatabase db = DatabaseManager::instance().database();
+
+    // Through the one connection there is. Inside a transaction the file could not
+    // be detached again.
+    {
+        QSqlQuery q(db);
+        if (!q.exec(QStringLiteral("BEGIN")) || !q.exec(QStringLiteral("COMMIT")))
+            return refuse(error, message, q.lastError().text());
+        q.prepare(QStringLiteral("ATTACH DATABASE ? AS restored"));
+        q.addBindValue(builtPath);
+        if (!q.exec())
+            return refuse(error, message, q.lastError().text());
+    }
+    // Declared before the transaction, so it runs after that has ended.
+    const auto detach = qScopeGuard([&db] {
+        QSqlQuery q(db);
+        if (!q.exec(QStringLiteral("DETACH DATABASE restored")))
+            qWarning() << "Restore: cannot detach:" << q.lastError().text();
+    });
+
+    // Nor could it with a query unfinished somewhere. VACUUM refuses to run beside
+    // one, and to the temporary file it does no harm.
+    {
+        QSqlQuery q(db);
+        if (!q.exec(QStringLiteral("VACUUM restored")))
+            return refuse(error, message, q.lastError().text());
+    }
+
+    BookWorm::Transaction transaction(db);
+    if (!transaction)
+        return refuse(error, message);
+
+    QStringList statements;
+    for (const QString &table : Library::TABLES)
+        statements.prepend(QStringLiteral("DELETE FROM main.") + table);
+    for (const QString &table : Library::TABLES) {
+        const QString columns = columnsOf(db, table).join(QStringLiteral(", "));
+        statements << QStringLiteral("INSERT INTO main.%1 (%2) SELECT %2 FROM restored.%1 ORDER BY rowid")
+                          .arg(table, columns);
+    }
+    for (const QString &sql : std::as_const(statements)) {
+        QSqlQuery q(db);
+        if (!q.exec(sql))
+            return refuse(error, message, sql.section(QLatin1Char(' '), 0, 2) + QStringLiteral(": ")
+                                              + q.lastError().text());
+    }
+    return transaction.commit() || refuse(error, message);
+}
+
+void BackupManager::restoreCovers(const QString &unpackedDir, int *restored, int *failed)
 {
     *restored = 0;
     *failed = 0;
+    const QFileInfoList files = coverFiles(unpackedDir);
+    if (files.isEmpty())
+        return;
 
-    const QString coversSrcDir = unpackedDir + QStringLiteral("/covers");
-    QDir srcDir(coversSrcDir);
-    if (!srcDir.exists())
-        return; // Archive had no covers section; that is not a failure.
-
-    const QString coversDestDir =
-        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+    const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
         + QStringLiteral("/covers");
-    if (!QDir().mkpath(coversDestDir)) {
-        qWarning() << "restoreCoversFromArchive could not create" << coversDestDir;
-        *failed = srcDir.entryList(QDir::Files).size();
+    if (!QDir().mkpath(directory)) {
+        qWarning() << "Restore: cannot create" << directory;
+        *failed = int(files.size());
         return;
     }
 
-    const QSqlDatabase db = DatabaseManager::instance().database();
-    const QStringList entries = srcDir.entryList(QDir::Files, QDir::Name);
-
-    for (const QString &fileName : entries) {
-        const int dot = fileName.lastIndexOf(QLatin1Char('.'));
-        const QString stem = dot >= 0 ? fileName.left(dot) : fileName;
-
-        bool ok = false;
-        const int bookId = stem.toInt(&ok);
-        if (!ok) {
-            qWarning() << "restoreCoversFromArchive: unexpected file name" << fileName;
-            ++(*failed);
+    // The files first. Their names have the contents in them, so a cover that is
+    // already there is never written over, and the window shows no stale picture.
+    QList<QPair<int, QString>> copied;
+    for (const QFileInfo &info : files) {
+        // copyCovers() leaves out the extension of a file that has none.
+        static const QRegularExpression form(QStringLiteral("\\A([1-9]\\d*)(\\.[^.]+)?\\z"));
+        const QRegularExpressionMatch match = form.match(info.fileName());
+        bool isId = false;
+        const int bookId = match.captured(1).toInt(&isId);
+        QFile source(info.filePath());
+        if (!isId || !source.open(QIODevice::ReadOnly)) {
+            qWarning() << "Restore: cannot use the cover" << info.fileName();
             continue;
         }
-
-        const QString destPath = coversDestDir + QLatin1Char('/') + fileName;
-        QFile::remove(destPath); // Overwrite anything left behind by a previous restore.
-        if (!QFile::copy(coversSrcDir + QLatin1Char('/') + fileName, destPath)) {
-            qWarning() << "restoreCoversFromArchive could not copy" << fileName;
-            ++(*failed);
-            continue;
+        const QByteArray bytes = source.readAll();
+        const QString hash = QString::fromLatin1(
+            QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex().left(16));
+        const QString path = QStringLiteral("%1/%2-%3%4")
+                                 .arg(directory, QString::number(bookId), hash, match.captured(2));
+        QFile present(path);
+        if (!present.open(QIODevice::ReadOnly) || present.readAll() != bytes) {
+            // In one step, so that half a picture never carries the name.
+            QSaveFile target(path);
+            if (source.error() != QFile::NoError || !target.open(QIODevice::WriteOnly)
+                || target.write(bytes) != bytes.size() || !target.commit()) {
+                qWarning().noquote() << "Restore: cannot copy the cover" << info.fileName() << "-"
+                                     << (source.error() ? source.errorString() : target.errorString());
+                continue;
+            }
         }
-
-        QSqlQuery q(db);
-        q.prepare(QStringLiteral("UPDATE books SET cover_image_path = :path WHERE id = :id"));
-        q.bindValue(QStringLiteral(":path"), destPath);
-        q.bindValue(QStringLiteral(":id"), bookId);
-        if (!q.exec()) {
-            qWarning() << "restoreCoversFromArchive UPDATE failed for book" << bookId
-                       << ":" << q.lastError().text();
-            ++(*failed);
-            continue;
-        }
-
-        ++(*restored);
+        copied.append({ bookId, path });
     }
+
+    // Then the books, whose times stay as they are: the library is shown in the
+    // order of updated_at. A trigger has moved it, so it is put back.
+    const QSqlDatabase db = DatabaseManager::instance().database();
+    BookWorm::Transaction transaction(db);
+    int pointed = 0;
+    bool ok = bool(transaction);
+    for (const auto &[bookId, path] : std::as_const(copied)) {
+        if (!ok)
+            break;
+        QSqlQuery q(db);
+        q.prepare(QStringLiteral("SELECT updated_at FROM books WHERE id = ?"));
+        q.addBindValue(bookId);
+        ok = q.exec();
+        if (!ok || !q.next())
+            continue;
+        const QString updatedAt = q.value(0).toString();
+        q.finish();
+
+        q.prepare(QStringLiteral("UPDATE books SET cover_image_path = ? WHERE id = ?"));
+        q.addBindValue(path);
+        q.addBindValue(bookId);
+        if (!q.exec()) {
+            qWarning() << "Restore: cover of book" << bookId << ":" << q.lastError().text();
+            ok = BookWorm::isRefusal(q.lastError());
+            continue;
+        }
+        q.prepare(QStringLiteral("UPDATE books SET updated_at = ? WHERE id = ?"));
+        q.addBindValue(updatedAt);
+        q.addBindValue(bookId);
+        ok = q.exec();
+        if (ok)
+            ++pointed;
+    }
+    if (!ok || !transaction.commit()) {
+        qWarning() << "Restore: the books could not be pointed at their covers";
+        pointed = 0;
+    }
+    *restored = pointed;
+    *failed = int(files.size()) - pointed;
 }

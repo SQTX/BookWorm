@@ -1227,7 +1227,7 @@ ApplicationWindow {
         onAccepted: {
             var info = backupManager.inspectArchive(selectedFile);
             if (!info.valid) {
-                csvToast.show(Theme.tr(info.error));
+                csvToast.show(Theme.backupMessage(info.error), 5000);
                 return;
             }
             restoreConfirmDialog.archivePath = selectedFile;
@@ -1361,6 +1361,10 @@ ApplicationWindow {
                     onClicked: {
                         var path = restoreConfirmDialog.archivePath;
                         restoreConfirmDialog.close();
+                        // Text still being typed belongs to the present library, and
+                        // to its safety backup.
+                        if (!root.mayLeavePage())
+                            return;
                         // Show the overlay, then yield to the event loop before making
                         // the blocking restoreFrom() call — setting visible: true and
                         // calling restoreFrom() on the same line would never paint,
@@ -1428,11 +1432,8 @@ ApplicationWindow {
     }
 
     // ── Restore failure dialog ──
-    // Failure messages here (especially the SAFETY BACKUP one) are the user's only
-    // path back to their data if the load fails after the schema has already been
-    // dropped. A toast fades in ~2.5s and clips multi-line text — this dialog stays
-    // open until dismissed, wraps text, and exposes the safety backup path (when the
-    // message carries one) in a selectable, copyable field.
+    // Not a toast: it stays until it is dismissed, because somebody who has just
+    // asked for a restore has to know that they still have the old library.
     Dialog {
         id: restoreFailureDialog
         title: ""
@@ -1444,19 +1445,6 @@ ApplicationWindow {
         padding: 0
 
         property string message: ""
-        // Recognizes every path-bearing failure message restoreFrom() emits:
-        // "SAFETY BACKUP: <path>", "(safety backup: <path>)", "(attempted: <path>)".
-        // Messages with no recoverable path leave this empty
-        // and the copy field below simply does not appear.
-        readonly property string safetyPath: {
-            var m = message.match(/SAFETY BACKUP:\s*(.+?)(?:\n|$)/);
-            if (m) return m[1].trim();
-            m = message.match(/\(safety backup:\s*(.+?)\)/);
-            if (m) return m[1].trim();
-            m = message.match(/\(attempted:\s*(.+?)\)/);
-            if (m) return m[1].trim();
-            return "";
-        }
 
         Material.theme: Theme.isDark ? Material.Dark : Material.Light
         Material.accent: Theme.primary
@@ -1497,49 +1485,11 @@ ApplicationWindow {
                     Text {
                         id: failureMessageText
                         width: parent.width
-                        text: Theme.tr(restoreFailureDialog.message)
+                        text: Theme.backupMessage(restoreFailureDialog.message)
+                              + "\n\n" + Theme.tr("Your library was not changed.")
                         color: Theme.textOnSurface
                         font.pixelSize: Theme.fontSizeMedium
                         wrapMode: Text.WordWrap
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.spacingMedium
-                    spacing: Theme.spacingSmall
-                    visible: restoreFailureDialog.safetyPath !== ""
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: Theme.tr("Safety backup path")
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontSizeSmall
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Theme.spacingSmall
-
-                        TextField {
-                            id: safetyPathField
-                            Layout.fillWidth: true
-                            readOnly: true
-                            selectByMouse: true
-                            text: restoreFailureDialog.safetyPath
-                            font.pixelSize: Theme.fontSizeSmall
-                            Material.accent: Theme.primary
-                        }
-
-                        Button {
-                            text: Theme.tr("Copy")
-                            flat: true
-                            onClicked: {
-                                safetyPathField.selectAll();
-                                safetyPathField.copy();
-                                safetyPathField.deselect();
-                            }
-                        }
                     }
                 }
             }
@@ -1566,16 +1516,18 @@ ApplicationWindow {
     Connections {
         target: backupManager
         function onBackupFinished(ok, message) {
-            csvToast.show(Theme.backupMessage(message));
+            csvToast.show(Theme.backupMessage(message), ok ? undefined : 5000);
             if (ok)
                 root.backupLastRun = new Date().toISOString();
         }
         function onRestoreFinished(ok, message) {
             restoreOverlay.visible = false;
             if (ok) {
-                csvToast.show(message);
-                bookController.loadBooks();
-                statsProvider.refresh();
+                csvToast.show(Theme.backupMessage(message), 5000);
+                undoHideTimer.stop();
+                undoToast.opacity = 0;
+                // A page still open shows the old library.
+                root.showPage(0, bookListComponent);
             } else {
                 restoreFailureDialog.message = message;
                 restoreFailureDialog.open();

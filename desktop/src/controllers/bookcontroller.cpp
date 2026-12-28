@@ -57,6 +57,12 @@ void BookController::loadBooks()
     applyFilters();
 }
 
+void BookController::reload()
+{
+    m_lastDeleted = DeletedSnapshot{};
+    loadBooks();
+}
+
 // The database counts whole characters, QString counts UTF-16 units.
 static bool isLonger(const QString &text, int limit)
 {
