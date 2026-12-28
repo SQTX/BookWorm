@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(BookWorm VERSION 2.0.0 LANGUAGES CXX)
+project(BookWorm VERSION 2.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,6 +24,13 @@ qt_standard_project_setup(REQUIRES 6.5)
 # Set by tools/package-app.sh. A packaged bundle carries its own Qt and must not
 # look for plugins outside itself; see BookWorm::Config::PACKAGED.
 option(BOOKWORM_PACKAGED "Build for a self-contained application bundle" OFF)
+
+# Set by tools/package-app.sh --public. The achievement sound stays out of what is
+# handed to others until its origin is known; the notification is then silent.
+option(BOOKWORM_PUBLIC "Build for handing to others" OFF)
+if(NOT BOOKWORM_PUBLIC)
+    set(ACHIEVEMENT_SOUND src/sound/achievement-unlocked.mp3)
+endif()
 
 # Theme singleton
 set_source_files_properties(qml/theme/Theme.qml
@@ -192,7 +199,7 @@ qt_add_qml_module(BookWorm
         src/img/achievements/read_500.png
         src/img/achievements/read_1000.png
         src/img/achievements/read_10000.png
-        src/sound/achievement-unlocked.mp3
+        ${ACHIEVEMENT_SOUND}
 )
 
 # Include directories so QML type registration can find headers

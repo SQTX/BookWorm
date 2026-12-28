@@ -9,6 +9,21 @@ Kept from v1.5.0 onward; earlier releases are described in their
 
 ---
 
+## v2.1.0-beta.1 — unreleased
+
+The first version with a ready download, for anybody with a recent Mac.
+
+- The DMG needs no Homebrew and no Qt. It carries instructions in Polish and English,
+  the licences of all libraries inside and the addresses of their source.
+- The packaged application is distributed under the GNU GPL, version 3, because it
+  contains Qt Charts. The source code stays under the MIT licence. The About window
+  says so and leads to the source.
+- `package-app.sh --public` makes the DMG. It signs without a personal certificate, and
+  `check-bundle.sh --public` stops it when personal data is found inside.
+
+Known limits: Apple silicon only; a recent macOS; not notarised, so the first start
+needs **Open Anyway** in System Settings; the achievement notification is silent.
+
 ## v2.0.0 — 2026-12-28
 
 The library is one file now, and BookWorm no longer needs a PostgreSQL server (#83).

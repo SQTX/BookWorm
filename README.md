@@ -27,7 +27,15 @@ the network only when you look a book up in an open catalogue.
 
 **Keywords:** *book tracker, reading list, Qt6, QML, SQLite, desktop app, self-hosted sync, iOS*.
 
-## Install — pick one
+## Download
+
+A test version for Macs with Apple silicon is on the
+[releases page](https://github.com/SQTX/BookWorm/releases). It needs no Homebrew, no
+Qt and no account. Each release says which macOS it needs. Apple has not checked this
+version, so macOS blocks it the first time:
+[how to open it](docs/INSTALL-DESKTOP.md#opening-a-downloaded-version).
+
+## Build it yourself — pick one
 
 | | **Desktop only** | **Full environment** |
 | --- | --- | --- |
@@ -212,4 +220,16 @@ BookWorm/
 
 **Jakub SQTX Sitarczyk**
 
-Copyright &copy; 2024–2026. All rights reserved.
+Copyright &copy; 2023–2026 SQTX.
+
+## Licence
+
+The source code is under the [MIT licence](LICENSE). The packaged application also
+contains Qt Charts, which is under the GNU General Public License, version 3, so the
+application as a whole is distributed [under that licence](desktop/licenses/GPL-3.0.txt).
+
+Every download carries the licences of all libraries inside it and the addresses of
+their source: in the folder `Licences` of the DMG, and in
+`BookWorm.app/Contents/Resources/licenses`. Icons are from
+[Font Awesome Free](https://fontawesome.com) (CC BY 4.0), some of them changed. The
+achievement artwork was made with OpenAI's image generator.

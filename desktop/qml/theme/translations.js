@@ -615,7 +615,9 @@ var _pl = {
 
     // ── About dialog ──
     "Version": "Wersja",
-    "All rights reserved.": "Wszystkie prawa zastrzeżone.",
+    "Free software, without any warranty.": "Wolne oprogramowanie, bez żadnej gwarancji.",
+    "Source code: MIT. Application: GNU GPL 3.": "Kod źródłowy: MIT. Aplikacja: GNU GPL 3.",
+    "Source code and licences": "Kod źródłowy i licencje",
 
     // ── Lending ──
     "Lending": "Wypożyczenia",

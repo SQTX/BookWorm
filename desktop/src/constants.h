@@ -5,7 +5,7 @@
 
 namespace BookWorm::Config {
     inline constexpr auto APP_NAME    = "BookWorm";
-    inline constexpr auto APP_VERSION = "2.0.0";
+    inline constexpr auto APP_VERSION = "2.1.0-beta.1";
     inline constexpr auto APP_ORG     = "sqtx";
 
     /**
