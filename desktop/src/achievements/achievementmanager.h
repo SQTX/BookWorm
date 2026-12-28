@@ -53,6 +53,12 @@ public:
     int totalCount() const { return BookWorm::Achievements::catalog().size(); }
 
     /**
+     * Read the unlocks again, for when the whole library was replaced. One that
+     * has never recorded any is seeded silently, as on a first launch.
+     */
+    void reload();
+
+    /**
      * Every achievement, earned or not, for the browse view.
      *
      * Each entry carries `key`, `title`, `description`, `icon`, `unlocked`,
@@ -81,7 +87,6 @@ signals:
     void changed();
 
 private:
-    void ensureSchema();
     void loadUnlocked();
 
     /**

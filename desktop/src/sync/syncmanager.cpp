@@ -318,8 +318,14 @@ void SyncManager::performDownload()
     setStatus(tr("Downloading…"), true);
 
     const int written = m_repo->applyChanges(g_pendingServerChanges);
-    setCursor(g_pendingServerTime);
     g_pendingServerChanges = {};
+    if (written < 0) {
+        logSync(QStringLiteral("download: the changes could not be stored"));
+        setStatus(tr("The changes from the server could not be saved"));
+        emit syncFinished(false, m_status);
+        return;
+    }
+    setCursor(g_pendingServerTime);
 
     setStatus(tr("Connected"));
     emit remoteChangesApplied();
@@ -568,6 +574,12 @@ void SyncManager::pushAndPull()
         m_repo->clearTombstones(tombstones);
 
         const int written = m_repo->applyChanges(res.body.value("changes").toObject());
+        if (written < 0) {
+            logSync(QStringLiteral("the changes could not be stored; asking again next time"));
+            setStatus(tr("The changes from the server could not be saved"));
+            emit syncFinished(false, m_status);
+            return;
+        }
         setCursor(res.body.value("serverTime").toString());
 
         setStatus(tr("Connected"));

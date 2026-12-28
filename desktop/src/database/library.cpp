@@ -66,7 +66,8 @@ const char *const VERSION_1[] = {
     "  notes TEXT,"
     "  isbn TEXT CHECK (length(isbn) <= 20),"
     "  publisher TEXT CHECK (length(publisher) <= 256),"
-    "  publication_year INTEGER,"
+    // As far as the server's column goes: one row beyond it stops every sync.
+    "  publication_year INTEGER CHECK (publication_year BETWEEN -32768 AND 32767),"
     "  language TEXT DEFAULT 'English' CHECK (length(language) <= 64),"
     "  cover_image_path TEXT CHECK (length(cover_image_path) <= 1024),"
     "  created_at TIMESTAMP " NOW_DEFAULT ","

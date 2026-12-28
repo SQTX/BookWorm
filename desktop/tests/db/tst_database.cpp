@@ -1,0 +1,580 @@
+#include <QtTest>
+#include <QProcess>
+#include <QSettings>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QTemporaryDir>
+#include <QtEndian>
+
+#include "backup/dumpimporter.h"
+#include "database/library.h"
+#include "database/nameorder.h"
+#include "database/transaction.h"
+#include "snapshot.h"
+
+namespace Library = BookWorm::Library;
+
+namespace {
+
+const QString UUID = QStringLiteral("c0000000-0000-4000-8000-00000000000%1");
+
+DatabaseManager &db() { return DatabaseManager::instance(); }
+
+bool run(const QString &sql)
+{
+    QSqlQuery q(db().database());
+    return q.exec(sql);
+}
+
+QVariant value(const QString &sql)
+{
+    QSqlQuery q(db().database());
+    if (!q.exec(sql))
+        qFatal("%s: %s", qPrintable(q.lastError().text()), qPrintable(sql));
+    return q.next() ? q.value(0) : QVariant();
+}
+
+int addBook(const QString &title, const QString &author = QStringLiteral("Stanisław Lem"),
+            const QString &status = QStringLiteral("planned"))
+{
+    Book book;
+    book.title = title;
+    book.author = author;
+    book.status = status;
+    return db().insertBook(book);
+}
+
+void addSession(int bookId, const QDate &day, int pages = 10)
+{
+    if (!db().restoreSession(bookId, day, 0, pages, QStringLiteral("manual")))
+        qFatal("no session");
+}
+
+// Grows by one with every commit that wrote something.
+quint32 commits()
+{
+    QFile file(Library::filePath());
+    if (!file.open(QIODevice::ReadOnly))
+        qFatal("cannot read the library file");
+    const QByteArray header = file.read(100);
+    return qFromBigEndian<quint32>(header.constData() + 24);
+}
+
+// Where two JSON values first differ, with both of them; empty when nowhere.
+QString difference(const QJsonValue &actual, const QJsonValue &expected, const QString &path = {})
+{
+    if (actual == expected)
+        return QString();
+    if (actual.isObject() && expected.isObject()) {
+        const QJsonObject a = actual.toObject(), e = expected.toObject();
+        QStringList keys = a.keys() + e.keys();
+        keys.sort();
+        for (const QString &key : std::as_const(keys)) {
+            const QString found = difference(a.value(key), e.value(key), path + QLatin1Char('/') + key);
+            if (!found.isEmpty())
+                return found;
+        }
+    }
+    if (actual.isArray() && expected.isArray() && actual.toArray().size() == expected.toArray().size()) {
+        for (int i = 0; i < actual.toArray().size(); ++i) {
+            const QString found = difference(actual.toArray().at(i), expected.toArray().at(i),
+                                             path + QStringLiteral("/%1").arg(i));
+            if (!found.isEmpty())
+                return found;
+        }
+    }
+    const auto text = [](const QJsonValue &v) {
+        return QString::fromUtf8(QJsonDocument(QJsonArray{ v }).toJson(QJsonDocument::Compact));
+    };
+    return QStringLiteral("%1\n  actual:   %2\n  expected: %3").arg(path, text(actual), text(expected));
+}
+
+QJsonObject remoteBook(int n, const QString &title, const QString &updatedAt)
+{
+    return { { "uuid", UUID.arg(n) }, { "title", title }, { "author", "Lem" },
+             { "status", "planned" }, { "startDate", "2025-01-02" }, { "updatedAt", updatedAt } };
+}
+
+int apply(const QJsonArray &books)
+{
+    return SyncRepository(db().database()).applyChanges({ { "books", books } });
+}
+
+/**
+ * The part of today_is_the_local_day that runs in a zone of its own.
+ * 0: stored the local day, which is the UTC one too; 10: which is another; 1: wrong.
+ */
+int storeToday()
+{
+    // Around midnight either day is right.
+    const QDate before = QDate::currentDate();
+    if (!db().connect())
+        return 1;
+    const int book = addBook(QStringLiteral("Solaris"));
+    LoanManager loans;
+    if (!db().recordSession(book, 0, 10, QStringLiteral("manual"))
+        || !loans.startLoan(book, QStringLiteral("lent"), QStringLiteral("Sam"), QString(), QString())
+        || !loans.endLoan(loans.openLoanFor(book).value("id").toInt(), QString())
+        || db().insertChallenge(QStringLiteral("A"), QStringLiteral("books"), 1, before.addDays(9),
+                                QStringLiteral("custom"), 0) < 0)
+        return 1;
+    const QStringList stored = {
+        value(QStringLiteral("SELECT session_date FROM reading_sessions")).toString(),
+        value(QStringLiteral("SELECT loaned_on FROM book_loans")).toString(),
+        value(QStringLiteral("SELECT returned_on FROM book_loans")).toString(),
+        db().fetchAllChallenges().first().toMap().value("createdAt").toString()
+    };
+    for (const QString &day : stored) {
+        if (day != before.toString(Qt::ISODate) && day != QDate::currentDate().toString(Qt::ISODate)) {
+            qCritical() << stored << before;
+            return 1;
+        }
+    }
+    return before == QDateTime::currentDateTimeUtc().date() ? 0 : 10;
+}
+
+} // namespace
+
+class TestDatabase : public QObject
+{
+    Q_OBJECT
+    QTemporaryDir m_dir;
+
+    static void import()
+    {
+        QString error;
+        QSqlDatabase target = db().database();
+        QVERIFY2(DumpImporter::import(QStringLiteral(DESKTOP_DIR "/tests/db/fixture-1.9.sql"),
+                                      target, &error), qPrintable(error));
+        // As after a restart.
+        db().disconnect();
+        QVERIFY(db().connect());
+    }
+
+private slots:
+    void init()
+    {
+        QTest::failOnWarning(QRegularExpression(QStringLiteral(".*")));
+        QSettings().clear();
+        db().disconnect();
+        QFile::remove(Library::filePath());
+        QVERIFY(db().connect());
+        QCOMPARE(db().lastOpenResult(), Library::OpenResult::Ok);
+    }
+
+    void answers_like_1_9()
+    {
+        QCOMPARE(qgetenv("TZ"), QByteArray("Europe/Warsaw"));
+        import();
+        QFile file(QStringLiteral(DESKTOP_DIR "/tests/db/expected-1.9.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonObject expected = QJsonDocument::fromJson(file.readAll()).object();
+        QVERIFY(!expected.isEmpty());
+        // Through text, as the expected one: 3 and 3.0 are the same there.
+        const QJsonObject actual = QJsonDocument::fromJson(QJsonDocument(takeSnapshot()).toJson()).object();
+        const QString found = difference(actual, expected);
+        QVERIFY2(found.isEmpty(), qPrintable(found));
+    }
+
+    void today_is_the_local_day()
+    {
+        bool differed = false;
+        for (const char *zone : { "Pacific/Kiritimati", "Pacific/Pago_Pago" }) {
+            QProcess process;
+            QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+            environment.insert(QStringLiteral("TZ"), QString::fromLatin1(zone));
+            environment.insert(QStringLiteral("BOOKWORM_DB_FILE"),
+                               m_dir.filePath(QString::fromLatin1(zone).section('/', 1)));
+            process.setProcessEnvironment(environment);
+            process.setProcessChannelMode(QProcess::MergedChannels);
+            process.start(QCoreApplication::applicationFilePath(), { QStringLiteral("--store-today") });
+            QVERIFY(process.waitForFinished());
+            QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+            QVERIFY2(process.exitCode() == 0 || process.exitCode() == 10, process.readAll().constData());
+            differed = differed || process.exitCode() == 10;
+        }
+        QVERIFY(differed);
+    }
+
+    void pages_per_day_covers_the_last_days()
+    {
+        const QDate today = QDate::currentDate();
+        const int book = addBook(QStringLiteral("Solaris"));
+        for (int ago : { 0, 30, 31 })
+            addSession(book, today.addDays(-ago), 10 + ago);
+        const QVariantList days = db().pagesPerDay(0, QString(), 30);
+        QCOMPARE(days.size(), 2);
+        QCOMPARE(days[0].toMap()["date"].toDate(), today.addDays(-30));
+        QCOMPARE(days[0].toMap()["pages"].toInt(), 40);
+        QCOMPARE(days[1].toMap()["date"].toDate(), today);
+    }
+
+    void a_challenge_starts_on_its_local_day()
+    {
+        const QDate start(2025, 3, 10), end(2025, 6, 10);
+        const int id = db().insertChallenge(QStringLiteral("A"), QStringLiteral("books"), 5, end,
+                                            QStringLiteral("month"), 3);
+        const auto challenge = [] { return db().fetchAllChallenges().first().toMap(); };
+        // Moving the start makes it an explicit range.
+        QVERIFY(db().updateChallenge(id, QStringLiteral("A"), QStringLiteral("books"), 5, start, end));
+        QCOMPARE(challenge()["createdAt"].toString(), QStringLiteral("2025-03-10"));
+        QCOMPARE(challenge()["periodUnit"].toString(), QStringLiteral("custom"));
+
+        // Half past midnight in Warsaw is still the 9th in UTC.
+        QVERIFY(run(QStringLiteral("UPDATE challenges SET created_at = '2025-03-09T23:30:00.000Z', "
+                                   "period_unit = 'month', period_count = 3")));
+        QCOMPARE(challenge()["createdAt"].toString(), QStringLiteral("2025-03-10"));
+        QVERIFY(db().updateChallenge(id, QStringLiteral("B"), QStringLiteral("books"), 5, start, end));
+        QCOMPARE(challenge()["name"].toString(), QStringLiteral("B"));
+        QCOMPARE(challenge()["periodUnit"].toString(), QStringLiteral("month"));
+        QCOMPARE(challenge()["periodCount"].toInt(), 3);
+        QCOMPARE(value(QStringLiteral("SELECT created_at FROM challenges")).toString(),
+                 QStringLiteral("2025-03-09T23:30:00.000Z"));
+    }
+
+    void a_challenge_counts_its_first_and_last_day()
+    {
+        Book book;
+        book.title = QStringLiteral("Solaris");
+        book.author = QStringLiteral("Lem");
+        book.status = QStringLiteral("read");
+        for (const QDate &day : { QDate(2025, 3, 9), QDate(2025, 3, 10), QDate(2025, 6, 10), QDate(2025, 6, 11) }) {
+            book.endDate = day;
+            QVERIFY(db().insertBook(book) > 0);
+        }
+        const int id = db().insertChallenge(QStringLiteral("A"), QStringLiteral("books"), 5,
+                                            QDate(2025, 6, 10), QStringLiteral("custom"), 0);
+        QVERIFY(db().updateChallenge(id, QStringLiteral("A"), QStringLiteral("books"), 5,
+                                     QDate(2025, 3, 10), QDate(2025, 6, 10)));
+        QCOMPARE(db().fetchAllChallenges().first().toMap()["currentValue"].toInt(), 2);
+        QCOMPARE(db().fetchBooksForChallenge(id).size(), 2);
+    }
+
+    void names_sort_by_language_data()
+    {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<QStringList>("sorted");
+        QTest::newRow("Polish") << "pl" << QStringList{ "Ala", "czas", "ćma", "dom", "Dom", "Łódź", "Zoo" };
+        QTest::newRow("English") << "en" << QStringList{ "Ala", "ćma", "czas", "dom", "Dom", "Łódź", "Zoo" };
+    }
+
+    void names_sort_by_language()
+    {
+        QFETCH(QString, language);
+        QFETCH(QStringList, sorted);
+        QSettings().setValue(QStringLiteral("language"), language);
+        const QStringList names = { "Zoo", "Dom", "Łódź", "ćma", "Ala", "dom", "czas" };
+        const int book = addBook(QStringLiteral("Solaris"));
+        for (const QString &name : names) {
+            QVERIFY(db().addTagWithColor(name, QString()));
+            // A book can be with only one person, so each gets one.
+            QVERIFY(LoanManager().startLoan(addBook(name, QStringLiteral("Lem"), QStringLiteral("reading")),
+                                            QStringLiteral("lent"), name, QString(), QString()));
+        }
+        QVERIFY(run(QStringLiteral("UPDATE books SET page_count = 100")));
+        QVERIFY(db().syncTagsForBook(book, names));
+
+        QCOMPARE(db().fetchAllTags(), sorted);
+        QCOMPARE(db().fetchTagsForBook(book), sorted);
+        QCOMPARE(LoanManager().people(), sorted);
+        const auto column = [](const QVariantList &rows, const char *key) {
+            QStringList out;
+            for (const QVariant &row : rows)
+                out.append(row.toMap().value(QLatin1String(key)).toString());
+            return out;
+        };
+        QCOMPARE(column(db().fetchAllTagsWithColors(), "name"), sorted);
+        QCOMPARE(column(db().readingProjections(), "title"), sorted);
+        for (const Book &each : db().fetchAllBooks()) {
+            if (each.id == book)
+                QCOMPARE(each.tags, sorted);
+        }
+    }
+
+    // Seven authors tie for six places. By bytes Łysiak would be the one left out.
+    void tied_authors_are_cut_by_name()
+    {
+        for (const char *author : { "Zola", "Łysiak", "brown", "Eco", "Ćwiek", "Lem", "Adams" }) {
+            for (const char *title : { "One", "Two" })
+                QVERIFY(addBook(title, QString::fromUtf8(author), QStringLiteral("read")) > 0);
+        }
+        QStringList authors;
+        for (const QVariant &row : db().topAuthors())
+            authors.append(row.toMap()["author"].toString());
+        QCOMPARE(authors, QStringList({ "Adams", "brown", "Ćwiek", "Eco", "Lem", "Łysiak" }));
+    }
+
+    void a_tag_may_contain_a_comma()
+    {
+        const QString tag = QStringLiteral("sci-fi, klasyka");
+        QVERIFY(db().syncTagsForBook(addBook(QStringLiteral("Solaris")), { tag }));
+        const QJsonObject all = SyncRepository(db().database()).collectAll();
+        QCOMPARE(all["books"].toArray().at(0).toObject()["tags"].toArray(), QJsonArray{ tag });
+    }
+
+    void an_older_remote_row_changes_nothing()
+    {
+        QCOMPARE(apply({ remoteBook(1, "Solaris", "2025-01-02T10:00:00.500Z") }), 1);
+        const QString title = QStringLiteral("SELECT title FROM books");
+        QCOMPARE(apply({ remoteBook(1, "Older", "2025-01-02T10:00:00.499Z") }), 0);
+        QCOMPARE(apply({ remoteBook(1, "Same", "2025-01-02T10:00:00.500Z") }), 0);
+        // Earlier, though its text comes later in the alphabet.
+        QCOMPARE(apply({ remoteBook(1, "Offset", "2025-01-02T11:00:00.000+02:00") }), 0);
+        QCOMPARE(value(title).toString(), QStringLiteral("Solaris"));
+        QCOMPARE(apply({ remoteBook(1, "Eden", "2025-01-02T10:00:00.501Z") }), 1);
+        QCOMPARE(value(title).toString(), QStringLiteral("Eden"));
+        QCOMPARE(value(QStringLiteral("SELECT client_updated_at FROM books")).toString(),
+                 QStringLiteral("2025-01-02T10:00:00.501Z"));
+    }
+
+    // PostgreSQL refused such a row; SQLite would store anything.
+    void a_malformed_remote_row_is_refused_data()
+    {
+        QTest::addColumn<QString>("field");
+        QTest::addColumn<QString>("text");
+        QTest::newRow("instant") << "updatedAt" << "yesterday";
+        QTest::newRow("no instant") << "updatedAt" << "";
+        QTest::newRow("date") << "startDate" << "2025-02-30";
+        QTest::newRow("uuid") << "uuid" << "one";
+        QTest::newRow("status") << "status" << "lost";
+    }
+
+    void a_malformed_remote_row_is_refused()
+    {
+        QFETCH(QString, field);
+        QFETCH(QString, text);
+        QJsonObject bad = remoteBook(1, "Solaris", "2025-01-02T10:00:00.500Z");
+        bad[field] = text;
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^applyBooks:")));
+        QCOMPARE(apply({ bad, remoteBook(2, "Eden", "2025-01-02T10:00:00.500Z") }), 1);
+        QCOMPARE(value(QStringLiteral("SELECT group_concat(title) FROM books")).toString(),
+                 QStringLiteral("Eden"));
+    }
+
+    void remote_rows_are_written_once()
+    {
+        QJsonArray books, sessions;
+        for (int n = 1; n < 6; ++n) {
+            books.append(remoteBook(n, "T", "2025-01-02T10:00:00.500Z"));
+            sessions.append(QJsonObject{ { "uuid", UUID.arg(n) }, { "bookUuid", UUID.arg(n) },
+                                         { "sessionDate", "2025-01-02" }, { "pageStart", 1 }, { "pageEnd", 9 },
+                                         { "source", "manual" }, { "updatedAt", "2025-01-02T10:00:00.500Z" } });
+        }
+        const QJsonArray tags{ QJsonObject{ { "uuid", UUID.arg(1) }, { "name", "a" }, { "color", "#111111" },
+                                            { "updatedAt", "2025-01-02T10:00:00.500Z" } } };
+        SyncRepository repository(db().database());
+        const quint32 before = commits();
+        QCOMPARE(repository.applyChanges({ { "books", books }, { "tags", tags },
+                                           { "readingSessions", sessions } }), 11);
+        QCOMPARE(commits(), before + 1);
+        QCOMPARE(db().totalSessionPages(), 40);
+    }
+
+    // Nothing stored must not look like nothing new: the cursor would move on.
+    void changes_that_cannot_be_stored_are_an_error()
+    {
+        QVERIFY(run(QStringLiteral("PRAGMA query_only = ON")));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^BEGIN IMMEDIATE failed")));
+        const int written = apply({ remoteBook(1, "Solaris", "2025-01-02T10:00:00.500Z") });
+        QVERIFY(run(QStringLiteral("PRAGMA query_only = OFF")));
+        QCOMPARE(written, -1);
+    }
+
+    void a_deletion_is_remembered_only_when_it_happened()
+    {
+        const int book = addBook(QStringLiteral("Solaris"));
+        const QString tombstones = QStringLiteral("SELECT COUNT(*) FROM sync_tombstones");
+        QVERIFY(run(QStringLiteral("CREATE TRIGGER refuse BEFORE DELETE ON books "
+                                   "BEGIN SELECT RAISE(ABORT, 'refused'); END")));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^deleteBook error:")));
+        QVERIFY(!db().deleteBook(book));
+        QCOMPARE(value(tombstones).toInt(), 0);
+        QVERIFY(run(QStringLiteral("DROP TRIGGER refuse")));
+        QVERIFY(db().deleteBook(book));
+        QCOMPARE(value(tombstones).toInt(), 1);
+    }
+
+    void an_inner_transaction_is_undone_alone()
+    {
+        {
+            BookWorm::Transaction outer(db().database());
+            QVERIFY(outer);
+            QVERIFY(addBook(QStringLiteral("Kept")) > 0);
+            {
+                BookWorm::Transaction inner(db().database());
+                QVERIFY(inner);
+                QVERIFY(addBook(QStringLiteral("Undone")) > 0);
+            }
+            QVERIFY(outer.commit());
+        }
+        {
+            BookWorm::Transaction undone(db().database());
+            QVERIFY(addBook(QStringLiteral("Undone too")) > 0);
+        }
+        QCOMPARE(value(QStringLiteral("SELECT group_concat(title) FROM books")).toString(),
+                 QStringLiteral("Kept"));
+    }
+
+    void a_book_is_lent_to_one_person()
+    {
+        LoanManager loans;
+        const int book = addBook(QStringLiteral("Solaris"));
+        const auto lend = [&](const QString &who, const QString &day) {
+            return loans.startLoan(book, QStringLiteral("lent"), who, day, QString());
+        };
+        const QRegularExpression refusal(QStringLiteral("^loans: cannot open loan"));
+        for (const auto &[who, day] : { std::pair<QString, QString>{ QString(257, 'x'), "2025-01-02" },
+                                        { "Sam", "2025-02-30" } }) {
+            QTest::ignoreMessage(QtWarningMsg, refusal);
+            QVERIFY(!lend(who, day));
+        }
+        QVERIFY(lend(QStringLiteral("Sam"), QStringLiteral("2025-01-02")));
+        QTest::ignoreMessage(QtWarningMsg, refusal);
+        QVERIFY(!lend(QStringLiteral("Alex"), QStringLiteral("2025-01-03")));
+        QCOMPARE(loans.holderOf(book), QStringLiteral("Sam"));
+
+        const int loan = loans.openLoanFor(book)["id"].toInt();
+        QCOMPARE(loans.openLoanFor(book)["days"].toInt(), int(QDate(2025, 1, 2).daysTo(QDate::currentDate())));
+        QVERIFY(loans.endLoan(loan, QStringLiteral("2025-01-12")));
+        QVERIFY(!loans.endLoan(loan, QStringLiteral("2025-01-13")));
+        QCOMPARE(loans.history().first().toMap()["days"].toInt(), 10);
+        QVERIFY(!loans.isOnLoan(book));
+    }
+
+    void managers_read_their_state_again()
+    {
+        LoanManager loans;
+        AchievementManager achievements;
+        const int book = addBook(QStringLiteral("Solaris"));
+        QVERIFY(run(QStringLiteral("INSERT INTO book_loans (book_id, direction, counterparty, loaned_on) "
+                                   "VALUES (%1, 'lent', 'Sam', '2025-01-02')").arg(book)));
+        QVERIFY(run(QStringLiteral("INSERT INTO achievements_unlocked (key, shown_at) "
+                                   "VALUES ('library_10', '2025-01-02T10:00:00.000Z')")));
+        QSignalSpy loansChanged(&loans, &LoanManager::changed);
+        QSignalSpy achievementsChanged(&achievements, &AchievementManager::changed);
+        const int before = achievements.unlockedCount();
+        loans.reload();
+        achievements.reload();
+        QCOMPARE(loans.holderOf(book), QStringLiteral("Sam"));
+        QCOMPARE(achievements.unlockedCount(), before + 1);
+        QCOMPARE(loansChanged.count(), 1);
+        QCOMPARE(achievementsChanged.count(), 1);
+    }
+
+    // Earned together they carry the same millisecond, or nearly; by key ten
+    // books would come before five.
+    void achievements_earned_together_are_shown_in_order()
+    {
+        AchievementManager achievements;
+        QSignalSpy unlocked(&achievements, &AchievementManager::unlocked);
+        for (int i = 0; i < 10; ++i)
+            QVERIFY(addBook(QStringLiteral("T"), QStringLiteral("A"), QStringLiteral("read")) > 0);
+        const quint32 before = commits();
+        achievements.recheck();
+        QCOMPARE(commits(), before + 2);
+        QStringList shown;
+        for (const QList<QVariant> &signal : unlocked)
+            shown.append(signal.first().toString());
+        QStringList catalogue;
+        for (const auto &definition : BookWorm::Achievements::catalog()) {
+            if (shown.contains(definition.key))
+                catalogue.append(definition.key);
+        }
+        QVERIFY(shown.contains(QStringLiteral("read_5")) && shown.contains(QStringLiteral("read_10")));
+        QCOMPARE(shown, catalogue);
+        achievements.recheck();
+        QCOMPARE(unlocked.count(), shown.size());
+    }
+
+    void this_year_is_the_local_one()
+    {
+        AchievementManager achievements;
+        Book book;
+        book.title = book.author = QStringLiteral("x");
+        book.status = QStringLiteral("read");
+        for (int yearsAgo : { 0, 1 }) {
+            book.endDate = QDate(QDate::currentDate().year() - yearsAgo, 1, 1);
+            QVERIFY(db().insertBook(book) > 0);
+        }
+        for (const QVariant &row : achievements.entries()) {
+            if (row.toMap()["family"].toString() == QLatin1String("year"))
+                QCOMPARE(row.toMap()["current"].toInt(), 1);
+        }
+    }
+
+    void a_series_takes_and_loses_books()
+    {
+        const int a = addBook(QStringLiteral("A")), b = addBook(QStringLiteral("B")), c = addBook(QStringLiteral("C"));
+        QVERIFY(db().setSeriesBooks(QString(), QStringLiteral("Łódź"), { a, b }));
+        QVERIFY(run(QStringLiteral("UPDATE books SET client_updated_at = '2025-01-02T10:00:00.000Z'")));
+        QVERIFY(db().setSeriesBooks(QStringLiteral("Łódź"), QStringLiteral("Łódź"), { b, c }));
+        QCOMPARE(db().fetchBookById(a)->series, QString());
+        QCOMPARE(db().fetchBookById(b)->series, QStringLiteral("Łódź"));
+        QCOMPARE(db().fetchBookById(c)->series, QStringLiteral("Łódź"));
+        // Only the two that changed are for sync to send.
+        QCOMPARE(value(QStringLiteral("SELECT group_concat(id) FROM books "
+                                      "WHERE client_updated_at = '2025-01-02T10:00:00.000Z'")).toInt(), b);
+        QVERIFY(db().setSeriesBooks(QStringLiteral("Łódź"), QStringLiteral("X"), {}));
+        QCOMPARE(db().fetchBookById(b)->series, QString());
+    }
+
+    void a_read_book_was_read_at_least_once()
+    {
+        const int id = addBook(QStringLiteral("Solaris"), QStringLiteral("Lem"), QStringLiteral("read"));
+        QVERIFY(run(QStringLiteral("UPDATE books SET read_count = 0")));
+        db().disconnect();
+        QVERIFY(db().connect());
+        QCOMPARE(db().fetchBookById(id)->readCount, 1);
+    }
+
+    void a_library_that_cannot_be_opened_says_why()
+    {
+        QVERIFY(run(QStringLiteral("PRAGMA user_version = 99")));
+        db().disconnect();
+        QString error;
+        QTest::ignoreMessage(QtCriticalMsg, QRegularExpression(QStringLiteral("^Cannot open the library")));
+        QVERIFY(!db().connect(&error));
+        QCOMPARE(db().lastOpenResult(), Library::OpenResult::TooNew);
+        QVERIFY(!error.isEmpty());
+
+        QFile file(Library::filePath());
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(QByteArray(2000, 'x')) > 0);
+        file.close();
+        QTest::ignoreMessage(QtCriticalMsg, QRegularExpression(QStringLiteral("^Cannot open the library")));
+        QVERIFY(!db().connect(&error));
+        QCOMPARE(db().lastOpenResult(), Library::OpenResult::Failed);
+    }
+
+    void no_query_stays_open()
+    {
+        import();
+        takeSnapshot();
+        QVERIFY(addBook(QStringLiteral("Solaris")) > 0);
+        QVERIFY(db().insertChallenge(QStringLiteral("A"), QStringLiteral("books"), 1, QDate(2030, 1, 1),
+                                     QStringLiteral("custom"), 0) > 0);
+        QSqlQuery q(db().database());
+        QVERIFY2(q.exec(QStringLiteral("VACUUM INTO '%1'").arg(m_dir.filePath(QStringLiteral("copy")))),
+                 qPrintable(q.lastError().text()));
+    }
+};
+
+int main(int argc, char *argv[])
+{
+    QCoreApplication app(argc, argv);
+    // tests/run-db-tests.sh names it; without that this would be the user's library.
+    if (qEnvironmentVariableIsEmpty("BOOKWORM_DB_FILE"))
+        qFatal("Run through tests/run-db-tests.sh");
+    QTemporaryDir settings;
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+    QCoreApplication::setOrganizationName(QStringLiteral("bookworm-test"));
+    QCoreApplication::setApplicationName(QStringLiteral("tst_database"));
+
+    if (argc > 1 && qstrcmp(argv[1], "--store-today") == 0)
+        return storeToday();
+
+    TestDatabase test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "tst_database.moc"

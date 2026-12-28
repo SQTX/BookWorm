@@ -1,69 +1,42 @@
 #include "loanmanager.h"
 
 #include "../database/databasemanager.h"
+#include "../database/nameorder.h"
 
+#include <QDate>
 #include <QDebug>
 #include <QSqlError>
 #include <QSqlQuery>
+
+#include <algorithm>
 
 namespace {
 
 /** Everything a row needs to render, including the book it belongs to. */
 const char *SELECT_COLUMNS =
     "SELECT l.id, l.book_id, l.direction, l.counterparty,"
-    "       to_char(l.loaned_on, 'YYYY-MM-DD') AS loaned_on,"
-    "       to_char(l.returned_on, 'YYYY-MM-DD') AS returned_on,"
-    "       COALESCE(l.note, '') AS note,"
-    // Against the return date once it is back, so a closed loan reports how
-    // long it was out rather than how long ago it happened.
-    "       (COALESCE(l.returned_on, CURRENT_DATE) - l.loaned_on) AS days,"
+    "       l.loaned_on, l.returned_on, COALESCE(l.note, '') AS note,"
     "       b.title, b.author, COALESCE(b.cover_image_path, '') AS cover"
     "  FROM book_loans l JOIN books b ON b.id = l.book_id";
+
+/** The day named, or today for none; invalid when the text is not a day. */
+QDate dayOrToday(const QString &isoDate)
+{
+    return isoDate.isEmpty() ? QDate::currentDate() : QDate::fromString(isoDate, Qt::ISODate);
+}
 
 } // namespace
 
 LoanManager::LoanManager(QObject *parent)
     : QObject(parent)
 {
-    ensureSchema();
     refreshOpen();
 }
 
-void LoanManager::ensureSchema()
+void LoanManager::reload()
 {
-    QSqlQuery q(DatabaseManager::instance().database());
-
-    const QStringList statements = {
-        QStringLiteral(
-            "CREATE TABLE IF NOT EXISTS book_loans ("
-            "  id SERIAL PRIMARY KEY,"
-            "  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,"
-            // Two directions rather than one table each: the rows are identical
-            // in shape and the difference is only ever a filter.
-            "  direction VARCHAR(16) NOT NULL CHECK (direction IN ('lent', 'borrowed')),"
-            "  counterparty VARCHAR(256) NOT NULL,"
-            "  loaned_on DATE NOT NULL DEFAULT CURRENT_DATE,"
-            // NULL is the whole feature: it means the book is still out.
-            "  returned_on DATE,"
-            "  note TEXT,"
-            "  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()"
-            ")"),
-
-        // One book cannot be in two places. A partial index rather than a check
-        // in C++, so two windows, or a dialog left open while the book was lent
-        // elsewhere, cannot both write between a read and its write.
-        QStringLiteral(
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_book_loans_open "
-            "  ON book_loans (book_id) WHERE returned_on IS NULL"),
-
-        QStringLiteral(
-            "CREATE INDEX IF NOT EXISTS idx_book_loans_book ON book_loans (book_id)"),
-    };
-
-    for (const QString &sql : statements) {
-        if (!q.exec(sql))
-            qWarning() << "loans: schema:" << q.lastError().text();
-    }
+    refreshOpen();
+    emit changed();
 }
 
 void LoanManager::refreshOpen()
@@ -115,12 +88,12 @@ bool LoanManager::startLoan(int bookId, const QString &direction,
     QSqlQuery q(DatabaseManager::instance().database());
     q.prepare(QStringLiteral(
         "INSERT INTO book_loans (book_id, direction, counterparty, loaned_on, note) "
-        "VALUES (:book, :direction, :who, COALESCE(NULLIF(:day, '')::date, CURRENT_DATE), "
-        "        NULLIF(:note, ''))"));
+        "VALUES (:book, :direction, :who, :day, NULLIF(:note, ''))"));
     q.bindValue(QStringLiteral(":book"), bookId);
     q.bindValue(QStringLiteral(":direction"), direction);
     q.bindValue(QStringLiteral(":who"), who);
-    q.bindValue(QStringLiteral(":day"), isoDate);
+    // An invalid day is bound as NULL, which the column refuses.
+    q.bindValue(QStringLiteral(":day"), dayOrToday(isoDate));
     q.bindValue(QStringLiteral(":note"), note.trimmed());
 
     if (!q.exec()) {
@@ -137,15 +110,21 @@ bool LoanManager::startLoan(int bookId, const QString &direction,
 
 bool LoanManager::endLoan(int loanId, const QString &isoDate)
 {
+    // Bound as NULL it would leave the loan open and still count as done.
+    const QDate day = dayOrToday(isoDate);
+    if (!day.isValid()) {
+        qWarning() << "loans: cannot close loan: not a day:" << isoDate;
+        return false;
+    }
+
     QSqlQuery q(DatabaseManager::instance().database());
     q.prepare(QStringLiteral(
-        "UPDATE book_loans "
-        "   SET returned_on = COALESCE(NULLIF(:day, '')::date, CURRENT_DATE) "
+        "UPDATE book_loans SET returned_on = :day "
         // Only an open one. Closing a closed loan would silently move a date
         // the user already recorded.
         " WHERE id = :id AND returned_on IS NULL"));
     q.bindValue(QStringLiteral(":id"), loanId);
-    q.bindValue(QStringLiteral(":day"), isoDate);
+    q.bindValue(QStringLiteral(":day"), day);
 
     if (!q.exec()) {
         qWarning() << "loans: cannot close loan:" << q.lastError().text();
@@ -189,8 +168,10 @@ QVariantList LoanManager::query(const QString &where, const QString &order,
         return {};
     }
 
+    const QDate today = QDate::currentDate();
     QVariantList out;
     while (q.next()) {
+        const QDate returnedOn = q.value(5).toDate();
         QVariantMap row;
         row[QStringLiteral("id")] = q.value(0).toInt();
         row[QStringLiteral("bookId")] = q.value(1).toInt();
@@ -199,10 +180,13 @@ QVariantList LoanManager::query(const QString &where, const QString &order,
         row[QStringLiteral("loanedOn")] = q.value(4).toString();
         row[QStringLiteral("returnedOn")] = q.value(5).toString();
         row[QStringLiteral("note")] = q.value(6).toString();
-        row[QStringLiteral("days")] = q.value(7).toInt();
-        row[QStringLiteral("title")] = q.value(8).toString();
-        row[QStringLiteral("author")] = q.value(9).toString();
-        row[QStringLiteral("coverImagePath")] = q.value(10).toString();
+        // Against the return date once it is back, so a closed loan reports how
+        // long it was out rather than how long ago it happened.
+        row[QStringLiteral("days")] =
+            int(q.value(4).toDate().daysTo(returnedOn.isValid() ? returnedOn : today));
+        row[QStringLiteral("title")] = q.value(7).toString();
+        row[QStringLiteral("author")] = q.value(8).toString();
+        row[QStringLiteral("coverImagePath")] = q.value(9).toString();
         row[QStringLiteral("open")] = q.value(5).toString().isEmpty();
         out.append(row);
     }
@@ -240,8 +224,7 @@ QVariantMap LoanManager::openLoanFor(int bookId) const
 QStringList LoanManager::people() const
 {
     QSqlQuery q(DatabaseManager::instance().database());
-    if (!q.exec(QStringLiteral(
-            "SELECT DISTINCT counterparty FROM book_loans ORDER BY counterparty"))) {
+    if (!q.exec(QStringLiteral("SELECT DISTINCT counterparty FROM book_loans"))) {
         qWarning() << "loans: cannot read names:" << q.lastError().text();
         return {};
     }
@@ -249,5 +232,6 @@ QStringList LoanManager::people() const
     QStringList out;
     while (q.next())
         out.append(q.value(0).toString());
+    std::sort(out.begin(), out.end(), BookWorm::NameOrder());
     return out;
 }

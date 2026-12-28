@@ -31,7 +31,12 @@ public:
     /** Only what changed since the last successful sync, plus tombstones. */
     QJsonObject collectChangedSince(const QDateTime &since) const;
 
-    /** Apply a `changes` object from the server. @returns rows written. */
+    /**
+     * Apply a `changes` object from the server.
+     *
+     * @returns rows written, or -1 when none could be stored. The caller must not
+     *   move its cursor then: the changes have to be asked for again.
+     */
     int applyChanges(const QJsonObject &changes);
 
     /** Deletions waiting to be told to the server. */

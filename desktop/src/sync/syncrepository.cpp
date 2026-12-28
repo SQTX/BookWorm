@@ -1,5 +1,9 @@
 #include "syncrepository.h"
 
+#include "../database/databasemanager.h"
+#include "../database/library.h"
+#include "../database/transaction.h"
+
 #include <QDateTime>
 #include <QDebug>
 #include <QUuid>
@@ -15,25 +19,39 @@
 
 namespace {
 
-/**
- * A UUID as the API expects it: bare hex with dashes.
- *
- * Qt maps a PostgreSQL uuid column to QUuid, whose toString() wraps the value
- * in braces — "{2108a3a4-...}". That is not what JSON Schema's `format: uuid`
- * accepts, and the server rejected the whole batch over it. Worth noting that
- * the server's validation is what caught this: without it the braced form
- * would have been stored and quietly failed to match anything ever again.
- */
-QString uuidOf(const QVariant &v)
-{
-    if (v.userType() == QMetaType::QUuid)
-        return v.toUuid().toString(QUuid::WithoutBraces);
+const QString NOW = QString::fromLatin1(BookWorm::Library::NOW_SQL);
 
-    // A plain string column, or a driver that does not map the type.
-    QString s = v.toString();
-    if (s.startsWith(QLatin1Char('{')) && s.endsWith(QLatin1Char('}')))
-        s = s.mid(1, s.length() - 2);
-    return s;
+/**
+ * A UUID from the server in the form the library keeps: bare, lower case.
+ *
+ * SQLite compares it as text, so another spelling would be another row. Null
+ * for something that is no UUID, which the column refuses.
+ */
+QString uuidFrom(const QJsonValue &v)
+{
+    const QUuid uuid = QUuid::fromString(v.toString());
+    return uuid.isNull() ? QString() : uuid.toString(QUuid::WithoutBraces);
+}
+
+/**
+ * An instant from the server in the form the library compares: UTC text. Null
+ * for something that is none, which the column refuses.
+ */
+QVariant instantFrom(const QJsonValue &v)
+{
+    const QDateTime when = QDateTime::fromString(v.toString(), Qt::ISODateWithMs);
+    return when.isValid() ? QVariant(BookWorm::Library::instant(when)) : QVariant();
+}
+
+/** A date from the server; `ok` turns false for text that is none. */
+QVariant dateFrom(const QJsonValue &v, bool *ok)
+{
+    if (v.isNull() || v.isUndefined())
+        return QVariant();
+    const QDate date = QDate::fromString(v.toString(), Qt::ISODate);
+    if (!date.isValid())
+        *ok = false;
+    return date;
 }
 
 /** ISO-8601 with a zone, which is what the API's schemas require. */
@@ -112,22 +130,23 @@ QJsonArray SyncRepository::collectBooks(const QDateTime &since) const
         "       status, notes, isbn, publisher, publication_year, publication_date, "
         "       language, item_type, is_non_fiction, is_priority, audio_mode, "
         "       current_page, series, summary, review, read_count, cover_hash, "
-        "       client_updated_at, "
-        "       COALESCE((SELECT array_agg(t.name ORDER BY t.name) FROM book_tags bt "
-        "                 JOIN tags t ON t.id = bt.tag_id WHERE bt.book_id = books.id), "
-        "                ARRAY[]::varchar[]) AS tag_names "
+        "       client_updated_at, id "
         "  FROM books WHERE client_updated_at > :since ORDER BY client_updated_at");
-    q.bindValue(":since", since);
+    q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
     if (!q.exec()) {
         qWarning() << "collectBooks:" << q.lastError().text();
         return rows;
     }
+    // Without the tags no book goes at all: it would arrive as having none.
+    QHash<int, QStringList> tags;
+    if (!DatabaseManager::fetchTagsByBook(m_db, &tags))
+        return rows;
 
     while (q.next()) {
         QJsonObject b;
-        b["uuid"] = uuidOf(q.value("uuid"));
+        b["uuid"] = q.value("uuid").toString();
         b["updatedAt"] = isoOrNull(q.value("client_updated_at"));
         b["title"] = q.value("title").toString();
         b["author"] = q.value("author").toString();
@@ -163,13 +182,7 @@ QJsonArray SyncRepository::collectBooks(const QDateTime &since) const
         // in its place. The path names a file on this machine and means nothing
         // on another; the hash names the bytes, which mean the same everywhere.
 
-        QJsonArray tags;
-        const QString raw = q.value("tag_names").toString();
-        const QString inner = raw.mid(1, raw.length() - 2);   // strip PostgreSQL's {}
-        if (!inner.isEmpty())
-            for (const QString &t : inner.split(QLatin1Char(',')))
-                tags.append(QString(t).remove(QLatin1Char('"')));
-        b["tags"] = tags;
+        b["tags"] = QJsonArray::fromStringList(tags.value(q.value("id").toInt()));
 
         rows.append(b);
     }
@@ -183,15 +196,15 @@ QJsonArray SyncRepository::collectSessions(const QDateTime &since) const
               "       s.page_end, s.source, s.client_updated_at "
               "  FROM reading_sessions s JOIN books b ON b.id = s.book_id "
               " WHERE s.client_updated_at > :since ORDER BY s.client_updated_at");
-    q.bindValue(":since", since);
+    q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
     if (!q.exec()) { qWarning() << "collectSessions:" << q.lastError().text(); return rows; }
 
     while (q.next()) {
         QJsonObject s;
-        s["uuid"] = uuidOf(q.value("uuid"));
-        s["bookUuid"] = uuidOf(q.value("book_uuid"));
+        s["uuid"] = q.value("uuid").toString();
+        s["bookUuid"] = q.value("book_uuid").toString();
         s["updatedAt"] = isoOrNull(q.value("client_updated_at"));
         s["sessionDate"] = q.value("session_date").toDate().toString(Qt::ISODate);
         s["pageStart"] = q.value("page_start").toInt();
@@ -207,14 +220,14 @@ QJsonArray SyncRepository::collectTags(const QDateTime &since) const
     QSqlQuery q(m_db);
     q.prepare("SELECT uuid, name, color, client_updated_at FROM tags "
               " WHERE client_updated_at > :since ORDER BY client_updated_at");
-    q.bindValue(":since", since);
+    q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
     if (!q.exec()) { qWarning() << "collectTags:" << q.lastError().text(); return rows; }
 
     while (q.next()) {
         QJsonObject t;
-        t["uuid"] = uuidOf(q.value("uuid"));
+        t["uuid"] = q.value("uuid").toString();
         t["updatedAt"] = isoOrNull(q.value("client_updated_at"));
         t["name"] = q.value("name").toString();
         t["color"] = textOrNull(q.value("color"));
@@ -229,15 +242,15 @@ QJsonArray SyncRepository::collectQuotes(const QDateTime &since) const
     q.prepare("SELECT qq.uuid, b.uuid AS book_uuid, qq.quote, qq.page, qq.client_updated_at "
               "  FROM favorite_quotes qq JOIN books b ON b.id = qq.book_id "
               " WHERE qq.client_updated_at > :since ORDER BY qq.client_updated_at");
-    q.bindValue(":since", since);
+    q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
     if (!q.exec()) { qWarning() << "collectQuotes:" << q.lastError().text(); return rows; }
 
     while (q.next()) {
         QJsonObject o;
-        o["uuid"] = uuidOf(q.value("uuid"));
-        o["bookUuid"] = uuidOf(q.value("book_uuid"));
+        o["uuid"] = q.value("uuid").toString();
+        o["bookUuid"] = q.value("book_uuid").toString();
         o["updatedAt"] = isoOrNull(q.value("client_updated_at"));
         o["quote"] = q.value("quote").toString();
         o["page"] = intOrNull(q.value("page"));
@@ -252,15 +265,15 @@ QJsonArray SyncRepository::collectHighlights(const QDateTime &since) const
     q.prepare("SELECT h.uuid, b.uuid AS book_uuid, h.title, h.page, h.note, h.client_updated_at "
               "  FROM highlights h JOIN books b ON b.id = h.book_id "
               " WHERE h.client_updated_at > :since ORDER BY h.client_updated_at");
-    q.bindValue(":since", since);
+    q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
     if (!q.exec()) { qWarning() << "collectHighlights:" << q.lastError().text(); return rows; }
 
     while (q.next()) {
         QJsonObject o;
-        o["uuid"] = uuidOf(q.value("uuid"));
-        o["bookUuid"] = uuidOf(q.value("book_uuid"));
+        o["uuid"] = q.value("uuid").toString();
+        o["bookUuid"] = q.value("book_uuid").toString();
         o["updatedAt"] = isoOrNull(q.value("client_updated_at"));
         o["title"] = q.value("title").toString();
         o["page"] = intOrNull(q.value("page"));
@@ -276,14 +289,14 @@ QJsonArray SyncRepository::collectChallenges(const QDateTime &since) const
     q.prepare("SELECT uuid, name, deadline, metric, target_value, target_books, "
               "       period_unit, period_count, client_updated_at "
               "  FROM challenges WHERE client_updated_at > :since ORDER BY client_updated_at");
-    q.bindValue(":since", since);
+    q.bindValue(":since", BookWorm::Library::instant(since));
 
     QJsonArray rows;
     if (!q.exec()) { qWarning() << "collectChallenges:" << q.lastError().text(); return rows; }
 
     while (q.next()) {
         QJsonObject c;
-        c["uuid"] = uuidOf(q.value("uuid"));
+        c["uuid"] = q.value("uuid").toString();
         c["updatedAt"] = isoOrNull(q.value("client_updated_at"));
         c["name"] = q.value("name").toString();
         c["deadline"] = q.value("deadline").toDate().toString(Qt::ISODate);
@@ -310,7 +323,7 @@ QJsonArray SyncRepository::pendingTombstones() const
     while (q.next()) {
         QJsonObject t;
         t["entity"] = q.value("entity").toString();
-        t["uuid"] = uuidOf(q.value("uuid"));
+        t["uuid"] = q.value("uuid").toString();
         t["deletedAt"] = isoOrNull(q.value("deleted_at"));
         rows.append(t);
     }
@@ -319,6 +332,10 @@ QJsonArray SyncRepository::pendingTombstones() const
 
 void SyncRepository::clearTombstones(const QJsonArray &tombstones)
 {
+    BookWorm::Transaction transaction(m_db);
+    if (!transaction)
+        return;   // They are sent again, which changes nothing.
+
     QSqlQuery q(m_db);
     for (const QJsonValue &v : tombstones) {
         q.prepare("DELETE FROM sync_tombstones WHERE entity = :entity AND uuid = :uuid");
@@ -326,6 +343,7 @@ void SyncRepository::clearTombstones(const QJsonArray &tombstones)
         q.bindValue(":uuid", v.toObject().value("uuid").toString());
         q.exec();
     }
+    transaction.commit();
 }
 
 // ─── Apply ───────────────────────────────────────────────────────────────────
@@ -342,6 +360,12 @@ int SyncRepository::bookIdForUuid(const QString &uuid) const
 
 int SyncRepository::applyChanges(const QJsonObject &changes)
 {
+    // Together, so the disk is written once rather than once a row. A row that
+    // is refused is only left out.
+    BookWorm::Transaction transaction(m_db);
+    if (!transaction)
+        return -1;
+
     int written = 0;
 
     // Same ordering rule as pushing: a session referencing a book that has not
@@ -350,7 +374,7 @@ int SyncRepository::applyChanges(const QJsonObject &changes)
     written += applyTags(changes.value("tags").toArray());
     written += applySessions(changes.value("readingSessions").toArray());
 
-    return written;
+    return transaction.commit() ? written : -1;
 }
 
 int SyncRepository::applyBooks(const QJsonArray &rows)
@@ -360,7 +384,7 @@ int SyncRepository::applyBooks(const QJsonArray &rows)
 
     for (const QJsonValue &v : rows) {
         const QJsonObject b = v.toObject();
-        const QString uuid = b.value("uuid").toString();
+        const QString uuid = uuidFrom(b.value("uuid"));
 
         // A tombstone from the server: the row is gone elsewhere, so it goes
         // here too. Hard delete — this client keeps no tombstone for a deletion
@@ -369,6 +393,15 @@ int SyncRepository::applyBooks(const QJsonArray &rows)
             q.prepare("DELETE FROM books WHERE uuid = :uuid");
             q.bindValue(":uuid", uuid);
             if (q.exec() && q.numRowsAffected() > 0) ++written;
+            continue;
+        }
+
+        bool datesOk = true;
+        const QVariant startDate = dateFrom(b.value("startDate"), &datesOk);
+        const QVariant endDate = dateFrom(b.value("endDate"), &datesOk);
+        const QVariant publicationDate = dateFrom(b.value("publicationDate"), &datesOk);
+        if (!datesOk) {
+            qWarning() << "applyBooks: not a date in" << uuid;
             continue;
         }
 
@@ -384,21 +417,21 @@ int SyncRepository::applyBooks(const QJsonArray &rows)
             "        :is_priority, :audio_mode, :current_page, :series, :summary, "
             "        :review, :read_count, :cover_hash, :client_updated_at) "
             "ON CONFLICT (uuid) DO UPDATE SET "
-            "  title = EXCLUDED.title, author = EXCLUDED.author, genre = EXCLUDED.genre, "
-            "  page_count = EXCLUDED.page_count, start_date = EXCLUDED.start_date, "
-            "  end_date = EXCLUDED.end_date, rating = EXCLUDED.rating, status = EXCLUDED.status, "
-            "  notes = EXCLUDED.notes, isbn = EXCLUDED.isbn, publisher = EXCLUDED.publisher, "
-            "  publication_year = EXCLUDED.publication_year, "
-            "  publication_date = EXCLUDED.publication_date, language = EXCLUDED.language, "
-            "  item_type = EXCLUDED.item_type, is_non_fiction = EXCLUDED.is_non_fiction, "
-            "  is_priority = EXCLUDED.is_priority, audio_mode = EXCLUDED.audio_mode, "
-            "  current_page = EXCLUDED.current_page, series = EXCLUDED.series, "
-            "  summary = EXCLUDED.summary, review = EXCLUDED.review, "
-            "  read_count = EXCLUDED.read_count, cover_hash = EXCLUDED.cover_hash, "
-            "  client_updated_at = EXCLUDED.client_updated_at "
+            "  title = excluded.title, author = excluded.author, genre = excluded.genre, "
+            "  page_count = excluded.page_count, start_date = excluded.start_date, "
+            "  end_date = excluded.end_date, rating = excluded.rating, status = excluded.status, "
+            "  notes = excluded.notes, isbn = excluded.isbn, publisher = excluded.publisher, "
+            "  publication_year = excluded.publication_year, "
+            "  publication_date = excluded.publication_date, language = excluded.language, "
+            "  item_type = excluded.item_type, is_non_fiction = excluded.is_non_fiction, "
+            "  is_priority = excluded.is_priority, audio_mode = excluded.audio_mode, "
+            "  current_page = excluded.current_page, series = excluded.series, "
+            "  summary = excluded.summary, review = excluded.review, "
+            "  read_count = excluded.read_count, cover_hash = excluded.cover_hash, "
+            "  client_updated_at = excluded.client_updated_at "
             // Last-write-wins, on the edit time rather than arrival order — the
             // same rule the server applies, so both sides agree on the winner.
-            "WHERE EXCLUDED.client_updated_at > books.client_updated_at");
+            "WHERE excluded.client_updated_at > books.client_updated_at");
 
         q.bindValue(":uuid", uuid);
         q.bindValue(":cover_hash", b.value("coverHash").toVariant());
@@ -406,15 +439,15 @@ int SyncRepository::applyBooks(const QJsonArray &rows)
         q.bindValue(":author", b.value("author").toString());
         q.bindValue(":genre", b.value("genre").toVariant());
         q.bindValue(":page_count", b.value("pageCount").toVariant());
-        q.bindValue(":start_date", b.value("startDate").toVariant());
-        q.bindValue(":end_date", b.value("endDate").toVariant());
+        q.bindValue(":start_date", startDate);
+        q.bindValue(":end_date", endDate);
         q.bindValue(":rating", b.value("rating").toVariant());
         q.bindValue(":status", b.value("status").toString());
         q.bindValue(":notes", b.value("notes").toVariant());
         q.bindValue(":isbn", b.value("isbn").toVariant());
         q.bindValue(":publisher", b.value("publisher").toVariant());
         q.bindValue(":publication_year", b.value("publicationYear").toVariant());
-        q.bindValue(":publication_date", b.value("publicationDate").toVariant());
+        q.bindValue(":publication_date", publicationDate);
         q.bindValue(":language", b.value("language").toVariant());
         q.bindValue(":item_type", b.value("itemType").toVariant());
         q.bindValue(":is_non_fiction", b.value("isNonFiction").toBool());
@@ -425,7 +458,7 @@ int SyncRepository::applyBooks(const QJsonArray &rows)
         q.bindValue(":summary", b.value("summary").toVariant());
         q.bindValue(":review", b.value("review").toVariant());
         q.bindValue(":read_count", b.value("readCount").toInt());
-        q.bindValue(":client_updated_at", b.value("updatedAt").toString());
+        q.bindValue(":client_updated_at", instantFrom(b.value("updatedAt")));
 
         if (!q.exec())
             qWarning() << "applyBooks:" << q.lastError().text();
@@ -445,20 +478,20 @@ int SyncRepository::applyTags(const QJsonArray &rows)
 
         if (!t.value("deletedAt").isNull() && t.contains("deletedAt")) {
             q.prepare("DELETE FROM tags WHERE uuid = :uuid");
-            q.bindValue(":uuid", t.value("uuid").toString());
+            q.bindValue(":uuid", uuidFrom(t.value("uuid")));
             if (q.exec() && q.numRowsAffected() > 0) ++written;
             continue;
         }
 
         q.prepare("INSERT INTO tags (uuid, name, color, client_updated_at) "
                   "VALUES (:uuid, :name, :color, :updated) "
-                  "ON CONFLICT (uuid) DO UPDATE SET name = EXCLUDED.name, "
-                  "  color = EXCLUDED.color, client_updated_at = EXCLUDED.client_updated_at "
-                  "WHERE EXCLUDED.client_updated_at > tags.client_updated_at");
-        q.bindValue(":uuid", t.value("uuid").toString());
+                  "ON CONFLICT (uuid) DO UPDATE SET name = excluded.name, "
+                  "  color = excluded.color, client_updated_at = excluded.client_updated_at "
+                  "WHERE excluded.client_updated_at > tags.client_updated_at");
+        q.bindValue(":uuid", uuidFrom(t.value("uuid")));
         q.bindValue(":name", t.value("name").toString());
         q.bindValue(":color", t.value("color").toVariant());
-        q.bindValue(":updated", t.value("updatedAt").toString());
+        q.bindValue(":updated", instantFrom(t.value("updatedAt")));
 
         if (!q.exec())
             qWarning() << "applyTags:" << q.lastError().text();
@@ -475,7 +508,7 @@ int SyncRepository::applySessions(const QJsonArray &rows)
 
     for (const QJsonValue &v : rows) {
         const QJsonObject s = v.toObject();
-        const int bookId = bookIdForUuid(s.value("bookUuid").toString());
+        const int bookId = bookIdForUuid(uuidFrom(s.value("bookUuid")));
 
         // A session whose book has not arrived is skipped, not an error: the
         // next sync carries it once the book exists. Failing the batch would
@@ -485,12 +518,12 @@ int SyncRepository::applySessions(const QJsonArray &rows)
 
         if (!s.value("deletedAt").isNull() && s.contains("deletedAt")) {
             q.prepare("DELETE FROM reading_sessions WHERE uuid = :uuid");
-            q.bindValue(":uuid", s.value("uuid").toString());
+            q.bindValue(":uuid", uuidFrom(s.value("uuid")));
             if (q.exec() && q.numRowsAffected() > 0) ++written;
             continue;
         }
 
-        // LEAST/GREATEST, not last-write-wins. Two devices recording the same
+        // The widest range, not last-write-wins. Two devices recording the same
         // reading day produce different UUIDs for one session, so the conflict
         // target is the day — and pages read can only widen, never be lost to a
         // timestamp race.
@@ -498,15 +531,16 @@ int SyncRepository::applySessions(const QJsonArray &rows)
                   "                              page_end, source, client_updated_at) "
                   "VALUES (:uuid, :book_id, :date, :start, :end, :source, :updated) "
                   "ON CONFLICT (book_id, session_date, source) DO UPDATE SET "
-                  "  page_start = LEAST(reading_sessions.page_start, EXCLUDED.page_start), "
-                  "  page_end = GREATEST(reading_sessions.page_end, EXCLUDED.page_end)");
-        q.bindValue(":uuid", s.value("uuid").toString());
+                  "  page_start = min(reading_sessions.page_start, excluded.page_start), "
+                  "  page_end = max(reading_sessions.page_end, excluded.page_end)");
+        q.bindValue(":uuid", uuidFrom(s.value("uuid")));
         q.bindValue(":book_id", bookId);
-        q.bindValue(":date", s.value("sessionDate").toString());
+        // An invalid day is bound as NULL, which the column refuses.
+        q.bindValue(":date", QDate::fromString(s.value("sessionDate").toString(), Qt::ISODate));
         q.bindValue(":start", s.value("pageStart").toInt());
         q.bindValue(":end", s.value("pageEnd").toInt());
         q.bindValue(":source", s.value("source").toString());
-        q.bindValue(":updated", s.value("updatedAt").toString());
+        q.bindValue(":updated", instantFrom(s.value("updatedAt")));
 
         if (!q.exec())
             qWarning() << "applySessions:" << q.lastError().text();
@@ -637,7 +671,8 @@ void SyncRepository::setCoverHash(int bookId, const QString &hash)
     // In the ordinary case this costs nothing: choosing a cover is an edit to
     // the book, which has already moved the timestamp. It matters only on the
     // first sync of a library whose covers predate any of this.
-    q.prepare("UPDATE books SET cover_hash = :hash, client_updated_at = NOW() WHERE id = :id");
+    q.prepare(QStringLiteral("UPDATE books SET cover_hash = :hash, client_updated_at = %1 WHERE id = :id")
+                  .arg(NOW));
     q.bindValue(":hash", hash);
     q.bindValue(":id", bookId);
     if (!q.exec())

@@ -36,6 +36,9 @@ qt_add_executable(BookWorm
     src/database/databasemanager.cpp
     src/database/library.h
     src/database/library.cpp
+    src/database/nameorder.h
+    src/database/nameorder.cpp
+    src/database/transaction.h
     src/models/book.h
     src/models/book.cpp
     src/models/bookmodel.h

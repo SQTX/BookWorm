@@ -33,6 +33,7 @@ var _pl = {
     "Signed out — sign in again": "Wylogowano — zaloguj się ponownie",
     "Cannot reach the server": "Nie można połączyć się z serwerem",
     "Offline — will retry": "Offline — ponowię próbę",
+    "The changes from the server could not be saved": "Nie udało się zapisać zmian z serwera",
     "Not connected": "Brak połączenia",
     "Waiting for a decision": "Oczekiwanie na decyzję",
     "Connected — not synchronised": "Połączono — bez synchronizacji",
@@ -118,6 +119,7 @@ var _pl = {
     "Last backup": "Ostatnia kopia",
     "No backup yet": "Brak kopii",
     "No backup for %1 days": "Brak kopii zapasowej od %1 dni",
+    "Not available in this build": "Niedostępne w tej wersji",
     "pg_dump not found — backup unavailable": "Nie znaleziono pg_dump — kopia niedostępna",
 
     // ── Restore ──
@@ -150,6 +152,7 @@ var _pl = {
     "Export completed successfully": "Eksport zakończony pomyślnie",
     "Export failed: cannot write to the chosen file": "Błąd eksportu: nie można zapisać wybranego pliku",
     "Import failed: cannot read the chosen file": "Błąd importu: nie można odczytać wybranego pliku",
+    "Import failed: the library cannot be written": "Błąd importu: nie można zapisać w biblioteczce",
     "Imported": "Zaimportowano",
 
     // ── Tags popup ──

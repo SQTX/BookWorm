@@ -3,10 +3,12 @@
 #include <QSqlDatabase>
 #include <QVector>
 #include <QVariantList>
+#include <QHash>
 #include <QPair>
 #include <QDate>
 #include <optional>
 
+#include "library.h"
 #include "../models/book.h"
 
 class DatabaseManager
@@ -14,16 +16,17 @@ class DatabaseManager
 public:
     static DatabaseManager &instance();
 
-    bool connect();
+    // Opens the library file, setting up its schema. On failure `error` says why
+    // and lastOpenResult() whether a newer version wrote it.
+    bool connect(QString *error = nullptr);
+    BookWorm::Library::OpenResult lastOpenResult() const { return m_lastOpenResult; }
     void disconnect();
     bool isConnected() const;
 
-    // Read-only access to the underlying connection for callers that need to run
-    // their own queries (e.g. BackupManager). Do not open a second connection to
-    // the same database — QPSQL only needs one.
+    // For callers that run their own queries (e.g. BackupManager). Do not open a
+    // second connection to the live file: it would wait for this one's locks, and
+    // closing it can drop them.
     QSqlDatabase database() const { return m_db; }
-
-    bool initializeSchema();
 
     // Book CRUD
     QVector<Book> fetchAllBooks();
@@ -41,6 +44,9 @@ public:
 
     // Tags
     QStringList fetchTagsForBook(int bookId);
+    // The tag names of every book that has any, in the order they are shown.
+    // False when the question failed, which is not the same as having none.
+    static bool fetchTagsByBook(const QSqlDatabase &db, QHash<int, QStringList> *tags);
     QStringList fetchAllTags();
     QVariantList fetchAllTagsWithColors();
     bool addTagWithColor(const QString &name, const QString &color);
@@ -126,10 +132,14 @@ public:
     QVariantList getAvailableYears();
 
 private:
+    // Deletes a row of a synced table and queues the news of it, both or neither.
+    bool deleteRow(const QString &table, int id, const char *caller);
+
     DatabaseManager() = default;
     ~DatabaseManager();
     DatabaseManager(const DatabaseManager &) = delete;
     DatabaseManager &operator=(const DatabaseManager &) = delete;
 
     QSqlDatabase m_db;
+    BookWorm::Library::OpenResult m_lastOpenResult = BookWorm::Library::OpenResult::Failed;
 };

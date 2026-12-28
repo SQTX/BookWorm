@@ -394,6 +394,7 @@ private slots:
         QVERIFY(!run(c.db, "INSERT INTO books (title, author, rating) VALUES ('t', 'a', 7)"));
         QVERIFY(!run(c.db, "INSERT INTO books (title, author, status) VALUES ('t', 'a', 'lost')"));
         QVERIFY(!run(c.db, "INSERT INTO books (title, author, is_priority) VALUES ('t', 'a', 2)"));
+        QVERIFY(!run(c.db, "INSERT INTO books (title, author, publication_year) VALUES ('t', 'a', 32768)"));
         const QString loan = QStringLiteral(
             "INSERT INTO book_loans (book_id, direction, counterparty, loaned_on, returned_on) "
             "VALUES (1, 'lent', 'Alex', '2025-01-01', ?)");

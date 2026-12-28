@@ -44,7 +44,7 @@ function toNumber(text) {
     return parseInt(text, 10) || 0;
 }
 
-// Counted as PostgreSQL counts: an emoji is one character, though its length is two.
+// Counted as the database counts: an emoji is one character, though its length is two.
 // Array.from() gets this wrong in Qt's engine.
 function isLonger(text, limit) {
     return [...text].length > limit;
