@@ -113,6 +113,9 @@ ApplicationWindow {
 
         // An archive of the empty library would only look like a backup.
         if (!firstStart.chosen) {
+            // The last start loaded a backup, and could not save the choice.
+            if (firstStart.holdsBooks())
+                welcomeDialog.problem = welcomeDialog._loaded;
             welcomeDialog.open();
             return;
         }
@@ -1409,16 +1412,13 @@ ApplicationWindow {
         id: welcomeDialog
 
         property url archivePath
-        // A backup is in the library already, and only the choice is missing.
-        property bool loaded: false
+        readonly property string _loaded: Theme.tr("The backup was loaded, and only your choice could not be saved. Press “Start a new library” to try again: the loaded books stay.")
 
         function choose() {
             if (firstStart.choose())
                 close();
             else
-                problem = loaded
-                    ? Theme.tr("The backup was loaded, and only your choice could not be saved. Press “Start a new library” to try again: the loaded books stay.")
-                    : Theme.tr("Your choice could not be saved. Try again.");
+                problem = firstStart.holdsBooks() ? _loaded : Theme.tr("Your choice could not be saved. Try again.");
         }
 
         onNewLibrary: { problem = ""; choose(); }
@@ -1452,8 +1452,8 @@ ApplicationWindow {
         interval: 50
         repeat: false
         property string pendingPath: ""
-        // Before the choice there is nothing that a safety backup could save.
-        onTriggered: backupManager.restoreFrom(pendingPath, firstStart.chosen)
+        // An empty library before the choice has nothing that a safety backup could save.
+        onTriggered: backupManager.restoreFrom(pendingPath, firstStart.chosen || firstStart.holdsBooks())
     }
 
     // ── Restore progress overlay ──
@@ -1590,10 +1590,9 @@ ApplicationWindow {
             if (!firstStart.chosen) {
                 welcomeDialog.busy = false;
                 welcomeDialog.archiveName = "";
-                if (ok) {
-                    welcomeDialog.loaded = true;
+                if (ok)
                     welcomeDialog.choose();
-                } else
+                else
                     welcomeDialog.problem = Theme.backupMessage(message);
                 // Otherwise the window stays, and says why.
                 if (!firstStart.chosen)

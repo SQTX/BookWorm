@@ -268,6 +268,8 @@ void SyncManager::decideFirstSync()
     m_api.get(QStringLiteral("/v1/sync"), [this](const ApiClient::Response &res) {
         m_deciding = false;
         if (!res.ok) {
+            if (stopSignedOut())
+                return;
             setStatus(tr("Could not read the server: %1").arg(res.error));
             emit syncFinished(false, m_status);
             return;
@@ -352,6 +354,15 @@ void SyncManager::stopUnreadable()
     QTimer::singleShot(0, this, [this, message = m_status]() { emit syncFinished(false, message); });
 }
 
+bool SyncManager::stopSignedOut()
+{
+    if (m_api.hasSession())
+        return false;
+    setStatus(tr("Signed out — sign in again"));
+    emit syncFinished(false, m_status);
+    return true;
+}
+
 void SyncManager::sendWholeLibrary()
 {
     bool failed = false;
@@ -366,6 +377,8 @@ void SyncManager::sendWholeLibrary()
     // path would run once per installation and therefore never be debugged.
     m_api.post(QStringLiteral("/v1/sync"), batch, [this, books](const ApiClient::Response &res) {
         if (!res.ok) {
+            if (stopSignedOut())
+                return;
             setStatus(tr("Upload failed: %1").arg(res.error));
             emit syncFinished(false, m_status);
             return;
@@ -662,6 +675,8 @@ void SyncManager::pushAndPull()
             // lose the deletions it was carrying. Offline is a normal state
             // here, not an error worth shouting about.
             logSync(QStringLiteral("push failed: %1").arg(res.error));
+            if (stopSignedOut())
+                return;
             setStatus(res.isNetworkError ? tr("Offline — will retry")
                                          : tr("Sync failed: %1").arg(res.error));
             emit syncFinished(false, m_status);
@@ -757,6 +772,10 @@ void SyncManager::uploadCovers(std::function<void()> then)
                 (*step)();
                 return;
             }
+
+            // What follows the covers is the library itself.
+            if (stopSignedOut())
+                return;
 
             if (res.isNetworkError || res.httpStatus == 429) {
                 // Offline, or asked to slow down. Both mean stop trying now and

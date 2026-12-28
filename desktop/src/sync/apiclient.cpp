@@ -138,6 +138,14 @@ void ApiClient::post(const QString &path, const QJsonObject &body, Callback done
     send("POST", path, body, unlessAbandoned(done), /*allowRetry=*/true);
 }
 
+void ApiClient::refuse(Callback done)
+{
+    // Later, as every other answer.
+    QTimer::singleShot(0, this, [done = unlessAbandoned(done)]() {
+        done(Response{false, 401, {}, tr("Sign in required"), false});
+    });
+}
+
 void ApiClient::postFile(const QString &path, const QString &fileName,
                          const QByteArray &content, Callback done)
 {
@@ -170,7 +178,7 @@ void ApiClient::postFile(const QString &path, const QString &fileName,
     }
 
     if (m_accessToken.isEmpty()) {
-        if (done) done(Response{false, 0, {}, QStringLiteral("Not connected"), false});
+        refuse(done);
         return;
     }
 
@@ -270,6 +278,10 @@ void ApiClient::send(const QByteArray &verb, const QString &path,
 
     // allowRetry marks the authenticated calls. The three auth endpoints pass
     // false and must never come through here, or refreshing would recurse.
+    if (allowRetry && !hasSession()) {
+        refuse(done);
+        return;
+    }
     if (allowRetry && tokenNeedsRefresh()) {
         withFreshToken([this, verb, path, body, done, round = m_round, session = m_session](bool ok) {
             if (round != m_round)
@@ -277,6 +289,11 @@ void ApiClient::send(const QByteArray &verb, const QString &path,
             // Not under another session, and not without one.
             if (session != m_session) {
                 if (done) done(Response{false, 401, {}, tr("Sign in required"), false});
+                return;
+            }
+            // Without any token it would only show the server what it carries.
+            if (m_accessToken.isEmpty()) {
+                if (done) done(Response{false, 0, {}, tr("Sign in required"), true});
                 return;
             }
             // A refresh that failed still lets the request go out — offline is

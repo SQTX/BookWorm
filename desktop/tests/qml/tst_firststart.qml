@@ -12,6 +12,7 @@ Item {
 
     property var calls: []
     property bool storable: true
+    property bool filled: false
     property var archive: ({})
     property string restoreMessage: ""
 
@@ -25,6 +26,7 @@ Item {
                 chosen = true;
             return page.storable;
         }
+        function holdsBooks() { return page.filled; }
     }
     property QtObject backupManager: QtObject {
         signal backupFinished(bool ok, string message)
@@ -34,6 +36,7 @@ Item {
         function inspectArchive(path) { page.calls.push("inspect " + path); return page.archive; }
         function restoreFrom(path, safety) {
             page.calls.push("restore " + path + " " + safety);
+            page.filled = page.filled || page.restoreMessage.startsWith("Restored");
             restoreFinished(page.restoreMessage.startsWith("Restored"), page.restoreMessage);
         }
     }
@@ -89,6 +92,7 @@ Item {
         function init() {
             page.calls = [];
             page.storable = true;
+            page.filled = false;
             page.archive = { valid: true, error: "", bookCount: 5, hasCovers: true };
             page.restoreMessage = "Restored 5 books, 2 covers (1 covers could not be restored)";
             firstStart.chosen = false;
@@ -205,6 +209,25 @@ Item {
             mouseClick(part("newLibrary"));
             tryCompare(dialog(), "visible", false);
             compare(page.calls.slice(3), ["choose", "choose"]);
+        }
+
+        // The next start after that: the books are there, the choice is not.
+        function test_a_loaded_library_at_the_next_start() {
+            page.filled = true;
+            make();
+            verify(part("problem").text.startsWith("The backup was loaded, and only your choice could not be saved."));
+            page.storable = false;
+            mouseClick(part("newLibrary"));
+            verify(part("problem").text.startsWith("The backup was loaded, and only your choice could not be saved."));
+
+            // Another backup may replace them, but not without a way back.
+            page.storable = true;
+            pick();
+            tryCompare(dialog(), "busy", false);
+            wait(50);
+            mouseClick(part("accept"));
+            tryCompare(dialog(), "visible", false);
+            compare(page.calls.slice(1), ["inspect " + path, "restore " + path + " true", "choose"]);
         }
 
         // What the menu bar offers, by its text.

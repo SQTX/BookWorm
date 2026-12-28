@@ -154,6 +154,10 @@ private:
 
     void answer(QTcpSocket *socket, const QByteArray &line)
     {
+        if (statuses.value(line) < 0) {   // Not reached.
+            socket->abort();
+            return;
+        }
         const QByteArray body = answers.value(line);
         socket->write("HTTP/1.1 " + QByteArray::number(statuses.value(line, 200)) + " X\r\nConnection: close\r\nContent-Length: "
                       + QByteArray::number(body.size()) + "\r\n\r\n" + body);
@@ -901,14 +905,139 @@ private slots:
         QCOMPARE(applied.size(), 1);   // Once is enough.
     }
 
+    void a_library_that_cannot_be_read_may_hold_books()
+    {
+        SyncManager sync;
+        FirstStart first(sync);
+        QVERIFY(!first.holdsBooks());
+        QVERIFY(QSqlQuery(db().database()).exec(QStringLiteral("ALTER TABLE books RENAME TO lost")));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^bookCount:")));
+        QVERIFY(first.holdsBooks());
+    }
+
+    void a_first_load_ends_the_pause_data()
+    {
+        QTest::addColumn<bool>("chosenFirst");
+        QTest::newRow("the window hears of the end first") << true;
+        QTest::newRow("the window hears of it last") << false;
+    }
+
+    // Connections run in the order they were made, which nobody looks at.
+    void a_first_load_ends_the_pause()
+    {
+        QFETCH(bool, chosenFirst);
+        connected();
+        SyncManager sync;
+        hurry(sync);
+        FirstStart first(sync);
+        BackupManager backup;
+        const auto window = [&] {
+            connect(&backup, &BackupManager::restoreFinished, this, [&first](bool ok) { QVERIFY(ok && first.choose()); });
+        };
+        if (chosenFirst)
+            window();
+        pauseDuringRestores(backup, sync, first);
+        if (!chosenFirst)
+            window();
+        QVERIFY(backup.restoreFrom(OLD_ARCHIVE, false));
+        QVERIFY(!sync.paused());
+        QTRY_COMPARE(cursor(), NEW_CURSOR);
+        settle();
+    }
+
+    void a_rejected_session_sends_nothing_more_data()
+    {
+        QTest::addColumn<bool>("cover");
+        QTest::addColumn<bool>("early");
+        QTest::newRow("a cover waits") << true << true;
+        QTest::newRow("no cover") << false << true;
+        QTest::newRow("a cover, the token refused later") << true << false;
+        QTest::newRow("no cover, the token refused later") << false << false;
+    }
+
+    // Least of all the library, without a token.
+    void a_rejected_session_sends_nothing_more()
+    {
+        QFETCH(bool, cover);
+        QFETCH(bool, early);
+        connected(early ? oldToken() : goodToken());
+        QTemporaryDir pictures;
+        Book book;
+        book.title = QStringLiteral("Solaris");
+        book.author = QStringLiteral("Lem");
+        book.status = QStringLiteral("planned");
+        if (cover) {
+            QFile file(pictures.filePath(QStringLiteral("cover.png")));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(QByteArray::fromHex("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de"));
+            file.close();
+            book.coverImagePath = file.fileName();
+        }
+        QVERIFY(db().insertBook(book) > 0);
+        m_server->statuses = { { REFRESH, 401 }, { SYNC, 401 }, { COVERS, 401 } };
+        SyncManager sync;
+        QSignalSpy finished(&sync, &SyncManager::syncFinished);
+        sync.syncNow();
+        QTRY_COMPARE(finished.size(), 1);
+        settle();
+        QCOMPARE(finished.size(), 1);
+        QVERIFY(!finished.first().at(0).toBool());
+        QCOMPARE(sync.status(), QStringLiteral("Signed out — sign in again"));
+        QVERIFY(!sync.busy());
+        QCOMPARE(m_server->lines().last(), QString::fromLatin1(REFRESH));
+        for (const Request &request : std::as_const(m_server->requests))
+            QVERIFY(request.line == REFRESH || request.head.toLower().contains("authorization: bearer a."));
+
+        // Nor does the next one, until there is a session again.
+        const qsizetype sent = m_server->requests.size();
+        sync.syncNow();
+        settle();
+        QCOMPARE(m_server->requests.size(), sent);
+        QVERIFY(!sync.busy());
+        m_server->statuses.clear();
+        sync.connectToServer(m_server->url(), EMAIL, QStringLiteral("made up"));
+        QTRY_COMPARE(sync.status(), QStringLiteral("Connected"));
+        QVERIFY(m_server->lines().contains(QString::fromLatin1(LOGIN)));
+    }
+
+    // A refresh token alone, and no way to use it: that is being offline.
+    void nothing_goes_out_without_a_token()
+    {
+        connected(QString());
+        m_server->statuses[REFRESH] = -1;
+        SyncManager sync;
+        QSignalSpy finished(&sync, &SyncManager::syncFinished);
+        sync.syncNow();
+        QTRY_COMPARE(finished.size(), 1);
+        settle();
+        QVERIFY(!m_server->lines().contains(QString::fromLatin1(SYNC)));
+        QCOMPARE(sync.status(), QStringLiteral("Offline — will retry"));
+        QCOMPARE(FakeKeychain::items.value(EMAIL + QStringLiteral(":refreshToken")), QStringLiteral("first"));
+    }
+
+    void a_request_without_a_session_is_refused()
+    {
+        ApiClient api;
+        api.setBaseUrl(m_server->url());
+        QList<int> heard;
+        const auto hear = [&](const ApiClient::Response &res) { heard << (res.ok ? 0 : res.httpStatus); };
+        api.get(QStringLiteral("/v1/sync"), hear);
+        api.post(QStringLiteral("/v1/sync"), { { "books", QJsonArray() } }, hear);
+        api.postFile(QStringLiteral("/v1/covers"), QStringLiteral("a.png"), "a", hear);
+        QVERIFY(heard.isEmpty());   // An answer comes later, here too.
+        QTRY_COMPARE(heard, QList<int>({ 401, 401, 401 }));
+        QCOMPARE(m_server->connections, 0);
+    }
+
     // The button says "Start a new library", but here it only stores the choice.
     void choosing_again_after_a_load_deletes_nothing()
     {
         connected();
         SyncManager sync;
         FirstStart first(sync);
+        QVERIFY(!first.holdsBooks());
         BackupManager backup;
-        pauseDuringRestores(backup, sync);
+        pauseDuringRestores(backup, sync, first);
         QVERIFY(backup.restoreFrom(OLD_ARCHIVE, false));
         const auto held = [] {
             return value(QStringLiteral("SELECT (SELECT group_concat(id || title || client_updated_at) FROM books) || ' ' "
@@ -924,6 +1053,7 @@ private slots:
         QSqlQuery(db().database()).exec(QStringLiteral("PRAGMA query_only = OFF"));
         QVERIFY(!stored);
         QVERIFY(sync.paused());
+        QVERIFY(first.holdsBooks());
 
         QVERIFY(first.choose());
         QCOMPARE(held(), before);
@@ -946,9 +1076,9 @@ private slots:
         QFETCH(QString, archive);
         QFETCH(bool, restored);
         connected();
+        if (!paused)
+            QVERIFY(db().setChosen());
         SyncManager sync;
-        BackupManager backup;
-        pauseDuringRestores(backup, sync);
         withSession(sync);
         for (QTimer *timer : sync.findChildren<QTimer *>())
             timer->setInterval(60000);
@@ -956,7 +1086,10 @@ private slots:
         m_server->held = { SYNC };
         sync.syncNow();
         QTRY_COMPARE(m_server->waiting.size(), 1);
-        sync.setPaused(paused);
+        FirstStart first(sync);
+        QCOMPARE(sync.paused(), paused);
+        BackupManager backup;
+        pauseDuringRestores(backup, sync, first);
 
         QList<bool> during;
         connect(&backup, &BackupManager::restoreStarted, this, [&] { during << sync.paused(); });

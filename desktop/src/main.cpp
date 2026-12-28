@@ -200,7 +200,7 @@ int main(int argc, char *argv[])
                          applyingRemoteChanges = false;
                      });
 
-    pauseDuringRestores(backupManager, syncManager);
+    pauseDuringRestores(backupManager, syncManager, firstStart);
     followRestores(backupManager, loanManager, achievementManager, bookController, statsProvider);
 
     // An edit reaches the server on its own, a few seconds later. Before this,

@@ -2,11 +2,10 @@
 
 #include <QObject>
 
-#include <memory>
-
 #include "../backup/backupmanager.h"
 #include "../database/databasemanager.h"
 #include "syncmanager.h"
+#include "syncrepository.h"
 
 /**
  * The first start with an empty library file, until the user has chosen between
@@ -33,6 +32,13 @@ public:
 
     bool chosen() const { return m_chosen; }
 
+    /** Whether the library has something to lose: a load may have worked, and
+     *  only the choice not. Also when that cannot be told. */
+    Q_INVOKABLE bool holdsBooks() const
+    {
+        return SyncRepository(DatabaseManager::instance().database()).bookCount() != 0;
+    }
+
     /** The library is the one the user wants. False when that cannot be stored:
      *  the question stays open then, and synchronisation paused. */
     Q_INVOKABLE bool choose()
@@ -55,15 +61,15 @@ private:
     bool m_chosen;
 };
 
-/** No synchronisation while a restore runs, and afterwards as it was before. */
-inline void pauseDuringRestores(BackupManager &backup, SyncManager &sync)
+/**
+ * No synchronisation while a restore runs, nor afterwards without a choice.
+ *
+ * Asked when it ends rather than remembered from before: the window chooses at
+ * that same moment, and may have done so already.
+ */
+inline void pauseDuringRestores(BackupManager &backup, SyncManager &sync, const FirstStart &first)
 {
-    const auto before = std::make_shared<bool>(false);
-    QObject::connect(&backup, &BackupManager::restoreStarted, &sync, [&sync, before] {
-        *before = sync.paused();
-        sync.setPaused(true);
-    });
-    QObject::connect(&backup, &BackupManager::restoreFinished, &sync, [&sync, before] {
-        sync.setPaused(*before);
-    });
+    QObject::connect(&backup, &BackupManager::restoreStarted, &sync, [&sync] { sync.setPaused(true); });
+    QObject::connect(&backup, &BackupManager::restoreFinished, &sync,
+                     [&sync, &first] { sync.setPaused(!first.chosen()); });
 }

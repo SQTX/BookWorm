@@ -162,6 +162,8 @@ private:
     void decideFirstSync();
     void performUpload();
     void sendWholeLibrary();
+    /** Ends the exchange when the server has rejected the session during it. */
+    bool stopSignedOut();
     /** Ends an exchange before anything is sent: a part would pass for all. */
     void stopUnreadable();
     void performDownload();

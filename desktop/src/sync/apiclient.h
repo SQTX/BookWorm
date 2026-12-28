@@ -148,6 +148,8 @@ signals:
 private:
     void send(const QByteArray &verb, const QString &path, const QJsonObject &body,
               Callback done, bool allowRetry);
+    /** Answer an authenticated request that has no session to be sent with. */
+    void refuse(Callback done);
     /** @p done, unless the request is abandoned before it has an answer. */
     template <typename Done>
     Done unlessAbandoned(Done done) const
