@@ -56,7 +56,7 @@ report() {
 
 # A check that could not be made has failed: whatever passes here is started below.
 if /usr/bin/python3 - "$APP" "$REPO" "$OUT" <<'PY'
-import os, subprocess, sys
+import os, stat, subprocess, sys
 app, repo, out = sys.argv[1:4]
 MAGIC = {b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"}
 files, links, server = [], [], []
@@ -70,7 +70,7 @@ for root, dirs, names in os.walk(app, onerror=stop):
         if os.path.islink(p):
             if not os.path.exists(p) or not os.path.realpath(p).startswith(app + os.sep):
                 links.append(os.path.relpath(p, app))
-        elif os.path.isfile(p):
+        elif stat.S_ISREG(os.stat(p).st_mode):   # Raises where isfile() would say no.
             with open(p, "rb") as f:
                 if f.read(4) in MAGIC:
                     files.append(p)
@@ -80,6 +80,8 @@ if not files:
 refs, rpaths = {}, {}
 for f in files:
     text = subprocess.run(["otool", "-l", f], capture_output=True, text=True, check=True).stdout
+    if "Load command" not in text:   # otool also succeeds on a file it cannot make sense of.
+        sys.exit("no load commands in " + os.path.relpath(f, app))
     refs[f], rpaths[f], cmd = [], [], ""
     for line in text.splitlines():
         w = line.split()

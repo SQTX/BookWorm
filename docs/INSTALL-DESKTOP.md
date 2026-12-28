@@ -42,8 +42,8 @@ desktop/tools/package-app.sh
 ```
 
 One or two minutes. It writes `BookWorm.app` and a DMG to `desktop/dist/`, and only
-after checking that nothing in them is loaded from Homebrew. The last check starts the application, with Homebrew, the network
-and your own library out of its reach.
+after checking that nothing in them is loaded from Homebrew. The last check starts the
+application, with Homebrew, the network and your own library out of its reach.
 
 To install, open the DMG and drag BookWorm to `/Applications`. When you replace an
 older version, make a backup first (section 6) and quit BookWorm; when that version is
@@ -111,11 +111,16 @@ as nobody has removed it. You need version 1.9 once more, to make the backup:
 
    ```bash
    git clone --branch v1.9.0 https://github.com/SQTX/BookWorm.git BookWorm-1.9
+   cd BookWorm-1.9
    ```
 
    Then follow `docs/INSTALL-DESKTOP.md` **in that folder**, not this page. It includes a
-   script for the database driver, which 1.9 needs. Skip `createdb`: your database
-   exists already.
+   script for the database driver, which 1.9 needs. Three things are different for you:
+
+   - Skip `createdb`: your database exists already.
+   - Skip the `git clone` in its section 3, and the `cd` after it. You are already in the
+     right folder, and that `git clone` would fetch the newest version instead of 1.9.
+   - Stop at `open desktop/build/BookWorm.app`. There is no need to install 1.9.
 3. Make the backup there and load it in the new version: at the first question, or, if
    you have already started a new library, with Settings → Backup → **Restore from
    Backup**.
@@ -265,9 +270,10 @@ causes them too, and a single cover that cannot be read stops a backup:
    | Message | What to do |
    | --- | --- |
    | "Backup saved: …" | The library is fine. Try the restore again |
-   | "Could not copy the cover …" | The library is fine. BookWorm may not read that picture: make it readable, or choose another cover for the book |
+   | "Could not copy the cover …" | This is about the picture, not the library. BookWorm may not read it: make it readable, or choose another cover for the book |
    | "Could not write to …" | Choose another folder for the backup |
    | "Could not copy the library", "The archive failed its check" | With enough free space, the library may be damaged: go on below |
+   | Anything else | Free more space and try again |
 
    If this backup works and only the safety backup fails, BookWorm cannot write to
    `safety-backups` (section 6).
@@ -276,9 +282,9 @@ causes them too, and a single cover that cannot be read stops a backup:
 
 ### Only if that did not help
 
-Go on only if there is enough free space and the backup still says one of the two last
-messages, or the library still does not open. An older backup lacks everything you have
-changed since it was made.
+Go on only if there is enough free space and the backup still says "Could not copy the
+library" or "The archive failed its check", or the library still does not open. An older
+backup lacks everything you have changed since it was made.
 
 1. Quit BookWorm.
 2. Open the folder from section 6 and move **every file whose name begins with
