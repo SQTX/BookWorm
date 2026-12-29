@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
+<rect width="512" height="512" fill="#04020E"/>
+<defs><path id="beam" d="M-141.469 34 H30.6 A12 12 0 0 1 40.9923 40 L71.0145 92 A12 12 0 0 1 60.6223 110 H-171.491 A12 12 0 0 1 -181.8833 92 L-151.8613 40 A12 12 0 0 1 -141.469 34Z"/></defs>
+<g transform="translate(256 306)">
+<use href="#beam" transform="rotate(120)" fill="#A344D6"/>
+<use href="#beam" transform="rotate(240)" fill="#F68020"/>
+<use href="#beam" fill="#F4F4F5"/>
+</g></svg>
