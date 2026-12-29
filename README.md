@@ -139,6 +139,6 @@ their source: in the folder `Licences` of the DMG, and in
 achievement artwork was made with OpenAI's image generator.
 
 <p align="center">
-  <img src="docs/img/sqtx_logo_v2.svg" width="90" alt="SQTX"><br>
+  <img src="docs/img/sqtx-logo.svg" width="90" alt="SQTX"><br>
   <sub>Made by Jakub SQTX Sitarczyk · Copyright © 2023–2026 SQTX</sub>
 </p>
